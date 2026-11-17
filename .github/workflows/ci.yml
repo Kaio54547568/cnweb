@@ -75,5 +75,9 @@ jobs:
       - name: Smoke test API and worker
         run: pnpm --filter @cnweb/api run test:smoke
 
+      - name: Test catalog and learning API
+        working-directory: backend
+        run: npm run test:api
+
       - name: Build Next.js
         run: pnpm --filter @cnweb/web build
