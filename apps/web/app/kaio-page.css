@@ -107,8 +107,8 @@
   background: color-mix(in srgb, var(--md-sys-color-secondary-container) 92%, var(--md-sys-color-on-secondary-container));
 }
 
-/* :disabled phủ cả nút nằm trong fieldset bị tắt. */
-.kaio-page :where(button, input, select, textarea):disabled {
+/* :disabled phủ cả nút nằm trong fieldset bị tắt. Nút .md-* đã có kiểu disabled riêng. */
+.kaio-page :where(button:not([class]), input, select, textarea):disabled {
   opacity: 0.38;
   cursor: not-allowed;
 }
