@@ -315,7 +315,7 @@ const WatchInner: React.FC<{ state: AppState; target: WatchTarget; isMobile: boo
     ) : dict.status === "empty" ? (
       <div className="p-4 rounded-[12px] bg-elevated border border-line text-sm text-muted flex items-center justify-between gap-3">
         <span>Không tìm thấy “{dict.term}” trong từ điển.</span>
-        <button type="button" onClick={closeDict} className="text-brand font-medium cursor-pointer">
+        <button type="button" onClick={closeDict} className="text-brand-ink font-medium cursor-pointer">
           Đóng
         </button>
       </div>
@@ -325,7 +325,7 @@ const WatchInner: React.FC<{ state: AppState; target: WatchTarget; isMobile: boo
         <button
           type="button"
           onClick={() => void lookup(dict.term)}
-          className="text-brand font-medium cursor-pointer"
+          className="text-brand-ink font-medium cursor-pointer"
         >
           Thử lại
         </button>
@@ -480,7 +480,7 @@ const WatchInner: React.FC<{ state: AppState; target: WatchTarget; isMobile: boo
                   <Button
                     size="sm"
                     variant="secondary"
-                    iconLeft={<Heart className={`w-4 h-4 ${sentenceSaved ? "fill-brand text-brand" : ""}`} />}
+                    iconLeft={<Heart className={`w-4 h-4 ${sentenceSaved ? "fill-brand text-brand-ink" : ""}`} />}
                     onClick={() => state.toggleCue(ep.id, activeSub)}
                   >
                     {sentenceSaved ? "Đã lưu câu" : "Lưu câu này"}

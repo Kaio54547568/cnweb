@@ -133,7 +133,7 @@ export const AuthScreen: React.FC<{ state: AppState }> = ({ state }) => {
                 <button
                   type="button"
                   onClick={() => setConfirmDelete(true)}
-                  className="text-sm text-muted hover:text-brand self-start cursor-pointer"
+                  className="text-sm text-muted hover:text-brand-ink self-start cursor-pointer"
                 >
                   Xóa tài khoản…
                 </button>

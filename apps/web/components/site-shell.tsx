@@ -16,7 +16,7 @@ export function SiteShell({ children }: { children: ReactNode }) {
         className="border-b border-line bg-canvas p-4 md:sticky md:top-0 md:h-screen md:w-60 md:shrink-0 md:border-b-0 md:border-r"
       >
         <a href="/" className="mb-4 block px-2 text-xl font-bold text-fg">
-          Koto<span className="text-brand">ba</span>
+          Koto<span className="text-brand-ink">ba</span>
         </a>
         <nav aria-label="Menu chính" className="flex gap-1 md:flex-col">
           {NAV.map(({ href, label, icon: Icon }) => (

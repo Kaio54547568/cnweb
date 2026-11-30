@@ -142,7 +142,7 @@ export const ScreenViewport: React.FC<{ screen: ScreenId; state: AppState }> = (
             <button
               type="button"
               onClick={() => setMobileSearchOpen(false)}
-              className="text-sm font-medium text-brand px-2 cursor-pointer"
+              className="text-sm font-medium text-brand-ink px-2 cursor-pointer"
             >
               Đóng
             </button>

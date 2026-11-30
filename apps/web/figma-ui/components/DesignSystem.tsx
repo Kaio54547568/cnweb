@@ -109,7 +109,7 @@ export const Brand: React.FC<{
       className="inline-flex items-center gap-3 text-left group focus:outline-none focus-visible:ring-2 focus-visible:ring-focus rounded-[8px]"
     >
       <div
-        className={`${boxSize} rounded-[8px] bg-brand group-hover:bg-brand-hover transition-colors flex items-center justify-center font-jp font-bold text-white border border-fg/15 shadow-sm shrink-0`}
+        className={`${boxSize} rounded-[12px] bg-brand group-hover:bg-brand-hover transition-colors flex items-center justify-center font-jp font-bold text-white border border-fg/15 shadow-sm shrink-0`}
       >
         言
       </div>
@@ -171,9 +171,9 @@ export const Button: React.FC<{
   const isLoading = loading || forceState === "loading";
 
   const sizeStyles = {
-    sm: "h-8 px-3 text-xs gap-1.5 rounded-[8px]",
-    md: "h-10 px-4 text-sm gap-2 rounded-[8px]",
-    lg: "h-12 px-6 text-base gap-2.5 rounded-[12px]",
+    sm: "h-8 px-3.5 text-xs gap-1.5 rounded-full",
+    md: "h-10 px-5 text-sm gap-2 rounded-full",
+    lg: "h-12 px-7 text-base gap-2.5 rounded-full",
   }[size];
 
   const variantStyles: Record<ButtonVariant, string> = {
@@ -212,7 +212,7 @@ export const Button: React.FC<{
       disabled={isDisabled || isLoading}
       onClick={onClick}
       aria-label={ariaLabel}
-      className={`inline-flex items-center justify-center font-medium transition-all select-none cursor-pointer ${sizeStyles} ${variantStyles[variant]} ${focusRing} ${
+      className={`inline-flex items-center justify-center font-semibold transition-all active:scale-[0.97] motion-reduce:active:scale-100 select-none cursor-pointer ${sizeStyles} ${variantStyles[variant]} ${focusRing} ${
         isDisabled ? "opacity-45 pointer-events-none cursor-not-allowed" : ""
       } ${fullWidth ? "w-full" : ""} ${className}`}
     >
@@ -274,7 +274,7 @@ export const IconButton: React.FC<{
         onClick={onClick}
         aria-label={ariaLabel}
         title={ariaLabel}
-        className={`${dimensions} rounded-[8px] border inline-flex items-center justify-center transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus ${baseColor} ${forcedRing} ${
+        className={`${dimensions} rounded-full border inline-flex items-center justify-center transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus ${baseColor} ${forcedRing} ${
           isDisabled ? "opacity-40 pointer-events-none" : ""
         }`}
       >
@@ -310,9 +310,9 @@ export const SidebarItem: React.FC<{
       type="button"
       disabled={isDisabled}
       onClick={onClick}
-      className={`w-full h-11 px-3 rounded-[8px] flex items-center justify-between text-sm font-medium transition-colors cursor-pointer ${
+      className={`w-full h-12 px-4 rounded-full flex items-center justify-between text-sm font-medium transition-colors cursor-pointer ${
         isSelected
-          ? "bg-brand-tint text-fg border border-brand/60"
+          ? "bg-brand-tint text-[var(--md-sys-color-on-primary-container)] font-semibold border border-transparent"
           : isHover
             ? "bg-elevated text-fg border border-transparent"
             : "bg-transparent hover:bg-elevated text-muted hover:text-fg border border-transparent"
@@ -323,7 +323,7 @@ export const SidebarItem: React.FC<{
       } ${isDisabled ? "opacity-40 pointer-events-none" : ""}`}
     >
       <span className="flex items-center gap-3">
-        <span className={isSelected ? "text-brand" : "text-muted"}>{icon}</span>
+        <span className={isSelected ? "text-brand-ink" : "text-muted"}>{icon}</span>
         <span>{label}</span>
       </span>
       {typeof badgeCount === "number" && badgeCount > 0 && (
@@ -392,7 +392,7 @@ export const TextField: React.FC<{
         } ${isDisabled ? "opacity-45 cursor-not-allowed" : ""}`}
       />
       {hasError && errorText ? (
-        <div className="flex items-center gap-1.5 text-xs text-brand">
+        <div className="flex items-center gap-1.5 text-xs text-brand-ink">
           <AlertCircle className="w-3.5 h-3.5 shrink-0" />
           <span>{errorText}</span>
         </div>
@@ -805,7 +805,7 @@ export const MobileNavigation: React.FC<{
                 : "text-muted hover:text-fg hover:bg-surface"
             }`}
           >
-            <span className={isSelected ? "text-brand" : "text-muted"}>{item.icon}</span>
+            <span className={isSelected ? "text-brand-ink" : "text-muted"}>{item.icon}</span>
             <span>{item.label}</span>
             {item.id === "notebook" && savedCount > 0 && (
               <span className="absolute top-1 right-4 px-1.5 py-0.2 rounded-full bg-brand text-[10px] font-bold text-white">
@@ -898,7 +898,7 @@ export const ContentCard: React.FC<{
               ariaLabel={
                 saved ? `Bỏ lưu series ${series.title}` : `Lưu series ${series.title} vào Sổ tay`
               }
-              icon={<Heart className={`w-4 h-4 ${saved ? "fill-brand text-brand" : ""}`} />}
+              icon={<Heart className={`w-4 h-4 ${saved ? "fill-brand text-brand-ink" : ""}`} />}
               onClick={() => onToggleSave(series.id)}
               showAnnotation={showAnnotation}
             />
@@ -993,7 +993,7 @@ export const EpisodeRow: React.FC<{
             size="sm"
             active={saved}
             ariaLabel={saved ? `Đã lưu tập ${episode.title}` : `Lưu tập ${episode.title}`}
-            icon={<Heart className={`w-4 h-4 ${saved ? "fill-brand text-brand" : ""}`} />}
+            icon={<Heart className={`w-4 h-4 ${saved ? "fill-brand text-brand-ink" : ""}`} />}
             onClick={() => onToggleSave(episode.id)}
             showAnnotation={showAnnotation}
           />
@@ -1065,7 +1065,7 @@ export const TranscriptRow: React.FC<{
             variant="ghost"
             active={saved}
             ariaLabel={saved ? "Bỏ lưu câu khỏi Sổ tay" : "Lưu câu này vào Sổ tay"}
-            icon={<Heart className={`w-4 h-4 ${saved ? "fill-brand text-brand" : ""}`} />}
+            icon={<Heart className={`w-4 h-4 ${saved ? "fill-brand text-brand-ink" : ""}`} />}
             onClick={() => onToggleSaveSentence(item)}
             showAnnotation={showAnnotation}
           />
@@ -1120,7 +1120,7 @@ export const DictionaryPopover: React.FC<{
             size="sm"
             active={saved}
             ariaLabel={saved ? `Bỏ lưu từ ${entry.word}` : `Lưu từ ${entry.word} vào Sổ tay`}
-            icon={<Heart className={`w-4 h-4 ${saved ? "fill-brand text-brand" : ""}`} />}
+            icon={<Heart className={`w-4 h-4 ${saved ? "fill-brand text-brand-ink" : ""}`} />}
             onClick={() => onToggleSaveWord(entry)}
             showAnnotation={showAnnotation}
           />
@@ -1181,7 +1181,7 @@ export const SavedWordCard: React.FC<{
         <IconButton
           size="sm"
           ariaLabel={`Xóa từ ${entry.word} khỏi Sổ tay`}
-          icon={<Trash2 className="w-4 h-4 text-muted hover:text-brand" />}
+          icon={<Trash2 className="w-4 h-4 text-muted hover:text-brand-ink" />}
           onClick={() => onRemove(entry.id)}
           showAnnotation={showAnnotation}
         />
@@ -1207,7 +1207,7 @@ export const SavedWordCard: React.FC<{
           <button
             type="button"
             onClick={onJumpToEpisode}
-            className="text-brand hover:underline font-medium cursor-pointer"
+            className="text-brand-ink hover:underline font-medium cursor-pointer"
           >
             Mở video →
           </button>
@@ -1257,7 +1257,7 @@ export const SavedSentenceCard: React.FC<{
           <IconButton
             size="sm"
             ariaLabel="Bỏ lưu câu khỏi Sổ tay"
-            icon={<Heart className="w-4 h-4 fill-brand text-brand" />}
+            icon={<Heart className="w-4 h-4 fill-brand text-brand-ink" />}
             onClick={() => onRemove(sentence.id)}
             showAnnotation={showAnnotation}
           />
@@ -1362,9 +1362,9 @@ export const Toast: React.FC<{
       }`}
     >
       {tone === "error" ? (
-        <AlertCircle className="w-4 h-4 text-brand shrink-0" />
+        <AlertCircle className="w-4 h-4 text-brand-ink shrink-0" />
       ) : (
-        <CheckCircle2 className="w-4 h-4 text-brand shrink-0" />
+        <CheckCircle2 className="w-4 h-4 text-brand-ink shrink-0" />
       )}
       <span>{message}</span>
       {onClose && (
@@ -1409,7 +1409,7 @@ export const EmptyState: React.FC<{
   return (
     <div className="p-8 rounded-[16px] bg-surface border border-dashed border-line flex flex-col items-center justify-center text-center gap-3">
       <div className="w-12 h-12 rounded-[12px] bg-elevated border border-line flex items-center justify-center text-muted">
-        <BookOpen className="w-6 h-6 text-brand" />
+        <BookOpen className="w-6 h-6 text-brand-ink" />
       </div>
       <h4 className="text-base font-bold text-fg">{title}</h4>
       <p className="text-xs text-muted max-w-sm leading-relaxed">{description}</p>

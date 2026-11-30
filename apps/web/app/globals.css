@@ -1,4 +1,4 @@
-@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;700&display=swap");
+@import url("https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap");
 @import "tailwindcss";
 
 /* ---------------------------------------------------------------------------
@@ -6,20 +6,25 @@
  * Component chỉ dùng tên ngữ nghĩa (bg-canvas, text-fg, border-line…) nên đổi
  * chủ đề chỉ cần đổi giá trị biến ở đây.
  * ------------------------------------------------------------------------- */
+/* ---------------------------------------------------------------------------
+ * Kaio design system (Material 3, ấm · tối giản · hơi tinh nghịch).
+ * Token gốc nằm ở design/tokens (sinh tự động, không sửa tay). Các biến cũ
+ * (--bg-canvas, --text-primary…) giờ là alias trỏ vào token --md-sys-*, nên
+ * mọi component dùng bg-canvas / text-fg / border-line… tự đổi theo.
+ * ------------------------------------------------------------------------- */
 :root {
-  color-scheme: dark;
-
-  --bg-canvas: #18191c;
-  --bg-surface: #24262b;
-  --bg-elevated: #30333a;
-  --border-subtle: #454954;
-  --text-primary: #f5f6f8;
-  --text-secondary: #b8bfcc;
-  --brand-primary: #c9363e;
-  --brand-hover: #ad2c34;
-  --brand-active: #94232a;
-  --brand-selected-bg: #42272c;
-  --state-focus: #93c5fd;
+  --bg-canvas: var(--md-sys-color-surface);
+  --bg-surface: var(--md-sys-color-surface-container-lowest);
+  --bg-elevated: var(--md-sys-color-surface-container-high);
+  --border-subtle: var(--md-sys-color-outline-variant);
+  --text-primary: var(--md-sys-color-on-surface);
+  --text-secondary: var(--md-sys-color-on-surface-variant);
+  --brand-primary: #d41511; /* nền CTA, chữ trắng đạt AA */
+  --brand-hover: #b8110d;
+  --brand-active: #9a0e0b;
+  --brand-ink: var(--md-sys-color-primary); /* chữ/icon đỏ trên nền surface */
+  --brand-selected-bg: var(--md-sys-color-primary-container);
+  --state-focus: var(--md-sys-color-secondary);
 
   /* Spacing Scale: 4/8/12/16/24/32/48 */
   --space-4: 4px;
@@ -30,26 +35,17 @@
   --space-32: 32px;
   --space-48: 48px;
 
-  /* Border Radius: 8/12/16 */
+  /* Border Radius */
   --radius-8: 8px;
   --radius-12: 12px;
   --radius-16: 16px;
 }
 
-:root[data-theme="light"] {
-  color-scheme: light;
-
-  --bg-canvas: #f6f5f2;
-  --bg-surface: #ffffff;
-  --bg-elevated: #efede8;
-  --border-subtle: #d8d5ce;
-  --text-primary: #1c1d21;
-  --text-secondary: #5a606c;
-  --brand-primary: #c9363e;
-  --brand-hover: #ad2c34;
-  --brand-active: #94232a;
-  --brand-selected-bg: #fbe8e9;
-  --state-focus: #2563eb;
+:root[data-theme="dark"] {
+  --bg-surface: var(--md-sys-color-surface-container);
+  --brand-primary: #b42318;
+  --brand-hover: #961c12;
+  --brand-active: #7a160e;
 }
 
 @theme inline {
@@ -62,26 +58,43 @@
   --color-brand: var(--brand-primary);
   --color-brand-hover: var(--brand-hover);
   --color-brand-active: var(--brand-active);
+  --color-brand-ink: var(--brand-ink);
   --color-brand-tint: var(--brand-selected-bg);
   --color-focus: var(--state-focus);
+  --font-sans: "Be Vietnam Pro", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: "Bricolage Grotesque", "Be Vietnam Pro", system-ui, sans-serif;
 }
 
 @layer base {
   body {
     background-color: var(--bg-canvas);
     color: var(--text-primary);
-    font-family: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
+    font-family: var(--font-sans);
+    font-optical-sizing: auto;
+    text-rendering: optimizeLegibility;
     -webkit-font-smoothing: antialiased;
     margin: 0;
   }
 
   .font-jp {
-    font-family: "Noto Sans JP", "Inter", sans-serif;
+    font-family: "Noto Sans JP", "Be Vietnam Pro", sans-serif;
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
+    letter-spacing: -0.01em;
+  }
+
+  ::selection {
+    background: var(--md-sys-color-primary-container);
+    color: var(--md-sys-color-on-primary-container);
   }
 
   /* Vòng focus thống nhất cho mọi phần tử tương tác (bàn phím) */
   :focus-visible {
-    outline: 2px solid var(--state-focus);
+    outline: 3px solid var(--state-focus);
     outline-offset: 2px;
   }
 }
@@ -113,12 +126,12 @@ input[type="range"].seek {
   background: var(--bg-canvas);
 }
 ::-webkit-scrollbar-thumb {
-  background: var(--bg-elevated);
+  background: var(--md-sys-color-outline-variant);
   border-radius: 8px;
-  border: 1px solid var(--border-subtle);
+  border: 2px solid var(--bg-canvas);
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: var(--border-subtle);
+  background: var(--md-sys-color-outline);
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -153,7 +153,7 @@ export default async function Home({ searchParams }: {
                     {item.episodeNumber ? `Tập ${item.episodeNumber}` : 'Tập lẻ'}
                   </span>
                   {item.visibility === 'SAMPLE' && (
-                    <span className="rounded-full bg-brand-tint px-2 py-0.5 text-xs text-brand">Xem thử</span>
+                    <span className="rounded-full bg-brand-tint px-2 py-0.5 text-xs text-brand-ink">Xem thử</span>
                   )}
                 </div>
                 <h2 className="text-base font-semibold leading-snug text-fg">{item.title}</h2>

@@ -1,5 +1,8 @@
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
+import '../design/tokens/fonts.css';
+import '../design/tokens/tokens.css';
+import '../design/css/typescale.css';
 import './globals.css';
 
 export const metadata: Metadata = {
