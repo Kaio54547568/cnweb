@@ -41,11 +41,11 @@ export const AuthScreen: React.FC<{ state: AppState }> = ({ state }) => {
 
   return (
     <div className="p-6 flex-1 flex items-center justify-center">
-      <div className="w-full max-w-md rounded-[16px] bg-surface border border-line p-6 flex flex-col gap-5 shadow-lg">
+      <div className="kaio-float w-full max-w-md rounded-[28px] border border-line p-6 flex flex-col gap-5">
         <button
           type="button"
           onClick={() => state.navigate("Home")}
-          className="inline-flex items-center gap-1.5 text-sm text-muted hover:text-fg self-start cursor-pointer transition-colors"
+          className="inline-flex min-h-12 items-center gap-1.5 text-sm text-muted hover:text-fg self-start cursor-pointer transition-colors"
         >
           <ArrowLeft className="w-4 h-4" />
           <span>Trang chủ</span>
@@ -54,11 +54,11 @@ export const AuthScreen: React.FC<{ state: AppState }> = ({ state }) => {
         {state.isLoggedIn ? (
           <>
             <div className="flex items-center gap-4">
-              <span className="w-14 h-14 rounded-full bg-brand-tint border border-brand text-lg font-bold text-fg flex items-center justify-center shrink-0">
+              <span className="w-14 h-14 rounded-full bg-brand-tint text-lg font-bold text-on-brand-tint flex items-center justify-center shrink-0">
                 {getInitials(state.userName)}
               </span>
               <div className="min-w-0">
-                <h1 className="text-xl font-bold text-fg truncate">{state.userName}</h1>
+                <h1 className="md-headline-small md-em text-ink truncate">{state.userName}</h1>
                 <p className="text-sm text-muted">
                   {profile?.role === "EDITOR" ? "Biên tập viên" : "Học viên"} · Tiến độ và Sổ tay được đồng bộ
                 </p>
@@ -78,7 +78,7 @@ export const AuthScreen: React.FC<{ state: AppState }> = ({ state }) => {
                 <select
                   value={level}
                   onChange={(event) => setLevel(event.target.value)}
-                  className="h-10 rounded-[8px] border border-line bg-canvas px-3 text-sm text-fg"
+                  className="h-12 rounded-[8px] border border-line bg-canvas px-3 text-base text-fg"
                 >
                   {LEVELS.map((value) => (
                     <option key={value} value={value}>
@@ -87,7 +87,7 @@ export const AuthScreen: React.FC<{ state: AppState }> = ({ state }) => {
                   ))}
                 </select>
               </label>
-              <Button type="submit" variant="secondary" size="md" fullWidth disabled={!dirty || saving}>
+              <Button type="submit" variant="primary" size="lg" fullWidth disabled={!dirty || saving}>
                 {saving ? "Đang lưu…" : "Lưu hồ sơ"}
               </Button>
             </form>
@@ -98,13 +98,13 @@ export const AuthScreen: React.FC<{ state: AppState }> = ({ state }) => {
             </div>
 
             <div className="flex flex-col gap-2">
-              <Button variant="primary" size="lg" fullWidth onClick={() => state.navigate("Notebook")}>
+              <Button variant="tonal" size="lg" fullWidth onClick={() => state.navigate("Notebook")}>
                 Mở Sổ tay
               </Button>
               {profile?.role === "EDITOR" && (
                 <a
                   href="/editorial"
-                  className="inline-flex items-center justify-center h-10 rounded-[8px] border border-line text-sm text-fg hover:bg-elevated transition-colors"
+                  className="inline-flex items-center justify-center h-12 rounded-full border border-line text-sm text-fg hover:bg-elevated transition-colors"
                 >
                   Mở trang biên tập
                 </a>
@@ -121,7 +121,7 @@ export const AuthScreen: React.FC<{ state: AppState }> = ({ state }) => {
                     Xóa tài khoản sẽ xóa liên kết Google, hồ sơ, Sổ tay và tiến độ xem. Không thể hoàn tác.
                   </p>
                   <div className="flex gap-2">
-                    <Button variant="primary" size="md" onClick={remove} disabled={deleting}>
+                    <Button variant="destructive" size="md" onClick={remove} disabled={deleting}>
                       {deleting ? "Đang xóa…" : "Xóa vĩnh viễn"}
                     </Button>
                     <Button variant="ghost" size="md" onClick={() => setConfirmDelete(false)} disabled={deleting}>
@@ -133,7 +133,7 @@ export const AuthScreen: React.FC<{ state: AppState }> = ({ state }) => {
                 <button
                   type="button"
                   onClick={() => setConfirmDelete(true)}
-                  className="text-sm text-muted hover:text-brand-ink self-start cursor-pointer"
+                  className="min-h-12 text-sm text-muted hover:text-danger self-start cursor-pointer"
                 >
                   Xóa tài khoản…
                 </button>
@@ -144,8 +144,8 @@ export const AuthScreen: React.FC<{ state: AppState }> = ({ state }) => {
           <div className="flex flex-col gap-4">
             <Brand size="md" />
             <div className="flex flex-col gap-2">
-              <h1 className="text-xl font-bold text-fg">Đăng nhập</h1>
-              <p className="text-sm text-muted">
+              <h1 className="md-headline-medium md-em text-ink">Đăng nhập</h1>
+              <p className="text-sm font-medium text-fg">
                 Lưu từ vựng, câu phụ đề và tiến độ xem để học tiếp trên mọi thiết bị.
               </p>
             </div>

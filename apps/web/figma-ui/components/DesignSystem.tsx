@@ -74,7 +74,7 @@ export const RubyText: React.FC<{
               aria-pressed={Boolean(isSelected)}
               className={`inline-flex items-baseline rounded-[8px] px-1 transition-colors cursor-pointer ${
                 isSelected
-                  ? "bg-brand-tint text-fg underline decoration-brand decoration-2 underline-offset-4"
+                  ? "bg-brand-tint text-on-brand-tint [&_rt]:text-inherit underline decoration-brand decoration-2 underline-offset-4"
                   : "hover:bg-elevated underline decoration-muted/60 decoration-dotted underline-offset-4"
               }`}
             >
@@ -106,10 +106,10 @@ export const Brand: React.FC<{
       type="button"
       onClick={onClick}
       aria-label="Trang chủ Kotoba — Học tiếng Nhật qua video"
-      className="inline-flex items-center gap-3 text-left group focus:outline-none focus-visible:ring-2 focus-visible:ring-focus rounded-[8px]"
+      className="inline-flex min-h-12 items-center gap-3 text-left group focus:outline-none focus-visible:ring-2 focus-visible:ring-focus rounded-[8px]"
     >
       <div
-        className={`${boxSize} rounded-[12px] bg-brand group-hover:bg-brand-hover transition-colors flex items-center justify-center font-jp font-bold text-white border border-fg/15 shadow-sm shrink-0`}
+        className={`${boxSize} rounded-[12px] bg-brand group-hover:bg-brand-hover transition-colors flex items-center justify-center font-jp font-bold text-on-brand shrink-0`}
       >
         言
       </div>
@@ -128,7 +128,7 @@ export const Brand: React.FC<{
 /* ============================================================================
  * 3. Button - Primary / Secondary / Ghost / Destructive + States
  * ========================================================================== */
-export type ButtonVariant = "primary" | "secondary" | "ghost" | "destructive";
+export type ButtonVariant = "primary" | "tonal" | "secondary" | "ghost" | "destructive";
 export type InteractiveVisualState =
   | "default"
   | "hover"
@@ -171,34 +171,33 @@ export const Button: React.FC<{
   const isLoading = loading || forceState === "loading";
 
   const sizeStyles = {
-    sm: "h-8 px-3.5 text-xs gap-1.5 rounded-full",
-    md: "h-10 px-5 text-sm gap-2 rounded-full",
+    // Nút thấp hơn 48px được nới vùng bấm bằng ::after.
+    sm: "relative h-10 px-4 text-sm gap-1.5 rounded-full after:absolute after:inset-x-0 after:-inset-y-1",
+    md: "relative h-10 px-5 text-sm gap-2 rounded-full after:absolute after:inset-x-0 after:-inset-y-1",
     lg: "h-12 px-7 text-base gap-2.5 rounded-full",
   }[size];
 
   const variantStyles: Record<ButtonVariant, string> = {
     primary:
       forceState === "hover"
-        ? "bg-brand-hover text-white border border-transparent"
+        ? "bg-brand-hover text-on-brand border border-transparent"
         : forceState === "pressed"
-          ? "bg-brand-active text-white scale-[0.99]"
-          : "bg-brand hover:bg-brand-hover active:bg-brand-active text-white border border-transparent",
+          ? "bg-brand-active text-on-brand scale-[0.99]"
+          : "bg-brand hover:bg-brand-hover active:bg-brand-active text-on-brand border border-transparent",
+    tonal: "bg-tonal text-on-tonal hover:bg-[color-mix(in_srgb,var(--md-sys-color-secondary-container)_92%,var(--md-sys-color-on-secondary-container))] border border-transparent",
     secondary:
       forceState === "hover"
         ? "bg-elevated text-fg border border-muted/50"
         : forceState === "selected"
-          ? "bg-brand-tint text-fg border border-brand"
+          ? "bg-tonal text-on-tonal border border-transparent"
           : "bg-surface hover:bg-elevated text-fg border border-line",
     ghost:
       forceState === "hover"
         ? "bg-elevated text-fg"
         : forceState === "selected"
-          ? "bg-brand-tint text-fg"
+          ? "bg-tonal text-on-tonal"
           : "bg-transparent hover:bg-elevated text-muted hover:text-fg",
-    destructive:
-      forceState === "hover"
-        ? "bg-brand-hover text-white border border-fg/20"
-        : "bg-brand-tint hover:bg-brand text-fg hover:text-white border border-brand",
+    destructive: "bg-danger-tint text-on-danger-tint border border-danger hover:bg-[color-mix(in_srgb,var(--md-sys-color-error-container)_92%,var(--md-sys-color-on-error-container))]",
   };
 
   const focusRing =
@@ -212,8 +211,8 @@ export const Button: React.FC<{
       disabled={isDisabled || isLoading}
       onClick={onClick}
       aria-label={ariaLabel}
-      className={`inline-flex items-center justify-center font-semibold transition-all active:scale-[0.97] motion-reduce:active:scale-100 select-none cursor-pointer ${sizeStyles} ${variantStyles[variant]} ${focusRing} ${
-        isDisabled ? "opacity-45 pointer-events-none cursor-not-allowed" : ""
+      className={`inline-flex shrink-0 items-center justify-center whitespace-nowrap font-semibold transition-transform active:scale-[0.97] motion-reduce:active:scale-100 select-none cursor-pointer ${sizeStyles} ${variantStyles[variant]} ${focusRing} ${
+        isDisabled ? "opacity-40 pointer-events-none cursor-not-allowed" : ""
       } ${fullWidth ? "w-full" : ""} ${className}`}
     >
       {isLoading ? <Loader2 className="w-4 h-4 animate-spin shrink-0" /> : iconLeft}
@@ -247,12 +246,12 @@ export const IconButton: React.FC<{
 }) => {
   const isDisabled = forceState === "disabled";
   const isSelected = active || forceState === "selected";
-  const dimensions = size === "sm" ? "w-8 h-8" : "w-10 h-10";
+  const dimensions = size === "sm" ? "relative w-10 h-10 after:absolute after:-inset-1" : "w-12 h-12";
 
   const baseColor = isSelected
-    ? "bg-brand-tint text-fg border-brand"
+    ? "bg-brand-tint text-on-brand-tint border-transparent"
     : variant === "brand"
-      ? "bg-brand hover:bg-brand-hover text-white border-transparent"
+      ? "bg-brand hover:bg-brand-hover text-on-brand border-transparent"
       : variant === "elevated"
         ? "bg-elevated hover:bg-line text-fg border-line"
         : variant === "ghost"
@@ -281,7 +280,7 @@ export const IconButton: React.FC<{
         {icon}
       </button>
       {showAnnotation && (
-        <span className="mt-1 px-1.5 py-0.5 rounded bg-canvas border border-focus/60 text-[10px] font-mono text-focus whitespace-nowrap">
+        <span className="mt-1 px-1.5 py-0.5 rounded bg-canvas border border-focus/60 text-xs font-mono text-focus whitespace-nowrap">
           aria: &quot;{ariaLabel}&quot;
         </span>
       )}
@@ -312,7 +311,7 @@ export const SidebarItem: React.FC<{
       onClick={onClick}
       className={`w-full h-12 px-4 rounded-full flex items-center justify-between text-sm font-medium transition-colors cursor-pointer ${
         isSelected
-          ? "bg-brand-tint text-[var(--md-sys-color-on-primary-container)] font-semibold border border-transparent"
+          ? "bg-brand-tint text-on-brand-tint font-semibold border border-transparent"
           : isHover
             ? "bg-elevated text-fg border border-transparent"
             : "bg-transparent hover:bg-elevated text-muted hover:text-fg border border-transparent"
@@ -330,7 +329,7 @@ export const SidebarItem: React.FC<{
         <span
           className={`px-2 py-0.5 text-xs rounded-[8px] font-semibold ${
             isSelected
-              ? "bg-brand text-white"
+              ? "bg-brand text-on-brand"
               : "bg-elevated text-muted border border-line"
           }`}
         >
@@ -371,19 +370,20 @@ export const TextField: React.FC<{
 
   return (
     <div className="flex flex-col gap-1.5 w-full">
-      <label htmlFor={id} className="text-xs font-medium text-fg">
+      <label htmlFor={id} className="text-sm font-medium text-fg">
         {label}
       </label>
       <input
         id={id}
+        aria-invalid={hasError || undefined}
         type={type}
         disabled={isDisabled}
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
-        className={`h-10 px-3 rounded-[8px] bg-canvas text-sm text-fg placeholder:text-muted/60 border transition-colors ${
+        className={`h-12 px-3 rounded-[8px] bg-canvas text-base text-fg placeholder:text-muted/60 border transition-colors ${
           hasError
-            ? "border-brand ring-1 ring-brand"
+            ? "border-danger ring-1 ring-danger"
             : isFocus
               ? "border-focus ring-2 ring-focus"
               : forceState === "hover"
@@ -392,7 +392,7 @@ export const TextField: React.FC<{
         } ${isDisabled ? "opacity-45 cursor-not-allowed" : ""}`}
       />
       {hasError && errorText ? (
-        <div className="flex items-center gap-1.5 text-xs text-brand-ink">
+        <div className="flex items-center gap-1.5 text-xs text-danger">
           <AlertCircle className="w-3.5 h-3.5 shrink-0" />
           <span>{errorText}</span>
         </div>
@@ -428,13 +428,13 @@ export const SearchField: React.FC<{
 
   return (
     <div
-      className={`relative flex items-center h-10 w-full rounded-[8px] bg-surface border transition-colors ${
+      className={`relative flex items-center h-12 w-full rounded-full bg-surface border transition-colors ${
         isFocus
           ? "border-focus ring-2 ring-focus"
           : "border-line hover:border-muted/60 focus-within:border-focus focus-within:ring-2 focus-within:ring-focus"
       } ${isDisabled ? "opacity-45 pointer-events-none" : ""} ${className}`}
     >
-      <Search className="w-4 h-4 text-muted ml-3 shrink-0" aria-hidden="true" />
+      <Search className="w-4 h-4 text-muted ml-4 shrink-0" aria-hidden="true" />
       <input
         type="text"
         value={value}
@@ -453,7 +453,7 @@ export const SearchField: React.FC<{
             onClear?.();
           }}
           aria-label="Xóa từ khóa tìm kiếm"
-          className="mr-2 p-1 rounded-[8px] text-muted hover:text-fg hover:bg-elevated"
+          className="mr-1 w-12 h-12 shrink-0 inline-flex items-center justify-center rounded-full text-muted hover:text-fg hover:bg-elevated cursor-pointer"
         >
           <X className="w-3.5 h-3.5" />
         </button>
@@ -480,7 +480,7 @@ export const Select: React.FC<{
           aria-label={ariaLabel}
           value={value}
           onChange={(e) => onChange(e.target.value)}
-          className="h-10 pl-3 pr-9 rounded-[8px] bg-surface border border-line hover:border-muted/60 text-sm text-fg appearance-none cursor-pointer focus:outline-none focus:ring-2 focus:ring-focus"
+          className="h-12 pl-3 pr-9 rounded-[8px] bg-surface border border-line hover:border-muted/60 text-sm text-fg appearance-none cursor-pointer focus:outline-none focus:ring-2 focus:ring-focus"
         >
           {options.map((opt) => (
             <option key={opt.value} value={opt.value} className="bg-surface text-fg">
@@ -511,9 +511,10 @@ export const FilterChip: React.FC<{
     <button
       type="button"
       onClick={onClick}
-      className={`h-8 px-3 rounded-[8px] text-xs font-medium transition-colors cursor-pointer inline-flex items-center gap-1.5 border ${
+      aria-pressed={isSelected}
+      className={`relative after:absolute after:inset-x-0 after:-inset-y-1 h-10 px-4 rounded-[8px] text-sm font-medium transition-colors cursor-pointer inline-flex items-center gap-1.5 border ${
         isSelected
-          ? "bg-brand-tint text-fg border-brand"
+          ? "bg-tonal text-on-tonal border-transparent"
           : isHover
             ? "bg-elevated text-fg border-line"
             : "bg-surface hover:bg-elevated text-muted hover:text-fg border-line"
@@ -536,7 +537,7 @@ export const Badge: React.FC<{
   tone?: "brand" | "level" | "neutral" | "sub";
 }> = ({ children, tone = "neutral" }) => {
   const styles = {
-    brand: "bg-brand text-white border-transparent",
+    brand: "bg-brand text-on-brand border-transparent",
     level: "bg-transparent text-muted border-line",
     sub: "bg-canvas/80 text-fg border-line",
     neutral: "bg-elevated text-muted border-line",
@@ -579,8 +580,8 @@ export const ProgressBar: React.FC<{
         aria-valuemax={100}
       >
         <div
-          className="h-full bg-brand rounded-[8px] transition-all duration-300"
-          style={{ width: `${clamped}%` }}
+          className="h-full w-full origin-left bg-brand transition-transform duration-300"
+          style={{ transform: `scaleX(${clamped / 100})` }}
         />
       </div>
     </div>
@@ -598,7 +599,7 @@ export const Tab: React.FC<{
   return (
     <div
       role="tablist"
-      className="inline-flex items-center p-1 rounded-[12px] bg-surface border border-line gap-1 max-w-full overflow-x-auto"
+      className="inline-flex items-center p-1 rounded-full bg-surface border border-line gap-1 max-w-full overflow-x-auto"
     >
       {tabs.map((t) => {
         const isSelected = t.id === activeId;
@@ -609,17 +610,17 @@ export const Tab: React.FC<{
             aria-selected={isSelected}
             type="button"
             onClick={() => onChange(t.id)}
-            className={`h-9 px-3.5 rounded-[8px] text-sm font-medium transition-colors inline-flex items-center gap-2 cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus ${
+            className={`h-12 px-4 rounded-full text-sm font-medium transition-colors inline-flex items-center gap-2 cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus ${
               isSelected
-                ? "bg-brand-tint text-fg border border-brand/60"
+                ? "bg-tonal text-on-tonal font-semibold"
                 : "text-muted hover:text-fg hover:bg-elevated"
             }`}
           >
             <span>{t.label}</span>
             {typeof t.count === "number" && (
               <span
-                className={`px-1.5 py-0.2 rounded-[8px] text-[11px] ${
-                  isSelected ? "bg-brand text-white" : "bg-elevated text-muted"
+                className={`px-2 rounded-full text-xs ${
+                  isSelected ? "bg-surface text-fg" : "bg-elevated text-muted"
                 }`}
               >
                 {t.count}
@@ -665,13 +666,15 @@ export const Toggle: React.FC<{
     role="switch"
     aria-checked={checked}
     onClick={() => onChange(!checked)}
-    className="inline-flex items-center gap-2 h-8 rounded-[8px] text-sm text-fg cursor-pointer select-none"
+    className="inline-flex items-center gap-2 h-12 rounded-[8px] text-sm text-fg cursor-pointer select-none"
   >
     <span
-      className={`relative w-9 h-5 rounded-full transition-colors ${checked ? "bg-brand" : "bg-line"}`}
+      className={`relative w-9 h-5 rounded-full transition-colors ${
+        checked ? "bg-brand" : "bg-[var(--md-sys-color-outline)]"
+      }`}
     >
       <span
-        className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white shadow-sm transition-transform ${
+        className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-[var(--md-sys-color-surface-container-lowest)] transition-transform ${
           checked ? "translate-x-4" : ""
         }`}
       />
@@ -725,12 +728,12 @@ export const Header: React.FC<{
               type="button"
               onClick={onOpenAuth}
               aria-label={`Tài khoản ${userName}`}
-              className="h-8 w-8 rounded-full bg-brand-tint border border-brand text-xs font-bold flex items-center justify-center text-fg cursor-pointer"
+              className="relative after:absolute after:-inset-1 h-10 w-10 rounded-full bg-brand-tint text-xs font-bold flex items-center justify-center text-on-brand-tint cursor-pointer"
             >
               {initials}
             </button>
           ) : (
-            <Button size="sm" variant="primary" onClick={onOpenAuth}>
+            <Button size="sm" variant="tonal" onClick={onOpenAuth}>
               Đăng nhập
             </Button>
           )}
@@ -751,16 +754,16 @@ export const Header: React.FC<{
             type="button"
             onClick={onOpenAuth}
             aria-label={`Tài khoản ${userName}`}
-            className="h-10 pl-1.5 pr-3 rounded-full bg-surface hover:bg-elevated border border-line flex items-center gap-2.5 text-sm font-medium text-fg transition-colors cursor-pointer"
+            className="h-12 pl-2 pr-4 rounded-full bg-surface hover:bg-elevated border border-line flex items-center gap-2.5 text-sm font-medium text-fg transition-colors cursor-pointer"
           >
-            <span className="w-7 h-7 rounded-full bg-brand-tint border border-brand text-xs font-bold flex items-center justify-center text-fg">
+            <span className="w-8 h-8 rounded-full bg-brand-tint text-xs font-bold flex items-center justify-center text-on-brand-tint">
               {initials}
             </span>
             <span>{userName}</span>
           </button>
         ) : (
           <Button
-            variant="primary"
+            variant="tonal"
             size="md"
             onClick={onOpenAuth}
             iconLeft={<User className="w-4 h-4" />}
@@ -799,16 +802,21 @@ export const MobileNavigation: React.FC<{
             key={item.id}
             type="button"
             onClick={() => onSelectTab(item.id)}
-            className={`h-12 rounded-[8px] flex flex-col items-center justify-center gap-1 text-xs font-medium transition-colors cursor-pointer relative focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus ${
-              isSelected
-                ? "bg-brand-tint text-fg border border-brand/60"
-                : "text-muted hover:text-fg hover:bg-surface"
+            aria-current={isSelected ? "page" : undefined}
+            className={`h-14 rounded-[16px] flex flex-col items-center justify-center gap-1 text-xs transition-colors cursor-pointer relative focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus ${
+              isSelected ? "text-fg font-bold" : "text-muted font-medium hover:text-fg"
             }`}
           >
-            <span className={isSelected ? "text-brand-ink" : "text-muted"}>{item.icon}</span>
+            <span
+              className={`h-7 w-16 rounded-full flex items-center justify-center ${
+                isSelected ? "bg-tonal text-on-tonal" : ""
+              }`}
+            >
+              {item.icon}
+            </span>
             <span>{item.label}</span>
             {item.id === "notebook" && savedCount > 0 && (
-              <span className="absolute top-1 right-4 px-1.5 py-0.2 rounded-full bg-brand text-[10px] font-bold text-white">
+              <span className="absolute top-0 left-1/2 ml-3 px-1.5 rounded-full bg-brand text-xs font-bold text-on-brand">
                 {savedCount}
               </span>
             )}
@@ -847,7 +855,7 @@ export const ContentCard: React.FC<{
 }> = ({ series, saved = false, onToggleSave, onWatch, showAnnotation = false }) => {
   const started = series.progressPercent > 0;
   return (
-    <article className="group rounded-[12px] bg-surface border border-line hover:border-muted/60 overflow-hidden flex flex-col transition-colors">
+    <article className="group rounded-[16px] bg-surface border border-line hover:border-muted/60 overflow-hidden flex flex-col transition-colors">
       <button
         type="button"
         onClick={() => onWatch(series)}
@@ -866,7 +874,7 @@ export const ContentCard: React.FC<{
           </span>
         )}
         <span className="absolute inset-0 flex items-center justify-center bg-black/30 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity">
-          <span className="w-11 h-11 rounded-full bg-brand text-white flex items-center justify-center shadow-lg">
+          <span className="w-11 h-11 rounded-full bg-brand text-on-brand flex items-center justify-center">
             <Play className="w-5 h-5 fill-current ml-0.5" />
           </span>
         </span>
@@ -934,8 +942,8 @@ export const EpisodeRow: React.FC<{
   ).padStart(2, "0")}`;
   return (
     <div
-      className={`p-3 rounded-[12px] border transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
-        active ? "bg-brand-tint border-brand" : "bg-surface hover:bg-elevated border-line"
+      className={`p-3 rounded-[16px] border transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+        active ? "bg-elevated border-brand ring-1 ring-brand" : "bg-surface hover:bg-elevated border-line"
       }`}
     >
       <div className="flex items-center gap-3 min-w-0">
@@ -982,7 +990,7 @@ export const EpisodeRow: React.FC<{
       <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
         <Button
           size="sm"
-          variant={active || inProgress ? "primary" : "secondary"}
+          variant={active || inProgress ? "tonal" : "secondary"}
           iconLeft={<Play className="w-3.5 h-3.5 fill-current" />}
           onClick={() => onWatch(episode)}
         >
@@ -1043,15 +1051,15 @@ export const TranscriptRow: React.FC<{
           onSeek(item.seconds);
         }
       }}
-      className={`p-3.5 rounded-[12px] border transition-colors cursor-pointer ${
-        active ? "bg-brand-tint border-brand" : "bg-surface hover:bg-elevated border-line"
+      className={`p-3.5 rounded-[16px] border transition-colors cursor-pointer ${
+        active ? "bg-elevated border-brand ring-1 ring-brand" : "bg-surface hover:bg-elevated border-line"
       }`}
     >
       <div className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-2 text-xs text-muted">
           <span
             className={`px-2 py-0.5 rounded-[8px] font-mono font-medium ${
-              active ? "bg-brand text-white" : "bg-canvas text-muted"
+              active ? "bg-brand text-on-brand" : "bg-canvas text-muted"
             }`}
           >
             {item.startTime}
@@ -1108,7 +1116,7 @@ export const DictionaryPopover: React.FC<{
     <div
       role="dialog"
       aria-label={`Tra từ điển: ${entry.word}`}
-      className="p-4 rounded-[12px] bg-elevated border border-line shadow-lg flex flex-col gap-3"
+      className="kaio-float p-4 rounded-[16px] border border-line flex flex-col gap-3"
     >
       <div className="flex items-start justify-between gap-3">
         <div>
@@ -1142,7 +1150,7 @@ export const DictionaryPopover: React.FC<{
       </div>
 
       {entry.exampleJp.length > 0 && (
-        <div className="p-3 rounded-[8px] bg-surface border border-line flex flex-col gap-1">
+        <div className="p-3 rounded-[8px] border border-line flex flex-col gap-1">
           <RubyText segments={entry.exampleJp} size="sm" />
           {entry.exampleVi && <span className="text-sm text-muted">{entry.exampleVi}</span>}
         </div>
@@ -1161,7 +1169,7 @@ export const SavedWordCard: React.FC<{
   showAnnotation?: boolean;
 }> = ({ entry, onRemove, onJumpToEpisode, showAnnotation = false }) => {
   return (
-    <div className="p-4 rounded-[12px] bg-surface border border-line flex flex-col justify-between gap-3">
+    <div className="p-4 rounded-[16px] bg-surface border border-line flex flex-col justify-between gap-3">
       <div className="flex items-start justify-between gap-2">
         <div>
           {(entry.level || entry.pos) && (
@@ -1181,7 +1189,7 @@ export const SavedWordCard: React.FC<{
         <IconButton
           size="sm"
           ariaLabel={`Xóa từ ${entry.word} khỏi Sổ tay`}
-          icon={<Trash2 className="w-4 h-4 text-muted hover:text-brand-ink" />}
+          icon={<Trash2 className="w-4 h-4 text-muted hover:text-danger" />}
           onClick={() => onRemove(entry.id)}
           showAnnotation={showAnnotation}
         />
@@ -1207,7 +1215,7 @@ export const SavedWordCard: React.FC<{
           <button
             type="button"
             onClick={onJumpToEpisode}
-            className="text-brand-ink hover:underline font-medium cursor-pointer"
+            className="min-h-12 shrink-0 text-brand-ink hover:underline font-semibold cursor-pointer"
           >
             Mở video →
           </button>
@@ -1234,7 +1242,7 @@ export const SavedSentenceCard: React.FC<{
   showAnnotation = false,
 }) => {
   return (
-    <div className="p-4 rounded-[12px] bg-surface border border-line flex flex-col gap-3">
+    <div className="p-4 rounded-[16px] bg-surface border border-line flex flex-col gap-3">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           {sentence.level && <Badge tone="level">{sentence.level}</Badge>}
@@ -1293,11 +1301,11 @@ export const Dialog: React.FC<{
       role="dialog"
       aria-modal="true"
       aria-label={title}
-      className="w-full max-w-md rounded-[16px] bg-surface border border-line shadow-2xl overflow-hidden"
+      className="kaio-float w-full max-w-md rounded-[28px] border border-line overflow-hidden"
     >
       <div className="p-5 border-b border-line flex items-start justify-between gap-4">
         <div>
-          <h3 className="text-base font-bold text-fg">{title}</h3>
+          <h3 className="md-title-large md-em text-ink">{title}</h3>
           {description && <p className="text-xs text-muted mt-1">{description}</p>}
         </div>
         <IconButton
@@ -1326,7 +1334,7 @@ export const BottomSheet: React.FC<{
   onClose: () => void;
 }> = ({ title, children, onClose }) => {
   return (
-    <div className="w-full rounded-t-[16px] bg-elevated border-t border-x border-line shadow-2xl overflow-hidden">
+    <div className="w-full rounded-t-[28px] bg-elevated border-t border-x border-line overflow-hidden">
       <div className="pt-2.5 pb-1 flex justify-center">
         <span className="w-10 h-1 rounded-full bg-line" />
       </div>
@@ -1355,16 +1363,16 @@ export const Toast: React.FC<{
   return (
     <div
       role="status"
-      className={`px-4 py-3 rounded-[12px] border shadow-xl inline-flex items-center gap-3 text-sm font-medium ${
+      className={`px-4 py-3 rounded-[8px] border inline-flex items-center gap-3 text-sm font-medium ${
         tone === "error"
-          ? "bg-brand-tint border-brand text-fg"
-          : "bg-elevated border-line text-fg"
+          ? "bg-danger-tint border-danger text-on-danger-tint"
+          : "bg-[var(--md-sys-color-inverse-surface)] border-transparent text-[var(--md-sys-color-inverse-on-surface)]"
       }`}
     >
       {tone === "error" ? (
-        <AlertCircle className="w-4 h-4 text-brand-ink shrink-0" />
+        <AlertCircle className="w-4 h-4 text-danger shrink-0" />
       ) : (
-        <CheckCircle2 className="w-4 h-4 text-brand-ink shrink-0" />
+        <CheckCircle2 className="w-4 h-4 shrink-0" />
       )}
       <span>{message}</span>
       {onClose && (
@@ -1372,7 +1380,7 @@ export const Toast: React.FC<{
           type="button"
           onClick={onClose}
           aria-label="Đóng thông báo"
-          className="text-muted hover:text-fg ml-1"
+          className="-my-3 -mr-3 w-12 h-12 shrink-0 inline-flex items-center justify-center rounded-full cursor-pointer"
         >
           <X className="w-3.5 h-3.5" />
         </button>
@@ -1407,15 +1415,15 @@ export const EmptyState: React.FC<{
   onAction?: () => void;
 }> = ({ title, description, actionLabel, onAction }) => {
   return (
-    <div className="p-8 rounded-[16px] bg-surface border border-dashed border-line flex flex-col items-center justify-center text-center gap-3">
-      <div className="w-12 h-12 rounded-[12px] bg-elevated border border-line flex items-center justify-center text-muted">
-        <BookOpen className="w-6 h-6 text-brand-ink" />
+    <div className="p-8 rounded-[16px] bg-surface border border-line flex flex-col items-center justify-center text-center gap-3">
+      <div className="w-12 h-12 rounded-[12px] bg-brand-tint flex items-center justify-center text-on-brand-tint">
+        <BookOpen className="w-6 h-6" />
       </div>
-      <h4 className="text-base font-bold text-fg">{title}</h4>
-      <p className="text-xs text-muted max-w-sm leading-relaxed">{description}</p>
+      <h4 className="md-title-large md-em text-ink">{title}</h4>
+      <p className="text-sm font-medium text-fg max-w-sm leading-relaxed">{description}</p>
       {actionLabel && onAction && (
-        <div className="mt-1">
-          <Button size="sm" variant="primary" onClick={onAction}>
+        <div className="mt-2">
+          <Button size="md" variant="tonal" onClick={onAction}>
             {actionLabel}
           </Button>
         </div>

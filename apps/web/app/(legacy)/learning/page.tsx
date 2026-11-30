@@ -37,10 +37,11 @@ export default async function Library({ searchParams }: { searchParams: Promise<
       <p><a href="/catalog">Về danh mục</a></p>
       <h1>Sổ tay</h1>
       {!saved ? <p>Chưa tải được sổ tay.</p> : !saved.items.length ? <p>Chưa có mục đã lưu.</p> : (
-        <ul>{saved.items.map((item) => <li key={item.key} style={{ marginBottom: '1rem' }}>
+        <ul className="grid gap-3 md:grid-cols-2">{saved.items.map((item) => <li key={item.key}
+          className="flex flex-col items-start gap-2 rounded-2xl border border-line bg-surface p-4">
           {!item.available ? <span>Câu này hiện không còn mở được.</span> : item.kind === 'word' ? (
             <>
-              <strong>{item.entry.headword}</strong> {item.entry.readings.join(' / ')}
+              <strong className="font-jp text-xl">{item.entry.headword}</strong> {item.entry.readings.join(' / ')}
               <p>{preferredGlosses(item.entry.glosses).map(({ lang, text, source }) =>
                 (lang === 'vi' ? 'Tiếng Việt' : lang === 'en' ? 'Tiếng Anh' : lang) + ': ' + text +
                 (source ? ' (' + source + ')' : '')).join(' · ')}</p>
@@ -64,7 +65,7 @@ export default async function Library({ searchParams }: { searchParams: Promise<
             if (!removed?.ok) throw new Error('Không xóa được mục đã lưu');
             revalidatePath('/learning');
           }}>
-            <button>Xóa khỏi sổ tay</button>
+            <button className="md-btn md-btn--outlined md-sl md-touch">Xóa khỏi sổ tay</button>
           </form>
         </li>)}</ul>
       )}
@@ -73,8 +74,10 @@ export default async function Library({ searchParams }: { searchParams: Promise<
       {saved?.hasMore && page < 9999 && <a href={'/learning?page=' + (page + 1)}>Trang sau</a>}
       <h2>Xem tiếp</h2>
       {!recent ? <p>Chưa tải được tiến độ.</p> : !recent.items.length ? <p>Chưa có tiến độ xem.</p> : (
-        <ul>{recent.items.map((item) => <li key={item.episodeId}>
-          <a href={'/api/v1/preview?' + new URLSearchParams({
+        <ul className="grid gap-2">{recent.items.map((item) => <li key={item.episodeId}
+          className="rounded-lg border border-line bg-surface px-4 py-2">
+          <a className="flex min-h-12 items-center font-semibold text-brand-ink hover:underline"
+            href={'/api/v1/preview?' + new URLSearchParams({
             episode: item.episodeId, t: String(item.positionMs),
           })}>{item.title} · {Math.floor(item.positionMs / 1000)} giây</a>
         </li>)}</ul>

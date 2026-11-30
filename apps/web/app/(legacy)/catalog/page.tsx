@@ -57,17 +57,16 @@ export default async function Home({ searchParams }: {
     ?? selectedGenre;
 
   const field =
-    'h-9 w-full rounded-lg border border-line bg-surface px-3 text-sm text-fg placeholder:text-muted';
+    'h-12 w-full rounded-lg border border-line bg-surface px-3 text-base text-fg placeholder:text-muted';
   const hasFilter = Boolean(selectedSeries || selectedLevel || selectedGenre || selectedChannel || query);
-  const linkBtn =
-    'inline-flex h-9 items-center rounded-lg border border-line bg-surface px-3 text-sm text-fg transition-colors hover:bg-elevated';
-  const notice = 'rounded-lg border border-line bg-surface p-3 text-sm text-muted';
+  const linkBtn = 'md-btn md-btn--outlined md-sl md-touch';
+  const notice = 'rounded-lg border border-line bg-surface p-3 text-sm font-medium text-fg';
 
   return (
     <div className="flex flex-col gap-6">
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div className="flex flex-col gap-1">
-          <h1 className="text-2xl font-bold text-fg">Kho nội dung</h1>
+          <h1 className="md-headline-medium md-em text-ink">Kho nội dung</h1>
           <p className="text-sm text-muted" aria-live="polite">
             {query ? `Kết quả cho “${query}”` : 'Video Nhật – Việt có phụ đề đồng bộ, furigana và tra từ'}
           </p>
@@ -77,7 +76,7 @@ export default async function Home({ searchParams }: {
           {isEditor && <a className={linkBtn} href="/editorial">Biên tập</a>}
           {session ? (
             <form action={async () => { 'use server'; await signOut({ redirectTo: '/catalog' }); }}>
-              <button className={linkBtn + ' cursor-pointer'}>Đăng xuất</button>
+              <button className={linkBtn}>Đăng xuất</button>
             </form>
           ) : (
             <form action={async () => {
@@ -86,7 +85,7 @@ export default async function Home({ searchParams }: {
               if (blocked) redirect('/catalog?login=' + (blocked.status === 429 ? 'limit' : 'unavailable'));
               await signIn('google', { redirectTo: '/catalog' });
             }}>
-              <button className="inline-flex h-9 cursor-pointer items-center rounded-lg bg-brand px-3 text-sm font-medium text-white transition-colors hover:bg-brand-hover">
+              <button className="md-btn md-btn--filled md-sl md-touch">
                 Đăng nhập bằng Google
               </button>
             </form>
@@ -130,8 +129,8 @@ export default async function Home({ searchParams }: {
         <label className="flex flex-col gap-1 text-xs text-muted">Tìm theo tên tập, series hoặc kênh
           <input name="q" defaultValue={query} maxLength={100} placeholder="Từ khóa…" className={field} />
         </label>
-        <div className="flex gap-2 sm:col-span-2 xl:col-span-5">
-          <button className="h-9 cursor-pointer rounded-lg bg-brand px-4 text-sm font-medium text-white transition-colors hover:bg-brand-hover">
+        <div className="flex gap-2 py-1 sm:col-span-2 xl:col-span-5">
+          <button className="md-btn md-btn--filled md-sl md-touch">
             Tìm
           </button>
           {hasFilter && <a className={linkBtn} href="/catalog">Xóa bộ lọc</a>}
@@ -147,16 +146,16 @@ export default async function Home({ searchParams }: {
           {data.episodes.map((item) => {
             const canWatch = isMember || item.visibility === 'SAMPLE';
             return (
-              <li key={item.id} className="flex flex-col gap-3 rounded-xl border border-line bg-surface p-4">
+              <li key={item.id} className="flex flex-col gap-3 rounded-2xl border border-line bg-surface p-4">
                 <div className="flex items-start justify-between gap-2">
                   <span className="text-xs text-muted">
                     {item.episodeNumber ? `Tập ${item.episodeNumber}` : 'Tập lẻ'}
                   </span>
                   {item.visibility === 'SAMPLE' && (
-                    <span className="rounded-full bg-brand-tint px-2 py-0.5 text-xs text-brand-ink">Xem thử</span>
+                    <span className="rounded-full bg-brand-tint px-2 py-0.5 text-xs font-medium text-on-brand-tint">Xem thử</span>
                   )}
                 </div>
-                <h2 className="text-base font-semibold leading-snug text-fg">{item.title}</h2>
+                <h2 className="md-title-medium md-em mt-0 text-ink">{item.title}</h2>
                 <p className="text-sm text-muted">
                   {[item.seriesTitle, item.channelName].filter(Boolean).join(' · ') || 'Chưa có series'}
                 </p>
@@ -164,7 +163,7 @@ export default async function Home({ searchParams }: {
                   {canWatch ? (
                     <a
                       href={'/api/v1/preview?episode=' + item.id}
-                      className="inline-flex h-9 items-center rounded-lg bg-brand px-3 text-sm font-medium text-white transition-colors hover:bg-brand-hover"
+                      className="md-btn md-btn--tonal md-sl md-touch"
                     >
                       Xem{item.visibility === 'SAMPLE' ? ' tập mẫu' : ''}
                     </a>
@@ -177,7 +176,7 @@ export default async function Home({ searchParams }: {
           })}
         </ul>
       ) : (
-        <div className="rounded-xl border border-line bg-surface p-8 text-center">
+        <div className="rounded-2xl border border-line bg-surface p-8 text-center">
           <p className="font-semibold text-fg">Không tìm thấy tập</p>
           <p className="mt-1 text-sm text-muted">Thử đổi bộ lọc hoặc dùng từ khóa ngắn hơn.</p>
         </div>

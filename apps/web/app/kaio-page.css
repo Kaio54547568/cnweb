@@ -1,0 +1,139 @@
+/* ---------------------------------------------------------------------------
+ * Kiểu cho các trang server-render trong nhóm (legacy): Kho nội dung (API),
+ * Sổ tay, Tài khoản, Biên tập. Các trang này dùng phần tử HTML thuần, nên
+ * áp token Kaio lên phần tử trong `.kaio-page`. Được nạp trong layer
+ * components: class Tailwind và .md-* trên từng phần tử vẫn thắng.
+ * ------------------------------------------------------------------------- */
+
+/* Mặt nổi duy nhất trên màn hình (hộp tra từ, thẻ đăng nhập). */
+.kaio-float {
+  background: var(--md-sys-elevation-float-surface);
+  box-shadow: var(--md-sys-elevation-float);
+}
+
+.kaio-page :where(h1) {
+  font: var(--md-sys-typescale-headline-medium-weight-emphasized, 700)
+    var(--md-sys-typescale-headline-medium-size) /
+    var(--md-sys-typescale-headline-medium-line-height) var(--font-display);
+}
+
+.kaio-page :where(h2) {
+  font: 700 var(--md-sys-typescale-title-large-size) /
+    var(--md-sys-typescale-title-large-line-height) var(--font-display);
+  margin-top: var(--md-sys-space-4);
+}
+
+.kaio-page :where(a:not([class])) {
+  color: var(--md-sys-color-primary);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.kaio-page :where(label, summary, legend) {
+  font-size: var(--md-sys-typescale-body-medium-size);
+  line-height: var(--md-sys-typescale-body-medium-line-height);
+}
+
+.kaio-page :where(summary) {
+  min-height: 48px;
+  align-content: center;
+  cursor: pointer;
+}
+
+.kaio-page :where(p) {
+  margin-block: var(--md-sys-space-2);
+}
+
+.kaio-page :where(fieldset) {
+  min-width: 0;
+  margin: 0;
+  border: 1px solid var(--md-sys-color-outline-variant);
+  border-radius: var(--md-comp-card-shape);
+  background: var(--bg-surface);
+  padding: var(--md-sys-space-4) var(--md-sys-space-5) var(--md-sys-space-5);
+}
+
+.kaio-page :where(legend) {
+  padding-inline: var(--md-sys-space-2);
+  font-weight: 700;
+  color: var(--md-sys-color-ink);
+}
+
+.kaio-page :where(input:not([type="checkbox"], [type="radio"]), select, textarea) {
+  max-width: 100%;
+  min-height: 48px;
+  margin-block: var(--md-sys-space-1);
+  padding: var(--md-sys-space-2) var(--md-sys-space-3);
+  border: 1px solid var(--md-sys-color-outline);
+  border-radius: var(--md-sys-shape-corner-small, 8px);
+  background: var(--md-sys-color-surface);
+  color: var(--md-sys-color-on-surface);
+  font-size: var(--md-sys-typescale-body-large-size);
+}
+
+.kaio-page :where(textarea) {
+  width: 100%;
+  min-width: 14rem;
+  resize: vertical;
+}
+
+.kaio-page :where(input[type="checkbox"]) {
+  width: 20px;
+  height: 20px;
+  margin-right: var(--md-sys-space-2);
+  accent-color: var(--md-sys-color-primary);
+  vertical-align: middle;
+}
+
+/* Nút không có class: mặc định kiểu tonal. */
+.kaio-page :where(button:not([class])) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 48px;
+  margin-block: var(--md-sys-space-1);
+  padding-inline: var(--md-sys-space-5);
+  border: 0;
+  border-radius: var(--md-comp-button-shape);
+  background: var(--md-sys-color-secondary-container);
+  color: var(--md-sys-color-on-secondary-container);
+  font-weight: 600;
+  font-size: var(--md-sys-typescale-label-large-size);
+  cursor: pointer;
+}
+
+.kaio-page :where(button:not([class]):hover:not(:disabled)) {
+  background: color-mix(in srgb, var(--md-sys-color-secondary-container) 92%, var(--md-sys-color-on-secondary-container));
+}
+
+/* :disabled phủ cả nút nằm trong fieldset bị tắt. */
+.kaio-page :where(button, input, select, textarea):disabled {
+  opacity: 0.38;
+  cursor: not-allowed;
+}
+
+/* Bảng phụ đề cuộn ngang trong khung riêng, trang không cuộn ngang. */
+.kaio-page :where(table) {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
+  border-collapse: collapse;
+  font-size: var(--md-sys-typescale-body-medium-size);
+}
+
+.kaio-page :where(th, td) {
+  padding: var(--md-sys-space-2) var(--md-sys-space-3);
+  border-bottom: 1px solid var(--md-sys-color-outline-variant);
+  text-align: left;
+  vertical-align: top;
+}
+
+.kaio-page :where(th) {
+  font-weight: 700;
+  background: var(--md-sys-color-surface-container-high);
+}
+
+.kaio-page :where([role="status"]:empty) {
+  display: none;
+}

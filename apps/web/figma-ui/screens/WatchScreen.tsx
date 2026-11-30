@@ -247,13 +247,13 @@ const WatchInner: React.FC<{ state: AppState; target: WatchTarget; isMobile: boo
       <button
         type="button"
         onClick={() => state.navigate("Library")}
-        className="inline-flex items-center gap-2 text-sm font-medium text-muted hover:text-fg self-start cursor-pointer"
+        className="inline-flex min-h-12 items-center gap-2 text-sm font-medium text-muted hover:text-fg self-start cursor-pointer"
       >
         <ArrowLeft className="w-4 h-4" />
         <span>Kho nội dung</span>
       </button>
       <div>
-        <h1 className="text-xl md:text-2xl font-bold text-fg leading-tight">{detail.data?.title ?? ep.title}</h1>
+        <h1 className="md-headline-small md-em text-ink">{detail.data?.title ?? ep.title}</h1>
         <p className="text-sm text-muted mt-0.5">
           {[seriesTitle, episodeNumber > 0 ? `Tập ${episodeNumber}` : "Tập lẻ", episodeLevel]
             .filter(Boolean)
@@ -303,7 +303,7 @@ const WatchInner: React.FC<{ state: AppState; target: WatchTarget; isMobile: boo
 
   const sentenceSaved = activeSub ? state.savedKeys.has(cueKey(ep.id, activeSub.id)) : false;
   const ctrlBtn =
-    "w-9 h-9 rounded-full inline-flex items-center justify-center text-white hover:bg-white/15 cursor-pointer transition-colors";
+    "relative after:absolute after:-inset-y-1.5 after:inset-x-0 w-9 h-9 rounded-full inline-flex items-center justify-center text-white hover:bg-white/15 cursor-pointer transition-colors";
 
   const dictionaryCard =
     dict.status === "ready" ? (
@@ -358,7 +358,7 @@ const WatchInner: React.FC<{ state: AppState; target: WatchTarget; isMobile: boo
         onChange={(event) => setManualTerm(event.target.value)}
         maxLength={80}
         placeholder="Tra từ (ví dụ 食べる)…"
-        className="h-9 flex-1 min-w-0 rounded-[8px] border border-line bg-canvas px-3 text-sm text-fg placeholder:text-muted font-jp"
+        className="h-12 flex-1 min-w-0 rounded-[8px] border border-line bg-canvas px-3 text-base text-fg placeholder:text-muted font-jp"
       />
       <Button type="submit" size="sm" variant="secondary" iconLeft={<Search className="w-4 h-4" />}>
         Tra
@@ -399,7 +399,7 @@ const WatchInner: React.FC<{ state: AppState; target: WatchTarget; isMobile: boo
                 className="absolute inset-0 flex items-center justify-center cursor-pointer"
               >
                 <span
-                  className={`w-16 h-16 rounded-full bg-brand text-white flex items-center justify-center shadow-lg transition-opacity ${
+                  className={`w-16 h-16 rounded-full bg-brand text-on-brand flex items-center justify-center transition-opacity ${
                     playing ? "opacity-0 group-hover:opacity-100" : "opacity-100"
                   }`}
                 >

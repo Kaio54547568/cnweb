@@ -61,7 +61,7 @@ export const NotebookScreen: React.FC<{ state: AppState; isMobile: boolean }> = 
   if (!isLoggedIn) {
     return (
       <div className={wrapper}>
-        <h1 className="text-2xl font-bold text-fg">Sổ tay</h1>
+        <h1 className="md-headline-medium md-em text-ink">Sổ tay</h1>
         {authStatus === "loading" ? (
           <GridSkeleton count={3} />
         ) : (
@@ -75,7 +75,7 @@ export const NotebookScreen: React.FC<{ state: AppState; isMobile: boolean }> = 
     <div className={wrapper}>
       <header className="flex flex-col gap-3">
         <div>
-          <h1 className="text-2xl font-bold text-fg">Sổ tay</h1>
+          <h1 className="md-headline-medium md-em text-ink">Sổ tay</h1>
           <p className="text-sm text-muted">Những gì bạn đã lưu khi xem video</p>
         </div>
         <Tab

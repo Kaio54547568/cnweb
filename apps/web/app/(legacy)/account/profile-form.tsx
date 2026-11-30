@@ -79,7 +79,7 @@ export function ProfileForm({ profile, googleName }: { profile: LearnerProfile; 
             </select>
           </label>
         </p>
-        <button>{busy ? 'Đang lưu…' : 'Lưu hồ sơ'}</button>
+        <button className="md-btn md-btn--filled md-sl md-touch">{busy ? 'Đang lưu…' : 'Lưu hồ sơ'}</button>
       </fieldset>
       <p role="status">{message}</p>
     </form>

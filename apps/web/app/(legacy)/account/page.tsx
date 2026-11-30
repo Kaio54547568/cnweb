@@ -13,7 +13,7 @@ export default async function Account({ searchParams }: { searchParams: Promise<
   const profile = response?.ok ? await response.json() as LearnerProfile : null;
   const { error } = await searchParams;
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex max-w-2xl flex-col gap-4">
       <p><a href="/catalog">Về danh mục</a></p>
       <h1>Tài khoản</h1>
       {profile ? <ProfileForm profile={profile} googleName={session.user?.name} />
@@ -31,7 +31,7 @@ export default async function Account({ searchParams }: { searchParams: Promise<
         await signOut({ redirectTo: '/catalog' });
       }}>
         <label><input name="confirm" type="checkbox" value="yes" required /> Tôi xác nhận xóa dữ liệu học.</label>{' '}
-        <button>Xóa tài khoản</button>
+        <button className="md-btn md-sl md-touch border border-danger !bg-danger-tint !text-on-danger-tint">Xóa tài khoản</button>
       </form>
     </div>
   );

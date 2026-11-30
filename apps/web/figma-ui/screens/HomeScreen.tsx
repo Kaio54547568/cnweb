@@ -45,7 +45,7 @@ export const HomeScreen: React.FC<{ state: AppState; isMobile: boolean }> = ({ s
           {resumeSeconds > 0 ? "Tiếp tục học" : "Bắt đầu học"}
           {focus.seriesTitle ? ` · ${focus.seriesTitle}` : ""}
         </p>
-        <h1 id="continue-title" className="text-2xl md:text-3xl font-bold text-fg leading-tight">
+        <h1 id="continue-title" className="md-headline-large md-em text-ink">
           {focus.number > 0 ? `Tập ${focus.number}: ` : ""}
           {focus.title}
         </h1>
@@ -95,7 +95,7 @@ export const HomeScreen: React.FC<{ state: AppState; isMobile: boolean }> = ({ s
       >
         <Thumb src={thumbnail} />
         <span className="absolute inset-0 flex items-center justify-center bg-black/20 group-hover:bg-black/35 transition-colors">
-          <span className="w-14 h-14 rounded-full bg-brand text-white flex items-center justify-center shadow-lg">
+          <span className="w-14 h-14 rounded-full bg-brand text-on-brand flex items-center justify-center">
             <Play className="w-6 h-6 fill-current ml-0.5" />
           </span>
         </span>
@@ -126,7 +126,7 @@ export const HomeScreen: React.FC<{ state: AppState; isMobile: boolean }> = ({ s
           <p className="text-sm text-muted">
             Đăng nhập bằng Google để lưu từ vựng, câu phụ đề và tiến độ xem, học tiếp trên mọi thiết bị.
           </p>
-          <Button variant="primary" size="md" onClick={state.login}>
+          <Button variant="tonal" size="md" onClick={state.login}>
             Đăng nhập bằng Google
           </Button>
         </div>
@@ -134,7 +134,7 @@ export const HomeScreen: React.FC<{ state: AppState; isMobile: boolean }> = ({ s
 
       <section className="flex flex-col gap-4" aria-labelledby="series-title">
         <div className="flex items-end justify-between gap-3">
-          <h2 id="series-title" className="text-lg font-bold text-fg">
+          <h2 id="series-title" className="md-title-large md-em text-ink">
             Khám phá series
           </h2>
           <button
@@ -172,7 +172,7 @@ export const HomeScreen: React.FC<{ state: AppState; isMobile: boolean }> = ({ s
 
       {inProgress.length > 0 && (
         <section className="flex flex-col gap-3" aria-labelledby="progress-title">
-          <h2 id="progress-title" className="text-lg font-bold text-fg">
+          <h2 id="progress-title" className="md-title-large md-em text-ink">
             Đang học dở
           </h2>
           <div className={`grid gap-3 ${isMobile ? "grid-cols-1" : "grid-cols-1 lg:grid-cols-2"}`}>

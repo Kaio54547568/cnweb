@@ -94,7 +94,7 @@ export const LibraryScreen: React.FC<{ state: AppState; isMobile: boolean }> = (
   return (
     <div className={`${containerPad} ${isMobile ? "gap-5" : "gap-6"} flex flex-col w-full max-w-[1280px] mx-auto`}>
       <header className="flex flex-col gap-1">
-        <h1 className="text-2xl font-bold text-fg">Kho nội dung</h1>
+        <h1 className="md-headline-medium md-em text-ink">Kho nội dung</h1>
         <p className="text-sm text-muted" aria-live="polite">
           {query
             ? `${filteredSeries.length} series và ${episodes.length}${hasMore ? "+" : ""} tập cho “${query}”`
@@ -124,7 +124,7 @@ export const LibraryScreen: React.FC<{ state: AppState; isMobile: boolean }> = (
 
       {/* ---- Series ---- */}
       <section className="flex flex-col gap-3" aria-labelledby="series-heading">
-        <h2 id="series-heading" className="text-lg font-bold text-fg">
+        <h2 id="series-heading" className="md-title-large md-em text-ink">
           Series
         </h2>
         {series.loading ? (
@@ -154,7 +154,7 @@ export const LibraryScreen: React.FC<{ state: AppState; isMobile: boolean }> = (
       {/* ---- Tập ---- */}
       <section className="flex flex-col gap-3 pt-2" aria-labelledby="episodes-title">
         <div className="flex items-center justify-between gap-3 flex-wrap">
-          <h2 id="episodes-title" className="text-lg font-bold text-fg">
+          <h2 id="episodes-title" className="md-title-large md-em text-ink">
             {selectedSeries ? `Các tập: ${selectedSeries.title}` : hasFilter ? "Kết quả" : "Tất cả tập"}
           </h2>
           {seriesSlug && (

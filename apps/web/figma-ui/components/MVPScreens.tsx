@@ -59,12 +59,12 @@ const DesktopSidebar: React.FC<{ screen: ScreenId; state: AppState }> = ({ scree
       </div>
 
       {showResume && resume && (
-        <div className="p-3 rounded-[12px] bg-surface border border-line flex flex-col gap-2.5">
+        <div className="p-3 rounded-[16px] bg-surface border border-line flex flex-col gap-2.5">
           <div className="text-xs text-muted">Đang học dở</div>
           <div className="text-sm font-semibold text-fg truncate">{resume.title}</div>
           <Button
             size="sm"
-            variant="primary"
+            variant="tonal"
             fullWidth
             iconLeft={<Play className="w-3.5 h-3.5 fill-current" />}
             onClick={() =>
@@ -142,7 +142,7 @@ export const ScreenViewport: React.FC<{ screen: ScreenId; state: AppState }> = (
             <button
               type="button"
               onClick={() => setMobileSearchOpen(false)}
-              className="text-sm font-medium text-brand-ink px-2 cursor-pointer"
+              className="min-h-12 shrink-0 text-sm font-semibold text-brand-ink px-2 cursor-pointer"
             >
               Đóng
             </button>

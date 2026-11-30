@@ -546,7 +546,8 @@ export function EpisodeEditor({ initialPage, initialSeries, initialChannels }: {
             </p>
             <p>
               <button type="button" disabled={!dirty || conflict} onClick={() => void run(saveEdits)}>Lưu bản nháp</button>{' '}
-              <button type="button" disabled={dirty || missing > 0 || conflict || !cues.length}
+              <button type="button" className="md-btn md-btn--filled md-sl md-touch"
+                disabled={dirty || missing > 0 || conflict || !cues.length}
                 onClick={() => void publish()}>Duyệt và xuất bản</button>
             </p>
             <CueTable key={draft.id} cues={cues} speakers={speakers} change={changeCue} />
