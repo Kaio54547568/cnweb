@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, Heart, Pause, Play, Search, SkipBack, SkipForward } from "lucide-react";
 import {
+  Badge,
   Button,
   DictionaryPopover,
   EmptyState,
@@ -54,10 +55,15 @@ const WatchInner: React.FC<{ state: AppState; target: WatchTarget; isMobile: boo
   const detail = useAsync((signal) => endpoints.episode(ep.id, signal), [ep.id]);
   const needResume = target.startAt === undefined && isLoggedIn;
   const resume = useAsync((signal) => endpoints.checkpoint(ep.id, signal), [ep.id], needResume);
+  // Mở từ Sổ tay chỉ có id + tiêu đề: bổ sung metadata từ chi tiết tập.
+  const seriesSlug = ep.seriesSlug ?? detail.data?.seriesSlug ?? undefined;
+  const seriesTitle = detail.data?.seriesTitle ?? ep.seriesTitle;
+  const episodeNumber = detail.data ? (detail.data.episodeNumber ?? 0) : ep.number;
+  const episodeLevel = detail.data?.level ?? ep.level;
   const siblings = useAsync(
-    (signal) => endpoints.episodes(new URLSearchParams({ page: "1", series: ep.seriesSlug ?? "" }), signal),
-    [ep.seriesSlug],
-    Boolean(ep.seriesSlug),
+    (signal) => endpoints.seriesDetail(seriesSlug ?? "", signal),
+    [seriesSlug],
+    Boolean(seriesSlug),
   );
   const siblingList = siblings.data?.episodes ?? [];
   const siblingIndex = siblingList.findIndex((item) => item.id === ep.id);
@@ -164,7 +170,7 @@ const WatchInner: React.FC<{ state: AppState; target: WatchTarget; isMobile: boo
         }
         setDict({
           status: "ready",
-          entry: toWordEntry(first, { cue, episodeTitle: detail.data?.title ?? ep.title }),
+          entry: toWordEntry(first, { cue, episodeTitle: detail.data?.title ?? ep.title, episodeId: ep.id }),
           extra: Math.max(0, result.entries.length - 1),
         });
         if (isLoggedIn) {
@@ -179,7 +185,7 @@ const WatchInner: React.FC<{ state: AppState; target: WatchTarget; isMobile: boo
         if (error instanceof ApiError && error.status === 429) fail(error);
       }
     },
-    [detail.data?.title, ep.title, fail, isLoggedIn, mergeSavedKeys],
+    [detail.data?.title, ep.id, ep.title, fail, isLoggedIn, mergeSavedKeys],
   );
 
   const selectWord = useCallback(
@@ -249,7 +255,9 @@ const WatchInner: React.FC<{ state: AppState; target: WatchTarget; isMobile: boo
       <div>
         <h1 className="text-xl md:text-2xl font-bold text-fg leading-tight">{detail.data?.title ?? ep.title}</h1>
         <p className="text-sm text-muted mt-0.5">
-          {[ep.seriesTitle, ep.number > 0 ? `Tập ${ep.number}` : "Tập lẻ", ep.level].filter(Boolean).join(" · ")}
+          {[seriesTitle, episodeNumber > 0 ? `Tập ${episodeNumber}` : "Tập lẻ", episodeLevel]
+            .filter(Boolean)
+            .join(" · ")}
         </p>
         {(prevEpisode || nextEpisode) && (
           <div className="flex gap-2 mt-2">
@@ -465,6 +473,17 @@ const WatchInner: React.FC<{ state: AppState; target: WatchTarget; isMobile: boo
                       showFurigana={showFurigana}
                     />
                     {showTranslation && activeSub.vi && <p className="text-base text-muted">{activeSub.vi}</p>}
+                    {(activeSub.level || activeSub.grammarNote) && (
+                      <div className="mt-1 flex items-start gap-2 text-sm text-muted">
+                        {activeSub.level && <Badge tone="level">{activeSub.level}</Badge>}
+                        {activeSub.grammarNote && (
+                          <p className="whitespace-pre-line">
+                            <strong className="text-fg">Ngữ pháp · </strong>
+                            {activeSub.grammarNote}
+                          </p>
+                        )}
+                      </div>
+                    )}
                   </>
                 ) : (
                   <p className="text-sm text-muted">Tập này chưa có phụ đề.</p>

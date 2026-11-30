@@ -50,11 +50,27 @@ export const LibraryScreen: React.FC<{ state: AppState; isMobile: boolean }> = (
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [paramsKey, page, tick]);
 
-  const resumeById = useMemo(
-    () => new Map(state.checkpoints.map((cp) => [cp.episodeId, cp.positionMs / 1000])),
-    [state.checkpoints],
-  );
-  const episodes = items.map((item) => toEpisode(item, seriesMap, resumeById.get(item.id) ?? 0));
+  /* ---- Tiến độ của đúng các tập đang hiện (API nhận tối đa 32 id mỗi lần) ---- */
+  const [resumeById, setResumeById] = useState<ReadonlyMap<string, number>>(new Map());
+  const idsKey = items.map((item) => item.id).join(",");
+  useEffect(() => {
+    if (!state.isLoggedIn || !idsKey) {
+      setResumeById(new Map());
+      return;
+    }
+    const controller = new AbortController();
+    const ids = idsKey.split(",");
+    const chunks = Array.from({ length: Math.ceil(ids.length / 32) }, (_, i) => ids.slice(i * 32, i * 32 + 32));
+    Promise.all(chunks.map((chunk) => endpoints.checkpoints(controller.signal, chunk)))
+      .then((results) =>
+        setResumeById(
+          new Map(results.flatMap((result) => result.items.map((cp) => [cp.episodeId, cp.positionMs / 1000] as const))),
+        ),
+      )
+      .catch(() => undefined);
+    return () => controller.abort();
+  }, [idsKey, state.isLoggedIn]);
+  const episodes = items.map((item) => toEpisode(item, resumeById.get(item.id) ?? 0));
 
   const needle = query.toLowerCase();
   const filteredSeries = (series.data ?? []).filter((item) => {

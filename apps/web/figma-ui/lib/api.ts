@@ -95,9 +95,11 @@ export interface ApiEpisode {
   seriesTitle: string | null;
   seriesSlug: string | null;
   channelName: string | null;
-  // Chờ backend bổ sung (xem bảng yêu cầu API); FE đã đọc sẵn nếu có.
-  thumbnailUrl?: string | null;
-  durationMs?: number | null;
+  thumbnailUrl: string | null;
+  durationMs: number | null;
+  /** Đã kế thừa từ series; tập lẻ dùng giá trị gán trực tiếp. */
+  level: string | null;
+  genre: string | null;
 }
 
 export interface ApiSeries {
@@ -108,10 +110,13 @@ export interface ApiSeries {
   level: string | null;
   genre: string | null;
   channel: { name: string } | null;
-  // Chờ backend bổ sung.
-  description?: string | null;
-  episodeCount?: number;
-  thumbnailUrl?: string | null;
+  description: string | null;
+  episodeCount: number;
+  thumbnailUrl: string | null;
+}
+
+export interface ApiSeriesDetail extends ApiSeries {
+  episodes: ApiEpisode[];
 }
 
 export interface ApiFilters {
@@ -137,14 +142,13 @@ export interface ApiCue {
   words?: ApiWord[];
   speakerId?: string;
   speaker?: { id: string; name: string; color?: string | null; avatarUrl?: string | null };
+  grammarNote?: string;
+  level?: string;
 }
-export interface ApiEpisodeDetail {
-  id: string;
-  title: string;
+export interface ApiEpisodeDetail extends ApiEpisode {
   youtubeId: string;
   revisionId: string;
   cues: ApiCue[];
-  durationMs?: number | null;
 }
 
 export interface ApiGloss {
@@ -157,14 +161,25 @@ export interface ApiDictEntry {
   headword: string;
   readings: string[];
   glosses: ApiGloss[];
+  /** Nhãn tiếng Anh theo JMdict; rỗng với kanji. */
+  partsOfSpeech?: string[];
+  /** Hiện luôn `null`: chưa có nguồn dữ liệu được cấp phép. */
+  jlptLevel?: string | null;
 }
 export interface ApiDictionary {
   entries: ApiDictEntry[];
   kanji: ApiDictEntry[];
 }
 
+export interface ApiBookmarkSource {
+  episodeId: string;
+  episodeTitle: string;
+  cueId: string;
+  startMs: number;
+}
+
 export type ApiBookmarkItem =
-  | { key: string; kind: "word"; available: true; entry: ApiDictEntry }
+  | { key: string; kind: "word"; available: true; entry: ApiDictEntry; source: ApiBookmarkSource | null }
   | { key: string; kind: "cue"; available: false }
   | {
       key: string;
@@ -172,13 +187,37 @@ export type ApiBookmarkItem =
       available: true;
       episodeId: string;
       episodeTitle: string;
-      cue: { text: string; translation: string | null; startMs: number };
+      cue: {
+        id: string;
+        text: string;
+        translation: string | null;
+        startMs: number;
+        ruby?: ApiRuby[];
+        words?: ApiWord[];
+        grammarNote?: string;
+        level?: string;
+      };
     };
 
 export interface ApiCheckpoint {
   episodeId: string;
   positionMs: number;
+  updatedAt: string;
   title: string;
+  durationMs: number | null;
+  episodeNumber: number | null;
+  seriesTitle: string | null;
+  seriesSlug: string | null;
+  thumbnailUrl: string | null;
+}
+
+export type ApiBookmarkBody =
+  | { episodeId: string; cueId: string }
+  | { entryId: string; sourceEpisodeId?: string; sourceCueId?: string };
+
+export interface ApiBookmarkSummary {
+  words: number;
+  cues: number;
 }
 
 export interface ApiMe {
@@ -193,6 +232,8 @@ export const endpoints = {
   episodes: (params: URLSearchParams, signal?: AbortSignal) =>
     api<{ episodes: ApiEpisode[]; page: number; hasMore: boolean }>("/episodes?" + params, { signal }),
   series: (signal?: AbortSignal) => api<ApiSeries[]>("/series", { signal }),
+  seriesDetail: (slug: string, signal?: AbortSignal) =>
+    api<ApiSeriesDetail>("/series/" + encodeURIComponent(slug), { signal }),
   filters: (signal?: AbortSignal) => api<ApiFilters>("/episodes/filters", { signal }),
   episode: (id: string, signal?: AbortSignal) => api<ApiEpisodeDetail>("/episodes/" + id, { signal }),
   dictionary: (q: string, surface?: string, signal?: AbortSignal) => {
@@ -215,11 +256,18 @@ export const endpoints = {
     api<{ items: ApiBookmarkItem[]; page: number; hasMore: boolean }>("/learning/bookmarks?page=" + page, {
       signal,
     }),
-  saveBookmark: (body: { episodeId: string; cueId: string } | { entryId: string }) =>
+  bookmarkSummary: (signal?: AbortSignal) => api<ApiBookmarkSummary>("/learning/bookmarks/summary", { signal }),
+  saveBookmark: (body: ApiBookmarkBody) =>
     api<{ key: string }>("/learning/bookmarks", { method: "POST", body }),
   removeBookmark: (key: string) =>
     api<void>("/learning/bookmarks/" + encodeURIComponent(key), { method: "DELETE" }),
-  checkpoints: (signal?: AbortSignal) => api<{ items: ApiCheckpoint[] }>("/learning/checkpoints", { signal }),
+  /** Không truyền id: 5 tập xem gần nhất. Truyền id (tối đa 32): tiến độ của đúng các tập đó. */
+  checkpoints: (signal?: AbortSignal, episodeIds?: string[]) => {
+    const params = new URLSearchParams();
+    episodeIds?.slice(0, 32).forEach((id) => params.append("episodeId", id));
+    const query = params.toString();
+    return api<{ items: ApiCheckpoint[] }>("/learning/checkpoints" + (query ? "?" + query : ""), { signal });
+  },
   checkpoint: (episodeId: string, signal?: AbortSignal) =>
     api<{ checkpoint: { positionMs: number } | null }>("/learning/checkpoints/" + episodeId, { signal }),
   saveCheckpoint: (episodeId: string, positionMs: number) =>

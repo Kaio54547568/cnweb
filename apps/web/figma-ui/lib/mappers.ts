@@ -6,7 +6,8 @@ import type {
   TranscriptItem,
   WordEntry,
 } from "../data/mockData";
-import type { ApiCue, ApiDictEntry, ApiEpisode, ApiSeries } from "./api";
+import type { ApiCheckpoint, ApiCue, ApiDictEntry, ApiEpisode, ApiSeries } from "./api";
+import { posLabel } from "./pos";
 
 const LEVELS: JLPTLevel[] = ["N5", "N4", "N3", "N2", "N1"];
 
@@ -23,17 +24,10 @@ export function formatTime(sec: number): string {
   return h > 0 ? `${h}:${mm}:${ss}` : `${mm}:${ss}`;
 }
 
-/** Ảnh bìa dựng từ YouTube ID — dùng tạm cho tới khi API trả `thumbnailUrl`. */
-export const youtubeThumbnail = (youtubeId: string) => `https://i.ytimg.com/vi/${youtubeId}/hqdefault.jpg`;
 
 const plain = (text: string): RubySegment[] => [{ kanji: text }];
 
-export function toEpisode(
-  item: ApiEpisode,
-  series?: Map<string, ApiSeries>,
-  resumeSeconds = 0,
-): Episode {
-  const parent = item.seriesSlug ? series?.get(item.seriesSlug) : undefined;
+export function toEpisode(item: ApiEpisode, resumeSeconds = 0): Episode {
   const durationSeconds = item.durationMs ? Math.round(item.durationMs / 1000) : 0;
   const progressPercent =
     durationSeconds > 0 && resumeSeconds > 0
@@ -49,7 +43,7 @@ export function toEpisode(
     jpTitle: [],
     duration: durationSeconds > 0 ? formatTime(durationSeconds) : "",
     durationSeconds,
-    level: toLevel(parent?.level),
+    level: toLevel(item.level),
     thumbnail: item.thumbnailUrl ?? "",
     progressPercent,
     lastWatchedSecond: resumeSeconds,
@@ -107,6 +101,8 @@ export function toTranscript(cue: ApiCue): TranscriptItem {
     jpPlain: cue.text,
     readingPlain: "",
     vi: cue.translation ?? "",
+    grammarNote: cue.grammarNote,
+    level: toLevel(cue.level),
     words,
   };
 }
@@ -120,7 +116,7 @@ export function glossText(entry: ApiDictEntry): string {
 
 export function toWordEntry(
   entry: ApiDictEntry,
-  context?: { cue?: TranscriptItem; episodeTitle?: string },
+  context?: { cue?: TranscriptItem; episodeTitle?: string; episodeId?: string },
 ): WordEntry {
   const cue = context?.cue;
   return {
@@ -128,6 +124,10 @@ export function toWordEntry(
     word: entry.headword,
     furigana: entry.readings[0] ?? "",
     meaningVi: glossText(entry),
+    pos: posLabel(entry.partsOfSpeech),
+    level: toLevel(entry.jlptLevel),
+    // Chỉ gửi nguồn khi từ được tra từ một câu cụ thể (API yêu cầu đủ cả hai ID).
+    sourceRef: cue && context?.episodeId ? { episodeId: context.episodeId, cueId: cue.id } : undefined,
     exampleJp: cue ? cue.segments.map((s) => ({ kanji: s.kanji, furigana: s.furigana })) : [],
     exampleVi: cue?.vi || undefined,
     episodeTitle: context?.episodeTitle,
@@ -138,7 +138,28 @@ export function toWordEntry(
 export const cueKey = (episodeId: string, cueId: string) => `cue:${episodeId}:${cueId}`;
 export const wordKey = (entryId: string) => `word:${entryId}`;
 
-/** Tập tối thiểu dựng từ checkpoint hoặc Sổ tay (chưa có metadata đầy đủ). */
+/** Tập dựng từ checkpoint, đủ metadata cho thẻ "Đang học dở". */
+export function checkpointEpisode(cp: ApiCheckpoint): Episode {
+  return toEpisode(
+    {
+      id: cp.episodeId,
+      title: cp.title,
+      // Checkpoint không trả quyền xem; chỉ người đã đăng nhập mới có checkpoint.
+      visibility: "MEMBER",
+      episodeNumber: cp.episodeNumber,
+      seriesTitle: cp.seriesTitle,
+      seriesSlug: cp.seriesSlug,
+      channelName: null,
+      thumbnailUrl: cp.thumbnailUrl,
+      durationMs: cp.durationMs,
+      level: null,
+      genre: null,
+    },
+    cp.positionMs / 1000,
+  );
+}
+
+/** Tập tối thiểu dựng từ Sổ tay; màn Xem tự bổ sung metadata từ `GET /episodes/:id`. */
 export function stubEpisode(id: string, title: string, resumeSeconds = 0): Episode {
   return {
     id,

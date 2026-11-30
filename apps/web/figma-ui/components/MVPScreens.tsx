@@ -14,7 +14,7 @@ import { HomeScreen } from "../screens/HomeScreen";
 import { LibraryScreen } from "../screens/LibraryScreen";
 import { NotebookScreen } from "../screens/NotebookScreen";
 import { WatchScreen } from "../screens/WatchScreen";
-import { formatTime, stubEpisode } from "../lib/mappers";
+import { checkpointEpisode, formatTime } from "../lib/mappers";
 
 export type { ScreenId } from "./appState";
 
@@ -52,7 +52,7 @@ const DesktopSidebar: React.FC<{ screen: ScreenId; state: AppState }> = ({ scree
             icon={<BookOpen className="w-4 h-4" />}
             label="Sổ tay"
             selected={screen === "Notebook"}
-            badgeCount={state.savedKeys.size}
+            badgeCount={state.summary ? state.summary.words + state.summary.cues : 0}
             onClick={() => state.navigate("Notebook")}
           />
         </nav>
@@ -68,7 +68,7 @@ const DesktopSidebar: React.FC<{ screen: ScreenId; state: AppState }> = ({ scree
             fullWidth
             iconLeft={<Play className="w-3.5 h-3.5 fill-current" />}
             onClick={() =>
-              state.openEpisode(stubEpisode(resume.episodeId, resume.title, resume.positionMs / 1000), {
+              state.openEpisode(checkpointEpisode(resume), {
                 startAt: resume.positionMs / 1000,
               })
             }
@@ -160,7 +160,7 @@ export const ScreenViewport: React.FC<{ screen: ScreenId; state: AppState }> = (
             if (tab === "library") state.navigate("Library");
             if (tab === "notebook") state.navigate("Notebook");
           }}
-          savedCount={state.savedKeys.size}
+          savedCount={state.summary ? state.summary.words + state.summary.cues : 0}
         />
       </div>
     );

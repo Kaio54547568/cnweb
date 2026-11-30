@@ -4,6 +4,16 @@ Giao diện Figma (`apps/web/figma-ui`) đã nối API hiện có. Tài liệu n
 
 Quyết định sản phẩm đã chốt: đăng nhập chỉ Google; bỏ lưu series; ghi chú ngữ pháp và level từng câu hoãn sang giai đoạn 2; ảnh bìa do API trả `thumbnailUrl` dựng từ YouTube ID.
 
+## Trạng thái
+
+Backend đã trả đủ mục 1–13 (PR #1 vào nhánh `reorganize-mvp`, đã chuyển sang `apps/api`) và giao diện đã nối. Cột "Hiện tại FE làm gì khi chưa có" bên dưới là hành vi **trước** khi nối.
+
+Còn lại:
+
+- `jlptLevel` của từ điển luôn là `null` cho tới khi chọn được nguồn dữ liệu được cấp phép.
+- `partsOfSpeech` là nhãn tiếng Anh theo JMdict; web đổi sang tiếng Việt ở `figma-ui/lib/pos.ts`. Sau khi deploy cần chạy lại `dictionary:import -- jmdict <file>` một lần để từ cũ có từ loại.
+- Mục 13 (ghi chú ngữ pháp và level từng câu) đã làm sớm: biên tập viên nhập ở `/editorial`.
+
 ## Bảng yêu cầu
 
 | # | Ưu tiên | API | Yêu cầu | FE dùng ở | Hiện tại FE làm gì khi chưa có |

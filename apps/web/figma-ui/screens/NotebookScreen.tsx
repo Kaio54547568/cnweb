@@ -4,7 +4,7 @@ import { Button, EmptyState, SavedSentenceCard, SavedWordCard, Tab } from "../co
 import type { AppState } from "../components/appState";
 import type { TranscriptItem } from "../data/mockData";
 import { ApiBookmarkItem, endpoints } from "../lib/api";
-import { formatTime, stubEpisode, toWordEntry } from "../lib/mappers";
+import { formatTime, stubEpisode, toTranscript, toWordEntry } from "../lib/mappers";
 import { ErrorState, GridSkeleton, LoginPrompt } from "./common";
 
 export const NotebookScreen: React.FC<{ state: AppState; isMobile: boolean }> = ({ state, isMobile }) => {
@@ -46,6 +46,7 @@ export const NotebookScreen: React.FC<{ state: AppState; isMobile: boolean }> = 
       await endpoints.removeBookmark(key);
       setItems((previous) => previous.filter((item) => item.key !== key));
       state.markSaved(key, false);
+      state.refreshSummary();
       state.notify("Đã xóa khỏi Sổ tay");
     } catch (err) {
       state.fail(err);
@@ -79,8 +80,8 @@ export const NotebookScreen: React.FC<{ state: AppState; isMobile: boolean }> = 
         </div>
         <Tab
           tabs={[
-            { id: "words", label: "Từ vựng", count: words.length },
-            { id: "sentences", label: "Câu", count: sentences.length },
+            { id: "words", label: "Từ vựng", count: state.summary?.words },
+            { id: "sentences", label: "Câu", count: state.summary?.cues },
           ]}
           activeId={tab}
           onChange={(id) => setTab(id as "words" | "sentences")}
@@ -109,12 +110,29 @@ export const NotebookScreen: React.FC<{ state: AppState; isMobile: boolean }> = 
               />
             ) : (
               <div className={`grid gap-4 ${isMobile ? "grid-cols-1" : "grid-cols-1 md:grid-cols-2 xl:grid-cols-3"}`}>
-                {words.map(
-                  (item) =>
-                    item.kind === "word" && (
-                      <SavedWordCard key={item.key} entry={toWordEntry(item.entry)} onRemove={() => remove(item.key)} />
-                    ),
-                )}
+                {words.map((item) => {
+                  if (item.kind !== "word") return null;
+                  const { source } = item;
+                  return (
+                    <SavedWordCard
+                      key={item.key}
+                      entry={{
+                        ...toWordEntry(item.entry),
+                        episodeTitle: source?.episodeTitle,
+                        timestamp: source ? formatTime(source.startMs / 1000) : undefined,
+                      }}
+                      onRemove={() => remove(item.key)}
+                      onJumpToEpisode={
+                        source
+                          ? () =>
+                              state.openEpisode(stubEpisode(source.episodeId, source.episodeTitle), {
+                                startAt: source.startMs / 1000,
+                              })
+                          : undefined
+                      }
+                    />
+                  );
+                })}
               </div>
             ))}
 
@@ -145,17 +163,9 @@ export const NotebookScreen: React.FC<{ state: AppState; isMobile: boolean }> = 
                       </div>
                     );
                   }
-                  const seconds = item.cue.startMs / 1000;
                   const sentence: TranscriptItem = {
+                    ...toTranscript({ ...item.cue, endMs: item.cue.startMs }),
                     id: item.key,
-                    startTime: formatTime(seconds),
-                    seconds,
-                    endSeconds: seconds,
-                    speaker: "",
-                    segments: [{ kanji: item.cue.text }],
-                    jpPlain: item.cue.text,
-                    readingPlain: "",
-                    vi: item.cue.translation ?? "",
                   };
                   return (
                     <SavedSentenceCard

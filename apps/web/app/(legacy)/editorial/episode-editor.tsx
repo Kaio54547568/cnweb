@@ -3,20 +3,25 @@
 import { useState, type FormEvent } from 'react';
 
 type Episode = { id: string; title: string; visibility: 'SAMPLE' | 'MEMBER';
-  publishedId: string | null; seriesId: string | null; episodeNumber: number | null; channelId: string | null };
+  publishedId: string | null; seriesId: string | null; episodeNumber: number | null; channelId: string | null;
+  durationMs?: number | null; level?: string | null; genre?: string | null };
 type EpisodePage = { episodes: Episode[]; page: number; hasMore: boolean };
 type Channel = { id: string; name: string };
 type Series = { id: string; title: string; slug: string; level: string | null; genre: string | null;
   channelId: string | null };
 type Speaker = { id: string; name: string };
-type Cue = { id: string; startMs: number; endMs: number; text: string; translation: string; speakerId?: string };
-type CueEdit = Partial<Pick<Cue, 'translation' | 'speakerId'>>;
+type Cue = { id: string; startMs: number; endMs: number; text: string; translation: string; speakerId?: string;
+  grammarNote?: string; level?: string };
+type CueEdit = Partial<Pick<Cue, 'translation' | 'speakerId' | 'grammarNote' | 'level'>>;
+const jlptLevels = ['N5', 'N4', 'N3', 'N2', 'N1'];
 type Revision = { id: string; nlpStatus: string };
 type Draft = Revision & { cues: Cue[] };
 type Format = 'srt' | 'vtt' | 'json';
 const base = '/api/v1/editorial';
-const editableCue = ({ id, startMs, endMs, text, translation, speakerId }: Cue): Cue => ({
+// Bản nháp gửi lại mà thiếu grammarNote/level sẽ bị xóa giá trị cũ, nên luôn giữ cả hai.
+const editableCue = ({ id, startMs, endMs, text, translation, speakerId, grammarNote, level }: Cue): Cue => ({
   id, startMs, endMs, text, translation: translation.trim(), speakerId,
+  grammarNote: grammarNote?.trim() || undefined, level: level || undefined,
 });
 const nlpLabels: Record<string, string> = {
   PENDING: 'Đang chờ xử lý', READY: 'Đã xử lý', FAILED: 'Xử lý thất bại', SUPERSEDED: 'Đã được thay thế',
@@ -37,11 +42,23 @@ function ChannelSelect({ channels, value, disabled }: {
   </select>;
 }
 
+/** Trình độ và thể loại riêng của tập lẻ; tập trong series kế thừa từ series. */
+function EpisodeLabelFields({ item, disabled }: { item?: Episode; disabled: boolean }) {
+  return <>
+    <label>Trình độ của tập lẻ <select name="level" defaultValue={item?.level ?? ''} disabled={disabled}>
+      <option value="">Chưa xác định</option>
+      {jlptLevels.map((level) => <option key={level}>{level}</option>)}
+    </select></label>{' '}
+    <label>Thể loại của tập lẻ <input name="genre" maxLength={80} defaultValue={item?.genre ?? ''}
+      disabled={disabled} /></label>{' '}
+  </>;
+}
+
 function SeriesFields({ channels, item }: { channels: Channel[]; item?: Series }) {
   return <>
     <label>Trình độ <select name="level" defaultValue={item?.level ?? ''}>
       <option value="">Chưa xác định</option>
-      {['N5', 'N4', 'N3', 'N2', 'N1'].map((level) => <option key={level}>{level}</option>)}
+      {jlptLevels.map((level) => <option key={level}>{level}</option>)}
     </select></label>{' '}
     <label>Thể loại <input name="genre" maxLength={80} defaultValue={item?.genre ?? ''} /></label>{' '}
     <label>Kênh <ChannelSelect channels={channels} value={item?.channelId} /></label>{' '}
@@ -97,7 +114,8 @@ function CueTable({ cues, speakers, change }: {
         <button type="button" disabled={currentPage === pageCount} onClick={() => setPage(currentPage + 1)}>Trang câu sau</button>
       </p>
       <table>
-        <thead><tr><th>Thời gian (giây)</th><th>Câu gốc</th><th>Bản dịch tiếng Việt</th><th>Người nói</th></tr></thead>
+        <thead><tr><th>Thời gian (giây)</th><th>Câu gốc</th><th>Bản dịch tiếng Việt</th><th>Người nói</th>
+          <th>Ngữ pháp và trình độ</th></tr></thead>
         <tbody>{rows.slice(start, start + pageSize).map((cue) => <tr key={cue.id}>
           <td>{(cue.startMs / 1000).toFixed(3)}–{(cue.endMs / 1000).toFixed(3)}</td>
           <td style={{ whiteSpace: 'pre-wrap' }}>{cue.text}</td>
@@ -108,6 +126,16 @@ function CueTable({ cues, speakers, change }: {
             <option value="">Không gán</option>
             {speakers?.map((speaker) => <option key={speaker.id} value={speaker.id}>{speaker.name}</option>)}
           </select></td>
+          <td>
+            <textarea aria-label={'Ghi chú ngữ pháp: ' + cue.text} rows={2} maxLength={2000}
+              placeholder="Ghi chú ngữ pháp" value={cue.grammarNote ?? ''}
+              onChange={(event) => change(cue.id, { grammarNote: event.target.value })} />
+            <select aria-label={'Trình độ câu: ' + cue.text} value={cue.level ?? ''}
+              onChange={(event) => change(cue.id, { level: event.target.value || undefined })}>
+              <option value="">Không gán trình độ</option>
+              {jlptLevels.map((level) => <option key={level}>{level}</option>)}
+            </select>
+          </td>
         </tr>)}</tbody>
       </table>
     </>}
@@ -290,8 +318,13 @@ export function EpisodeEditor({ initialPage, initialSeries, initialChannels }: {
     setEdits((previous) => {
       const updated = { ...previous };
       const cue = { ...original, ...previous[id], ...edit };
-      if (cue.translation === original.translation && cue.speakerId === original.speakerId) delete updated[id];
-      else updated[id] = { translation: cue.translation, speakerId: cue.speakerId };
+      const unchanged = (['translation', 'speakerId', 'grammarNote', 'level'] as const)
+        .every((field) => (cue[field] ?? '') === (original[field] ?? ''));
+      if (unchanged) delete updated[id];
+      else {
+        updated[id] = { translation: cue.translation, speakerId: cue.speakerId,
+          grammarNote: cue.grammarNote, level: cue.level };
+      }
       return updated;
     });
   }
@@ -332,9 +365,16 @@ export function EpisodeEditor({ initialPage, initialSeries, initialChannels }: {
     const form = new FormData(event.currentTarget);
     await run(async () => {
       const number = form.get('episodeNumber');
-      const grouping = await send<Pick<Episode, 'seriesId' | 'episodeNumber' | 'channelId'>>(path + '/grouping', 'PUT', {
+      const seconds = String(form.get('durationSeconds') ?? '');
+      const grouping = await send<Pick<Episode,
+        'seriesId' | 'episodeNumber' | 'channelId' | 'durationMs' | 'level' | 'genre'>>(path + '/grouping', 'PUT', {
         seriesId: form.get('seriesId'), episodeNumber: number ? Number(number) : null,
         ...(form.has('channelId') && { channelId: form.get('channelId') }),
+        // Ô thời lượng để trống: xóa nếu trước đó có giá trị, ngược lại giữ nguyên.
+        ...(seconds ? { durationMs: Math.round(Number(seconds) * 1000) }
+          : current?.durationMs ? { durationMs: null } : {}),
+        ...(form.has('level') && { level: form.get('level') || null }),
+        ...(form.has('genre') && { genre: form.get('genre') || null }),
       });
       updateEpisode(grouping);
       setMessage('Đã cập nhật phân nhóm tập.');
@@ -393,6 +433,7 @@ export function EpisodeEditor({ initialPage, initialSeries, initialChannels }: {
           </select></label>{' '}
             <label>Số tập <input name="episodeNumber" type="number" min={1} step={1} disabled={!newEpisodeSeries} /></label>{' '}
             <label>Kênh của tập lẻ <ChannelSelect channels={channels} disabled={!!newEpisodeSeries} /></label></p>
+          <p><EpisodeLabelFields disabled={!!newEpisodeSeries} /></p>
           <button>Tạo tập</button>
         </fieldset>
       </form>
@@ -438,6 +479,9 @@ export function EpisodeEditor({ initialPage, initialSeries, initialChannels }: {
                 defaultValue={current.episodeNumber ?? undefined} disabled={!groupSeries} /></label>{' '}
               <label>Kênh của tập lẻ <ChannelSelect channels={channels} value={current.channelId}
                 disabled={!!groupSeries} /></label>{' '}
+              <EpisodeLabelFields item={current} disabled={!!groupSeries} />
+              <label>Thời lượng (giây) <input name="durationSeconds" type="number" min={1} max={86400} step="any"
+                defaultValue={current.durationMs ? current.durationMs / 1000 : undefined} /></label>{' '}
               <button>Lưu phân nhóm</button>
             </p>
           </form>

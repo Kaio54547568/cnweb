@@ -1,4 +1,4 @@
-import type { ApiCheckpoint, ApiMe } from "../lib/api";
+import type { ApiBookmarkSummary, ApiCheckpoint, ApiMe } from "../lib/api";
 import type { Episode, TranscriptItem, WordEntry } from "../data/mockData";
 
 export type ScreenId = "Home" | "Library" | "Watch" | "Auth" | "Notebook";
@@ -43,6 +43,10 @@ export interface AppState {
 
   checkpoints: ApiCheckpoint[];
   refreshCheckpoints: () => void;
+
+  /** Tổng số mục trong Sổ tay của tài khoản, không chỉ trang đã tải. */
+  summary: ApiBookmarkSummary | null;
+  refreshSummary: () => void;
 
   theme: "dark" | "light";
   toggleTheme: () => void;

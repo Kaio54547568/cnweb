@@ -12,37 +12,28 @@ import {
 import type { AppState } from "../components/appState";
 import { endpoints } from "../lib/api";
 import { useAsync } from "../lib/hooks";
-import { formatTime, stubEpisode, toEpisode, toSeries, toTranscript, youtubeThumbnail } from "../lib/mappers";
+import { checkpointEpisode, formatTime, toEpisode, toSeries, toTranscript } from "../lib/mappers";
 import { ErrorState, GridSkeleton } from "./common";
 
 export const HomeScreen: React.FC<{ state: AppState; isMobile: boolean }> = ({ state, isMobile }) => {
   const series = useAsync((signal) => endpoints.series(signal), []);
   const recent = useAsync((signal) => endpoints.episodes(new URLSearchParams({ page: "1" }), signal), []);
-  const seriesMap = useMemo(() => new Map((series.data ?? []).map((item) => [item.slug, item])), [series.data]);
 
   const checkpoint = state.checkpoints[0];
   const focus = useMemo(() => {
-    if (checkpoint) {
-      const found = recent.data?.episodes.find((item) => item.id === checkpoint.episodeId);
-      const seconds = checkpoint.positionMs / 1000;
-      return found ? toEpisode(found, seriesMap, seconds) : stubEpisode(checkpoint.episodeId, checkpoint.title, seconds);
-    }
+    if (checkpoint) return checkpointEpisode(checkpoint);
     const pick = recent.data?.episodes.find((item) => state.isLoggedIn || item.visibility === "SAMPLE");
-    return pick ? toEpisode(pick, seriesMap) : null;
-  }, [checkpoint, recent.data, seriesMap, state.isLoggedIn]);
+    return pick ? toEpisode(pick) : null;
+  }, [checkpoint, recent.data, state.isLoggedIn]);
 
   const detail = useAsync((signal) => endpoints.episode(focus!.id, signal), [focus?.id], Boolean(focus));
   const sampleCue = detail.data?.cues.find((cue) => cue.translation) ?? detail.data?.cues[0];
   const sample = sampleCue ? toTranscript(sampleCue) : null;
-  const thumbnail = focus?.thumbnail || (detail.data ? youtubeThumbnail(detail.data.youtubeId) : "");
+  const thumbnail = focus?.thumbnail || detail.data?.thumbnailUrl || "";
   const resumeSeconds = focus?.lastWatchedSecond ?? 0;
   const containerPad = isMobile ? "p-4" : "p-6";
 
-  const inProgress = state.checkpoints.slice(1).map((cp) => {
-    const found = recent.data?.episodes.find((item) => item.id === cp.episodeId);
-    const seconds = cp.positionMs / 1000;
-    return found ? toEpisode(found, seriesMap, seconds) : stubEpisode(cp.episodeId, cp.title, seconds);
-  });
+  const inProgress = state.checkpoints.slice(1).map(checkpointEpisode);
 
   const hero = focus ? (
     <section

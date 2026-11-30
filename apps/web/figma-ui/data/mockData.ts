@@ -16,9 +16,9 @@ export interface TranscriptItem {
   jpPlain: string;
   readingPlain: string;
   vi: string;
-  /** Giai đoạn 2 (chưa có API): ghi chú ngữ pháp từng câu. */
+  /** Ghi chú ngữ pháp do biên tập viên nhập. */
   grammarNote?: string;
-  /** Giai đoạn 2 (chưa có API): trình độ từng câu. */
+  /** Trình độ của câu (N5–N1). */
   level?: JLPTLevel;
   /** Từ có thể tra trong câu, khóa theo `RubySegment.dictId`. */
   words?: Record<string, { lemma: string; surface: string }>;
@@ -29,7 +29,9 @@ export interface WordEntry {
   word: string;
   furigana: string;
   romaji?: string;
-  /** Chưa có API từ điển trả từ loại / JLPT: ẩn khi thiếu. */
+  /** Câu nguồn khi tra từ trong phụ đề; gửi kèm lúc lưu từ. */
+  sourceRef?: { episodeId: string; cueId: string };
+  /** Từ loại / JLPT: ẩn khi thiếu. */
   pos?: string;
   level?: JLPTLevel;
   meaningVi: string;

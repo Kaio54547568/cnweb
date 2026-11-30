@@ -5,7 +5,7 @@ import { Toast } from "./components/DesignSystem";
 import { ScreenViewport } from "./components/MVPScreens";
 import type { AppState, ScreenId, WatchTarget } from "./components/appState";
 import { WireframesWorkspace } from "./wireframes/WireframesWorkspace";
-import { ApiCheckpoint, ApiError, ApiMe, endpoints, errorMessage } from "./lib/api";
+import { ApiBookmarkBody, ApiBookmarkSummary, ApiCheckpoint, ApiError, ApiMe, endpoints, errorMessage } from "./lib/api";
 import { cueKey, wordKey } from "./lib/mappers";
 
 export default function App() {
@@ -111,6 +111,7 @@ export default function App() {
   /* ------------------------------ Hồ sơ, Sổ tay ------------------------------ */
   const [profile, setProfile] = useState<ApiMe | null>(null);
   const [checkpoints, setCheckpoints] = useState<ApiCheckpoint[]>([]);
+  const [summary, setSummary] = useState<ApiBookmarkSummary | null>(null);
   const [savedKeys, setSavedKeys] = useState<ReadonlySet<string>>(new Set());
   const savedRef = useRef(savedKeys);
   savedRef.current = savedKeys;
@@ -124,8 +125,17 @@ export default function App() {
       .catch(() => undefined);
   }, [accountId]);
 
+  const refreshSummary = useCallback(() => {
+    if (!accountId) return;
+    endpoints
+      .bookmarkSummary()
+      .then(setSummary)
+      .catch(() => undefined);
+  }, [accountId]);
+
   useEffect(() => {
     if (!accountId) {
+      setSummary(null);
       setProfile(null);
       setCheckpoints([]);
       setSavedKeys(new Set());
@@ -143,8 +153,9 @@ export default function App() {
       .then(({ items }) => setSavedKeys((prev) => new Set([...prev, ...items.map((item) => item.key)])))
       .catch(() => undefined);
     refreshCheckpoints();
+    refreshSummary();
     return () => controller.abort();
-  }, [accountId, fail, refreshCheckpoints]);
+  }, [accountId, fail, refreshCheckpoints, refreshSummary]);
 
   const mergeSavedKeys = useCallback((keys: string[], scopePrefix?: string) => {
     setSavedKeys((prev) => {
@@ -165,7 +176,7 @@ export default function App() {
 
   /** Lưu / bỏ lưu tức thì (lạc quan); hoàn lại khi API lỗi. */
   const toggleBookmark = useCallback(
-    async (key: string, body: { episodeId: string; cueId: string } | { entryId: string }, label: string) => {
+    async (key: string, body: ApiBookmarkBody, label: string) => {
       if (!isLoggedIn) {
         notify("Đăng nhập bằng Google để lưu vào Sổ tay.", "error");
         return;
@@ -177,6 +188,7 @@ export default function App() {
       try {
         if (wasSaved) await endpoints.removeBookmark(key);
         else await endpoints.saveBookmark(body);
+        refreshSummary();
         notify(wasSaved ? `Đã bỏ lưu ${label} khỏi Sổ tay` : `Đã lưu ${label} vào Sổ tay`);
       } catch (error) {
         markSaved(key, wasSaved);
@@ -185,11 +197,22 @@ export default function App() {
         pending.current.delete(key);
       }
     },
-    [fail, isLoggedIn, markSaved, notify],
+    [fail, isLoggedIn, markSaved, notify, refreshSummary],
   );
 
   const toggleWord = useCallback(
-    (entry: WordEntry) => void toggleBookmark(wordKey(entry.id), { entryId: entry.id }, `từ “${entry.word}”`),
+    (entry: WordEntry) =>
+      void toggleBookmark(
+        wordKey(entry.id),
+        {
+          entryId: entry.id,
+          ...(entry.sourceRef && {
+            sourceEpisodeId: entry.sourceRef.episodeId,
+            sourceCueId: entry.sourceRef.cueId,
+          }),
+        },
+        `từ “${entry.word}”`,
+      ),
     [toggleBookmark],
   );
   const toggleCue = useCallback(
@@ -254,6 +277,8 @@ export default function App() {
       toggleCue,
       checkpoints,
       refreshCheckpoints,
+      summary,
+      refreshSummary,
       theme,
       toggleTheme,
       notify: (message: string) => notify(message),
@@ -262,7 +287,7 @@ export default function App() {
     [
       screen, navigate, authStatus, isLoggedIn, userName, profile, login, logout, updateProfile, deleteAccount,
       watch, openEpisode, searchQuery, levelFilter, seriesFilter, savedKeys, mergeSavedKeys, markSaved,
-      toggleWord, toggleCue, checkpoints, refreshCheckpoints, theme, toggleTheme, notify, fail,
+      toggleWord, toggleCue, checkpoints, refreshCheckpoints, summary, refreshSummary, theme, toggleTheme, notify, fail,
     ],
   );
 
