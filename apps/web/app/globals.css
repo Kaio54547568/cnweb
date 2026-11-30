@@ -1,0 +1,151 @@
+@import url("https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700&display=swap");
+@import "tailwindcss";
+/* CSS của skill phải nằm trong layer, nếu không sẽ đè mọi utility của Tailwind. */
+@import "../design/css/base.css" layer(base);
+@import "../design/css/typescale.css" layer(components);
+@import "../design/css/components.css" layer(components);
+@import "./kaio-page.css" layer(components);
+
+/* ---------------------------------------------------------------------------
+ * Design tokens — mặc định là chế độ tối, [data-theme="light"] là chế độ sáng.
+ * Component chỉ dùng tên ngữ nghĩa (bg-canvas, text-fg, border-line…) nên đổi
+ * chủ đề chỉ cần đổi giá trị biến ở đây.
+ * ------------------------------------------------------------------------- */
+/* ---------------------------------------------------------------------------
+ * Kaio design system (Material 3, ấm · tối giản · hơi tinh nghịch).
+ * Token gốc nằm ở design/tokens (sinh tự động, không sửa tay). Các biến cũ
+ * (--bg-canvas, --text-primary…) giờ là alias trỏ vào token --md-sys-*, nên
+ * mọi component dùng bg-canvas / text-fg / border-line… tự đổi theo.
+ * ------------------------------------------------------------------------- */
+:root {
+  --bg-canvas: var(--md-sys-color-surface);
+  --bg-surface: var(--md-sys-color-surface-container-lowest);
+  --bg-elevated: var(--md-sys-color-surface-container-high);
+  --border-subtle: var(--md-sys-color-outline-variant);
+  --text-primary: var(--md-sys-color-on-surface);
+  --text-secondary: var(--md-sys-color-on-surface-variant);
+  --brand-primary: var(--md-sys-color-primary);
+  --brand-on: var(--md-sys-color-on-primary);
+  /* State layer của M3: trộn 8% / 12% màu "on" lên màu nền. */
+  --brand-hover: color-mix(in srgb, var(--md-sys-color-primary) 92%, var(--md-sys-color-on-primary));
+  --brand-active: color-mix(in srgb, var(--md-sys-color-primary) 88%, var(--md-sys-color-on-primary));
+  --brand-ink: var(--md-sys-color-primary);
+  --brand-selected-bg: var(--md-sys-color-primary-container);
+  --brand-selected-on: var(--md-sys-color-on-primary-container);
+  --state-focus: var(--md-sys-color-secondary);
+
+  /* Spacing Scale: 4/8/12/16/24/32/48 */
+  --space-4: 4px;
+  --space-8: 8px;
+  --space-12: 12px;
+  --space-16: 16px;
+  --space-24: 24px;
+  --space-32: 32px;
+  --space-48: 48px;
+
+  /* Border Radius */
+  --radius-8: 8px;
+  --radius-12: 12px;
+  --radius-16: 16px;
+}
+
+:root[data-theme="dark"] {
+  /* Chế độ tối: thẻ phải sáng hơn nền. */
+  --bg-surface: var(--md-sys-color-surface-container);
+}
+
+@theme inline {
+  --color-canvas: var(--bg-canvas);
+  --color-surface: var(--bg-surface);
+  --color-elevated: var(--bg-elevated);
+  --color-line: var(--border-subtle);
+  --color-fg: var(--text-primary);
+  --color-muted: var(--text-secondary);
+  --color-brand: var(--brand-primary);
+  --color-brand-hover: var(--brand-hover);
+  --color-brand-active: var(--brand-active);
+  --color-brand-ink: var(--brand-ink);
+  --color-brand-tint: var(--brand-selected-bg);
+  --color-on-brand: var(--brand-on);
+  --color-on-brand-tint: var(--brand-selected-on);
+  --color-ink: var(--md-sys-color-ink);
+  --color-tonal: var(--md-sys-color-secondary-container);
+  --color-on-tonal: var(--md-sys-color-on-secondary-container);
+  --color-danger: var(--md-sys-color-error);
+  --color-danger-tint: var(--md-sys-color-error-container);
+  --color-on-danger-tint: var(--md-sys-color-on-error-container);
+  --color-focus: var(--state-focus);
+  --font-sans: "Be Vietnam Pro", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: "Bricolage Grotesque", "Be Vietnam Pro", system-ui, sans-serif;
+}
+
+@layer base {
+  body {
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    font-family: var(--font-sans);
+    font-optical-sizing: auto;
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+    margin: 0;
+  }
+
+  .font-jp {
+    font-family: "Noto Sans JP", "Be Vietnam Pro", sans-serif;
+  }
+
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
+    color: var(--md-sys-color-ink);
+  }
+
+
+}
+
+/* Ruby / Furigana styling for comfortable bilingual reading */
+ruby {
+  ruby-align: center;
+}
+
+rt {
+  font-size: 0.65em;
+  color: var(--text-secondary);
+  font-weight: 400;
+  line-height: 1.1;
+  user-select: none;
+}
+
+/* Thanh tua video: dùng màu thương hiệu, khớp cả hai chủ đề */
+input[type="range"].seek {
+  accent-color: var(--brand-primary);
+}
+
+/* Scrollbar theo chủ đề */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: var(--bg-canvas);
+}
+::-webkit-scrollbar-thumb {
+  background: var(--md-sys-color-outline-variant);
+  border-radius: 8px;
+  border: 2px solid var(--bg-canvas);
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--md-sys-color-outline);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
