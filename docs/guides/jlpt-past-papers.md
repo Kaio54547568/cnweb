@@ -20,11 +20,13 @@ pnpm jlpt:data              # tải + tạo tất cả đề (~1,3 GB tải về
 pnpm jlpt:data 2026-07      # chỉ một/vài đề để thử
 ```
 
-Lệnh chạy `scripts/jlpt/build-data.sh`: dựng container `python:3.12-slim`, cài `curl ffmpeg pymupdf pillow`, rồi chạy `fetch` và `build --web` bên dưới. Chạy lại thì bỏ qua file đã tải. Xong, tải lại trang **Luyện thi JLPT**.
+Chạy được trên Windows (PowerShell, cmd), macOS và Linux; trên Windows nhớ mở Docker Desktop trước. Lệnh chạy `scripts/jlpt/build-data.mjs`: dựng container `python:3.12-slim`, cài `curl ffmpeg pymupdf pillow`, rồi chạy `fetch` và `build --web` bên dưới. Chạy lại thì bỏ qua file đã tải. Xong, tải lại trang **Luyện thi JLPT**.
 
 ### Cách thủ công
 
 Yêu cầu: Python 3.10+, `pip install pymupdf pillow`, `ffmpeg`/`ffprobe`, quyền truy cập thư mục Google Drive chứa đề (ID trong `ROOT_FOLDER` của script).
+
+Trên Windows thay `python3` bằng `python` (hoặc `py`); cần thêm `ffmpeg` trong PATH (ví dụ `winget install Gyan.FFmpeg`). Nếu `pip` báo *command not found*, dùng `python -m pip …` (macOS: `python3 -m pip …`).
 
 ```sh
 python3 scripts/jlpt/n2build.py list            # liệt kê đề trên Drive, “MỚI” = chưa tạo

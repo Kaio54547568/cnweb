@@ -25,7 +25,7 @@ Flashcard SRS, luyện thi JLPT và bảng tiến độ được port từ repo 
 
 ## Chạy local
 
-Yêu cầu: Node.js ≥ 22, pnpm, Docker.
+Yêu cầu: Node.js ≥ 22, pnpm, Docker. Dùng Windows: xem [lưu ý cho Windows](docs/guides/getting-started.md#người-dùng-windows) (PowerShell, WSL 2, `python` thay cho `python3`).
 
 ```bash
 pnpm install
