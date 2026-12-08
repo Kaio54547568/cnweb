@@ -10,6 +10,7 @@ import { Database, DatabaseModule } from '../database';
 import { dictionaryEntry, dictionaryFields, entryIdPattern } from '../dictionary/dictionary';
 import { ApiProblem } from '../http';
 import { Identity, IdentityModule } from '../identity/identity';
+import { recordActivity } from '../study/activity';
 import { isUuid } from '../subtitles/input';
 import { tokensView } from '../subtitles/lines';
 
@@ -197,12 +198,15 @@ export class Learning {
       if (!await tx.episode.count({ where: { id: episodeId, ...readableEpisodes(true) } })) {
         throw new NotFoundException();
       }
-      return tx.checkpoint.upsert({
+      const saved = await tx.checkpoint.upsert({
         where: { accountId_episodeId: { accountId, episodeId } },
         create: { accountId, episodeId, positionMs },
         update: { positionMs },
         select: { positionMs: true, updatedAt: true },
       });
+      // The player saves about every 15 seconds while playing; each save counts toward today's study activity.
+      await recordActivity(tx, accountId, 'watch');
+      return saved;
     });
   }
 

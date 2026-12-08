@@ -1,7 +1,8 @@
 import type { ApiBookmarkSummary, ApiCheckpoint, ApiMe } from "../lib/api";
 import type { Episode, TranscriptItem, WordEntry } from "../data/mockData";
 
-export type ScreenId = "Home" | "Library" | "Watch" | "Auth" | "Notebook";
+/** Review = Ôn tập (flashcard), Exams = Luyện thi JLPT, Progress = Tiến độ — port từ HackKanji. */
+export type ScreenId = "Home" | "Library" | "Watch" | "Auth" | "Notebook" | "Review" | "Exams" | "Progress";
 
 export interface WatchTarget {
   episode: Episode;

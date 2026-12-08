@@ -10,9 +10,35 @@ const seriesDetail = /^\/series\/[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const checkpoint = new RegExp('^/learning/checkpoints/' + uuid + '$', 'i');
 const bookmark = new RegExp('^/learning/bookmarks/(?:cue:' + uuid + ':' + uuid
   + '|word:(?:jmdict:\\d{1,12}|kanji:[a-f\\d]{4,6}))$', 'i');
+const studyDeck = new RegExp('^/study/decks/' + uuid + '(/due|/cards|/bookmarks)?$', 'i');
+const studyCard = new RegExp('^/study/cards/' + uuid + '(/review)?$', 'i');
+const studyAttempt = new RegExp('^/study/attempts/' + uuid + '$', 'i');
+const studyStarter = /^\/study\/starter-decks\/[a-z0-9-]{1,40}\/import$/;
+const studyExam = /^\/study\/exams\/[a-z0-9-]{1,40}(\/attempts)?$/;
 const bodyLimit = 1024 * 1024;
 
+/** Flashcards, practice exams and the study dashboard (apps/api/src/study). All need a session. */
+function allowedStudy(path: string, method: string): boolean | undefined {
+  if (!path.startsWith('/study/')) return undefined;
+  if (['/study/dashboard', '/study/starter-decks', '/study/due', '/study/exams'].includes(path)) return method === 'GET';
+  if (path === '/study/decks') return method === 'GET' || method === 'POST';
+  if (studyStarter.test(path)) return method === 'POST';
+  if (studyAttempt.test(path)) return method === 'GET';
+  const exam = studyExam.exec(path);
+  if (exam) return method === (exam[1] ? 'POST' : 'GET');
+  const deck = studyDeck.exec(path);
+  if (deck) {
+    if (!deck[1]) return ['GET', 'PATCH', 'DELETE'].includes(method);
+    return method === (deck[1] === '/due' ? 'GET' : 'POST');
+  }
+  const card = studyCard.exec(path);
+  if (card) return card[1] ? method === 'POST' : method === 'PATCH' || method === 'DELETE';
+  return false;
+}
+
 function allowed(path: string, method: string): boolean {
+  const study = allowedStudy(path, method);
+  if (study !== undefined) return study;
   if (seriesMetadata.test(path)) return method === 'PATCH';
   if (path === '/identity/me') return method === 'GET' || method === 'PATCH' || method === 'DELETE';
   if (path === '/learning/bookmarks') return method === 'GET' || method === 'POST';
@@ -89,7 +115,7 @@ async function proxy(request: Request, context: { params: Promise<{ path: string
     seriesDetail.test(pathname);
   const accountId = publicRoute ? undefined : (await auth())?.accountId;
   if (!accountId && (pathname.startsWith('/editorial/') || pathname.startsWith('/learning/') ||
-      pathname === '/identity/me')) {
+      pathname.startsWith('/study/') || pathname === '/identity/me')) {
     return problem(401, 'UNAUTHENTICATED', 'Authentication required');
   }
 

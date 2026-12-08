@@ -12,12 +12,16 @@ Website cho người Việt học tiếng Nhật qua video YouTube: phụ đề 
 | Thư mục | Vai trò |
 | --- | --- |
 | [apps/api](apps/api/README.md) | NestJS REST API, PostgreSQL/Prisma và worker BullMQ + SudachiPy (API và worker cùng codebase) |
-| [apps/web](apps/web/README.md) | Next.js: giao diện Figma ở `/` (dữ liệu giả, đang nối API) + trang nối API thật (`/catalog`, `/account`, `/learning`, `/editorial`), Auth.js, BFF |
-| [apps/extension](apps/extension/README.md) | Extension trình duyệt (giai đoạn 3, chưa làm) |
+| [apps/web](apps/web/README.md) | Next.js: giao diện Kaio ở `/` (Trang chủ, Kho, Xem tập, Sổ tay, Ôn tập, Luyện thi JLPT, Tiến độ) + trang nối API thật (`/catalog`, `/account`, `/learning`, `/editorial`), Auth.js, BFF |
+| [apps/transcript](apps/transcript/README.md) | Dịch vụ Python tạo transcript song ngữ (ASR, furigana, người nói, dịch bằng Claude), worker BullMQ — từ repo transcript-video |
+| [apps/extension](apps/extension/README.md) | Extension Chrome MV3: phụ đề song ngữ trên YouTube, tra từ, dịch khi bôi đen |
 | `packages/` | `shared`, `ui`, `config` dùng chung (chưa có nội dung) |
 | [infra](infra/README.md) | docker-compose cho PostgreSQL và Redis |
 | `docs/` | product, architecture, adr, guides |
+| `scripts/` | `jlpt/n2build.py`: sinh dữ liệu đề JLPT các năm ([hướng dẫn](docs/guides/jlpt-past-papers.md)) |
 | `prototypes/` | Mã thử nghiệm cũ, chỉ tham khảo |
+
+Flashcard SRS, luyện thi JLPT và bảng tiến độ được port từ repo HackKanji; dịch vụ transcript và extension từ repo transcript-video. Xem [ADR 0003](docs/adr/0003-gop-hackkanji-va-transcript-video.md).
 
 ## Chạy local
 
@@ -29,6 +33,10 @@ docker compose -f infra/docker-compose.yml up -d --wait
 ```
 
 Sau đó làm theo [README của API](apps/api/README.md#chạy-cục-bộ) (migration, API, worker) và [README của web](apps/web/README.md#chạy-cục-bộ) (Google OAuth, `pnpm --filter @cnweb/web dev`), rồi mở http://localhost:3000.
+
+Đề thi JLPT các năm (tùy chọn, cần Docker): `pnpm jlpt:data` tạo dữ liệu đề vào `apps/web/public/jlpt/` (không có trong Git vì có bản quyền) — [hướng dẫn](docs/guides/jlpt-past-papers.md).
+
+Dịch vụ transcript (tùy chọn, cần Python ≥ 3.10): `pnpm --filter @cnweb/transcript setup:py` rồi `pnpm --filter @cnweb/transcript serve`, mở http://localhost:8000. Chi tiết ở [README](apps/transcript/README.md).
 
 ## Kiểm tra
 

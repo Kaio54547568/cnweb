@@ -15,8 +15,11 @@ Schema nguồn nằm trong [Prisma schema](../../apps/api/prisma/schema.prisma).
 | DictionaryEntry | `dictionary_entries`, `dictionary_terms` | ID nguồn JMdict/KANJIDIC2, cách viết, cách đọc, nghĩa, từ loại (`parts_of_speech`, lấy từ thẻ `pos` của JMdict, kanji để trống) và chỉ mục tra chính xác. Cột `jlpt_level` có sẵn nhưng chưa có nguồn dữ liệu nên đang để trống. |
 | SavedItem | `bookmarks` | Mỗi tài khoản lưu một tham chiếu đến cue của tập hoặc mục từ. Có ràng buộc đảm bảo mỗi hàng chỉ có một loại tham chiếu. Bookmark từ có thể lưu nguồn trong `source_episode_id` và `source_cue_id` (cùng có hoặc cùng trống). Hai cột này không có khóa ngoại, nguồn được đối chiếu với bản xuất bản hiện hành khi đọc. |
 | WatchProgress | `checkpoints` | Một vị trí xem theo mili giây cho mỗi cặp tài khoản và tập. |
+| ReviewCard | `decks`, `review_cards`, `review_logs` | Bộ thẻ của tài khoản (`source_id` = bộ mẫu đã nhập, duy nhất theo tài khoản), thẻ có lịch SM-2 (`ease`, `interval_days`, `repetitions`, `lapses`, `due_at`) và `entry_id` tùy chọn khi chép từ Sổ tay (duy nhất trong một bộ). Mỗi lần ôn ghi một dòng log. Port từ HackKanji (ADR 0003). |
+| — | `exam_attempts` | Bài làm đề luyện JLPT: mã đề, đáp án JSONB, số câu đúng/tổng, thời gian, hết giờ hay không. Nội dung đề nằm trong mã (`apps/api/src/study/content.ts`). |
+| — | `study_days` | Khóa `(account_id, day)`, ngày theo `Asia/Ho_Chi_Minh` (đổi bằng `STUDY_TIME_ZONE`); cộng dồn `reviews`, `exams`, `watch` (lượt lưu vị trí xem). Dùng cho chuỗi ngày học và heatmap. |
 
-`subtitle_revisions` giữ lịch sử nháp và các bản đã xuất bản, cùng trạng thái NLP. `subtitle_cues` giữ định danh ổn định của cue qua các revision. `smoke_results` phục vụ kiểm tra hạ tầng. `LineAnalysis`, `ReviewCard`, `Subscription` và `Contributor` sẽ được thêm cùng các tính năng tương ứng.
+`subtitle_revisions` giữ lịch sử nháp và các bản đã xuất bản, cùng trạng thái NLP. `subtitle_cues` giữ định danh ổn định của cue qua các revision. `smoke_results` phục vụ kiểm tra hạ tầng. `LineAnalysis`, `Subscription` và `Contributor` sẽ được thêm cùng các tính năng tương ứng. Mọi bảng học tập (`bookmarks`, `checkpoints`, bảng ôn tập/luyện thi/tiến độ) bị xóa trong cùng transaction khi người dùng đóng tài khoản.
 
 *Sơ đồ cho thấy series, tập, phụ đề và dữ liệu học liên kết với nhau ở đâu.*
 
@@ -37,6 +40,12 @@ erDiagram
     DICTIONARY_ENTRY ||--o{ DICTIONARY_TERM : indexed_by
     ACCOUNT ||--o{ CHECKPOINT : tracks
     EPISODE ||--o{ CHECKPOINT : resumed_from
+    ACCOUNT ||--o{ DECK : owns
+    DECK ||--o{ REVIEW_CARD : holds
+    DICTIONARY_ENTRY o|--o{ REVIEW_CARD : copied_from
+    REVIEW_CARD o|--o{ REVIEW_LOG : reviewed_in
+    ACCOUNT ||--o{ EXAM_ATTEMPT : takes
+    ACCOUNT ||--o{ STUDY_DAY : active_on
 ```
 
 ## Phụ đề và tính nhất quán

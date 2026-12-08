@@ -78,5 +78,11 @@ jobs:
       - name: Test catalog and learning API
         run: pnpm --filter @cnweb/api run test:api
 
+      - name: Test study logic (SM-2, streak, content)
+        run: pnpm --filter @cnweb/api run test:study
+
+      - name: Test study API (flashcards, exams, dashboard)
+        run: pnpm --filter @cnweb/api run test:study-api
+
       - name: Build Next.js
         run: pnpm --filter @cnweb/web build

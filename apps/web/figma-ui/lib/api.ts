@@ -228,6 +228,140 @@ export interface ApiMe {
   learningLanguage: string;
 }
 
+/* ------------------------- Ôn tập, luyện thi, tiến độ (apps/api/src/study) ------------------------- */
+
+export type ApiRating = "AGAIN" | "HARD" | "GOOD" | "EASY";
+export type ApiCardStatus = "learning" | "reviewing" | "mastered";
+
+export interface ApiDeck {
+  id: string;
+  name: string;
+  description: string;
+  sourceId: string | null;
+  createdAt: string;
+}
+export interface ApiDeckListItem extends ApiDeck {
+  cardCount: number;
+  dueCount: number;
+}
+export interface ApiStudyStats {
+  cards: number;
+  due: number;
+  learning: number;
+  reviewing: number;
+  mastered: number;
+  reviews: number;
+  accuracy: number;
+}
+export interface ApiCard {
+  id: string;
+  deckId: string;
+  entryId: string | null;
+  word: string;
+  reading: string;
+  meaning: string;
+  intervalDays: number;
+  repetitions: number;
+  lapses: number;
+  dueAt: string;
+  lastReviewedAt: string | null;
+  createdAt: string;
+  status: ApiCardStatus;
+  /** Số ngày tới lần ôn sau cho từng mức đánh giá (AGAIN = 1 phút). */
+  intervals: Record<ApiRating, number>;
+}
+export interface ApiDeckDetail extends ApiDeck {
+  cards: ApiCard[];
+}
+export interface ApiStarterDeck {
+  id: string;
+  title: string;
+  description: string;
+  level: string;
+  words: { word: string; reading: string; meaning: string }[];
+}
+export interface ApiCardInput {
+  word: string;
+  reading: string;
+  meaning: string;
+}
+
+export type ApiExamSection = "vocabulary" | "grammar" | "reading";
+export interface ApiExamListItem {
+  id: string;
+  level: string;
+  durationSeconds: number;
+  questionCount: number;
+  attempts: number;
+  best: number | null;
+}
+export interface ApiAttemptSummary {
+  id: string;
+  examId: string;
+  level: string | null;
+  correct: number;
+  total: number;
+  percent: number;
+  durationSeconds: number;
+  timedOut: boolean;
+  completedAt: string;
+}
+export interface ApiExams {
+  exams: ApiExamListItem[];
+  attempts: ApiAttemptSummary[];
+  stats: {
+    taken: number;
+    passed: number;
+    average: number;
+    best: number;
+    latest: number | null;
+    weakSections: { section: ApiExamSection; correct: number; total: number; percent: number }[];
+  };
+}
+export interface ApiExam {
+  id: string;
+  level: string;
+  durationSeconds: number;
+  passPercent: number;
+  questions: { id: string; section: ApiExamSection; prompt: string; options: string[] }[];
+}
+export interface ApiAttemptResult extends ApiAttemptSummary {
+  passed: boolean;
+  sections: Record<ApiExamSection, { correct: number; total: number }>;
+  review: {
+    id: string;
+    section: ApiExamSection;
+    prompt: string;
+    options: string[];
+    correct: number;
+    explanation: string;
+    answer: number | null;
+  }[];
+}
+
+export interface ApiStudyDay {
+  day: string;
+  reviews: number;
+  exams: number;
+  watch: number;
+}
+export interface ApiDashboard {
+  today: ApiStudyDay;
+  streak: { current: number; longest: number; activeDays: number };
+  heatmap: ApiStudyDay[];
+  heatmapFrom: string;
+  totals: {
+    cards: number;
+    due: number;
+    mastered: number;
+    reviews: number;
+    exams: number;
+    averageScore: number;
+    savedWords: number;
+    savedCues: number;
+  };
+}
+
 export const endpoints = {
   episodes: (params: URLSearchParams, signal?: AbortSignal) =>
     api<{ episodes: ApiEpisode[]; page: number; hasMore: boolean }>("/episodes?" + params, { signal }),
@@ -272,4 +406,38 @@ export const endpoints = {
     api<{ checkpoint: { positionMs: number } | null }>("/learning/checkpoints/" + episodeId, { signal }),
   saveCheckpoint: (episodeId: string, positionMs: number) =>
     api<unknown>("/learning/checkpoints/" + episodeId, { method: "PUT", body: { positionMs } }),
+
+  /* Ôn tập (flashcard SM-2) */
+  decks: (signal?: AbortSignal) =>
+    api<{ decks: ApiDeckListItem[]; stats: ApiStudyStats }>("/study/decks", { signal }),
+  createDeck: (body: { name: string; description: string }) =>
+    api<ApiDeck>("/study/decks", { method: "POST", body }),
+  deck: (id: string, signal?: AbortSignal) => api<ApiDeckDetail>("/study/decks/" + id, { signal }),
+  updateDeck: (id: string, body: { name: string; description: string }) =>
+    api<ApiDeck>("/study/decks/" + id, { method: "PATCH", body }),
+  deleteDeck: (id: string) => api<void>("/study/decks/" + id, { method: "DELETE" }),
+  starterDecks: (signal?: AbortSignal) => api<{ decks: ApiStarterDeck[] }>("/study/starter-decks", { signal }),
+  importStarter: (id: string) =>
+    api<ApiDeck>("/study/starter-decks/" + encodeURIComponent(id) + "/import", { method: "POST", body: {} }),
+  addCard: (deckId: string, body: ApiCardInput) =>
+    api<ApiCard>("/study/decks/" + deckId + "/cards", { method: "POST", body }),
+  importBookmarks: (deckId: string) =>
+    api<{ added: number }>("/study/decks/" + deckId + "/bookmarks", { method: "POST", body: {} }),
+  updateCard: (id: string, body: ApiCardInput) => api<ApiCard>("/study/cards/" + id, { method: "PATCH", body }),
+  deleteCard: (id: string) => api<void>("/study/cards/" + id, { method: "DELETE" }),
+  /** Thẻ đến hạn (tối đa 100); truyền deckId để chỉ lấy một bộ. */
+  due: (deckId?: string, signal?: AbortSignal) =>
+    api<{ cards: ApiCard[]; total: number }>(deckId ? "/study/decks/" + deckId + "/due" : "/study/due", { signal }),
+  review: (cardId: string, rating: ApiRating) =>
+    api<ApiCard>("/study/cards/" + cardId + "/review", { method: "POST", body: { rating } }),
+
+  /* Luyện thi JLPT (đề luyện ngắn, chấm trên server) */
+  exams: (signal?: AbortSignal) => api<ApiExams>("/study/exams", { signal }),
+  exam: (id: string, signal?: AbortSignal) => api<ApiExam>("/study/exams/" + encodeURIComponent(id), { signal }),
+  submitAttempt: (id: string, body: { answers: Record<string, number>; durationSeconds: number; timedOut: boolean }) =>
+    api<ApiAttemptResult>("/study/exams/" + encodeURIComponent(id) + "/attempts", { method: "POST", body }),
+  attempt: (id: string, signal?: AbortSignal) => api<ApiAttemptResult>("/study/attempts/" + id, { signal }),
+
+  /* Tiến độ: chuỗi ngày học, heatmap 91 ngày */
+  dashboard: (signal?: AbortSignal) => api<ApiDashboard>("/study/dashboard", { signal }),
 };

@@ -18,6 +18,8 @@ import {
   User,
   Sun,
   Moon,
+  Layers3,
+  ClipboardCheck,
 } from "lucide-react";
 import {
   RubySegment,
@@ -777,23 +779,30 @@ export const Header: React.FC<{
 };
 
 /* ============================================================================
- * 14. MobileNavigation - Bottom Navigation 3 mục: Trang chủ, Kho nội dung, Sổ tay
+ * 14. MobileNavigation - Bottom Navigation: Trang chủ, Kho nội dung, Ôn tập, Luyện thi, Sổ tay
  * ========================================================================== */
+export type MobileTab = "home" | "library" | "review" | "exams" | "notebook";
+
 export const MobileNavigation: React.FC<{
-  activeTab: "home" | "library" | "notebook";
-  onSelectTab: (tab: "home" | "library" | "notebook") => void;
+  activeTab: MobileTab;
+  onSelectTab: (tab: MobileTab) => void;
   savedCount?: number;
-}> = ({ activeTab, onSelectTab, savedCount = 0 }) => {
-  const items: { id: "home" | "library" | "notebook"; label: string; icon: React.ReactNode }[] = [
+  /** Ẩn các mục học tập (Ôn tập, Luyện thi), ví dụ trong trang trình diễn 3 mục. */
+  compact?: boolean;
+}> = ({ activeTab, onSelectTab, savedCount = 0, compact = false }) => {
+  const all: { id: MobileTab; label: string; icon: React.ReactNode }[] = [
     { id: "home", label: "Trang chủ", icon: <Home className="w-4 h-4" /> },
-    { id: "library", label: "Kho nội dung", icon: <Library className="w-4 h-4" /> },
+    { id: "library", label: compact ? "Kho nội dung" : "Kho", icon: <Library className="w-4 h-4" /> },
+    { id: "review", label: "Ôn tập", icon: <Layers3 className="w-4 h-4" /> },
+    { id: "exams", label: "Luyện thi", icon: <ClipboardCheck className="w-4 h-4" /> },
     { id: "notebook", label: "Sổ tay", icon: <BookOpen className="w-4 h-4" /> },
   ];
+  const items = compact ? all.filter((item) => item.id !== "review" && item.id !== "exams") : all;
 
   return (
     <nav
       aria-label="Điều hướng chính trên di động"
-      className="h-16 px-3 bg-canvas/95 backdrop-blur border-t border-line grid grid-cols-3 gap-2 items-center shrink-0 sticky bottom-0 z-30"
+      className={`h-16 px-3 bg-canvas/95 backdrop-blur border-t border-line grid ${items.length === 3 ? "grid-cols-3 gap-2" : "grid-cols-5 gap-1"} items-center shrink-0 sticky bottom-0 z-30`}
     >
       {items.map((item) => {
         const isSelected = activeTab === item.id;
@@ -808,7 +817,7 @@ export const MobileNavigation: React.FC<{
             }`}
           >
             <span
-              className={`h-7 w-16 rounded-full flex items-center justify-center ${
+              className={`h-7 ${items.length === 3 ? "w-16" : "w-12"} rounded-full flex items-center justify-center ${
                 isSelected ? "bg-tonal text-on-tonal" : ""
               }`}
             >
