@@ -14,9 +14,9 @@ Design tokens ở `app/globals.css`. Chưa làm: CMS theo Figma (đang dùng `/e
 ## Chạy cục bộ
 
 1. Chạy PostgreSQL, Redis, migration, API và worker theo README của backend.
-2. Tạo `.env.local` từ `.env.example`. Dùng `AUTH_URL=http://localhost:3000` và `BACKEND_URL=http://127.0.0.1:3001` theo mặc định.
+2. Tạo `.env.local` từ `.env.example` (`cp .env.example .env.local` trên macOS/Linux, `Copy-Item .env.example .env.local` trên PowerShell). Dùng `AUTH_URL=http://localhost:3000` và `BACKEND_URL=http://127.0.0.1:3001` theo mặc định.
 3. Tạo OAuth client loại Web application trong Google Cloud. Thêm redirect URI chính xác `http://localhost:3000/api/auth/callback/google`, rồi điền `AUTH_GOOGLE_ID` và `AUTH_GOOGLE_SECRET`. Nếu ứng dụng OAuth đang ở chế độ Testing, thêm tài khoản dùng để thử vào danh sách test users. [Hướng dẫn Auth.js cho Google](https://authjs.dev/getting-started/providers/google)
-4. Sinh hai chuỗi ngẫu nhiên riêng cho `AUTH_SECRET` và `BACKEND_ASSERTION_KEY`. Có thể dùng lệnh sau hai lần. Đặt cùng `BACKEND_ASSERTION_KEY` trong môi trường NestJS và Next.js. Giữ cả hai khóa ở server.
+4. Sinh hai chuỗi ngẫu nhiên riêng cho `AUTH_SECRET` và `BACKEND_ASSERTION_KEY`. Có thể dùng lệnh sau hai lần (chạy được cả trên PowerShell). Đặt cùng `BACKEND_ASSERTION_KEY` trong môi trường NestJS và Next.js. Giữ cả hai khóa ở server.
 
 ```sh
 node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"

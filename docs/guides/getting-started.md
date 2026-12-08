@@ -13,6 +13,27 @@ pnpm install
 docker compose -f infra/docker-compose.yml up -d --wait
 ```
 
+Các lệnh `pnpm …` và `docker compose …` giống nhau trên Windows, macOS và Linux. Lệnh khác nhau giữa hệ điều hành được ghi theo cặp như bảng dưới.
+
+### Người dùng Windows
+
+- Dùng **PowerShell** (Windows Terminal) hoặc Git Bash. Lệnh trong khối `bash`/`sh` là cho macOS/Linux/Git Bash; khối `powershell` là cho Windows.
+- Cài Node.js ≥ 22 rồi `corepack enable` (mở PowerShell bằng *Run as administrator* nếu báo lỗi quyền), hoặc `npm i -g pnpm`.
+- Docker Desktop cần bật **WSL 2**. Trước khi chạy lệnh `docker`, mở Docker Desktop và chờ báo *Engine running*.
+- Python: trên Windows lệnh là `python` (hoặc `py`), không phải `python3`. Script pnpm của repo tự chọn đúng.
+- Nên để repo ở đường dẫn ngắn, không dấu, không khoảng trắng (ví dụ `C:\dev\cnweb`) để tránh lỗi đường dẫn của Prisma/Python.
+- Repo đã ép `eol=lf` (`.gitattributes`). Nếu Git hỏi về CRLF, giữ nguyên; đừng bật `core.autocrlf=true`.
+
+| Việc | macOS / Linux | Windows (PowerShell) |
+|---|---|---|
+| Tạo file env từ mẫu | `cp .env.example .env` | `Copy-Item .env.example .env` |
+| Đặt biến môi trường cho phiên | `export KEY=value` | `$env:KEY = "value"` |
+| Python trong venv | `.venv/bin/python` | `.venv\Scripts\python.exe` |
+| Kích hoạt venv | `source .venv/bin/activate` | `.venv\Scripts\Activate.ps1` |
+| Xóa thư mục | `rm -rf thu-muc` | `Remove-Item -Recurse -Force thu-muc` |
+
+Nếu PowerShell chặn `Activate.ps1` (*running scripts is disabled*), chạy một lần: `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`.
+
 Sau đó:
 
 1. [apps/api](../../apps/api/README.md#chạy-cục-bộ): tạo `.env`, chạy migration, khởi động API và worker.

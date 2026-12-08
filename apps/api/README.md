@@ -10,7 +10,7 @@ Cần Node.js 22 trở lên, pnpm, PostgreSQL và Redis. Docker Compose là các
 
 Compose (`infra/docker-compose.yml`) giữ tên project `backend-nest` để dùng lại các volume PostgreSQL và Redis từ trước khi đổi tên thư mục.
 
-Từ thư mục `apps/api`, tạo `.env` từ `.env.example`, rồi chạy:
+Từ thư mục `apps/api`, tạo `.env` từ `.env.example` (`cp .env.example .env` trên macOS/Linux, `Copy-Item .env.example .env` trên PowerShell), rồi chạy (giống nhau trên mọi hệ điều hành):
 
 ```sh
 docker compose -f ../../infra/docker-compose.yml up -d --wait
@@ -26,13 +26,23 @@ pnpm run start:api
 pnpm run start:worker
 ```
 
-Để worker xử lý furigana, cài Python và các gói đã ghim trong môi trường riêng. Ví dụ trên PowerShell:
+Để worker xử lý furigana, cài Python và các gói đã ghim trong môi trường riêng, rồi trỏ `PYTHON_BIN` vào Python đó. Thiếu bước này, worker gọi Python hệ thống không có SudachiPy và furigana báo `furigana_attempt_failed`.
+
+Windows (PowerShell):
 
 ```powershell
 python -m venv .venv
-.venv/Scripts/python.exe -m pip install --only-binary=:all: -r nlp/requirements.txt
-$env:PYTHON_BIN = (Resolve-Path .venv/Scripts/python.exe).Path
+.venv\Scripts\python.exe -m pip install --only-binary=:all: -r nlp/requirements.txt
+$env:PYTHON_BIN = (Resolve-Path .venv\Scripts\python.exe).Path
 pnpm run start:worker
+```
+
+macOS / Linux:
+
+```sh
+python3 -m venv .venv
+.venv/bin/python -m pip install --only-binary=:all: -r nlp/requirements.txt
+PYTHON_BIN="$PWD/.venv/bin/python" pnpm run start:worker
 ```
 
 Khi triển khai bằng Docker, build `docker build --target api -t cnweb-api .` hoặc `docker build --target worker -t cnweb-worker .`. Target worker đóng gói Python, SudachiPy và từ điển. Target `build` có Prisma CLI và schema để chạy migration riêng.

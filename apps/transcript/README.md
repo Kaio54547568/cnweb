@@ -10,6 +10,8 @@
 > pnpm --filter @cnweb/transcript test:py
 > ```
 >
+> Các lệnh `pnpm` trên chạy được trên **Windows (PowerShell/cmd), macOS và Linux** (`scripts/run.mjs`): tự vào `backend/`, tự chọn Python (biến `PYTHON` → `backend/.venv` → `python` trên Windows / `python3` trên macOS, Linux), tự nạp `apps/transcript/.env` nếu có, mặc định Redis `redis://127.0.0.1:6380`. Nên tạo venv trước (xem "Chạy thử").
+>
 > Cổng không trùng các app khác (web 3000, API NestJS 3001). Biến môi trường mẫu: [`.env.example`](.env.example). Extension Chrome nằm ở [`apps/extension`](../extension/README.md).
 
 Dán link video (YouTube, trang video khác, file .mp4/.m3u8) hoặc tải file lên. Hệ thống tạo **transcript song ngữ có mốc thời gian theo từng câu**: câu gốc có furigana và romaji, bản dịch tiếng Việt, người nói, và phân tích từ vựng, kanji, ngữ pháp. Trang xem chạy transcript khớp với video.
@@ -53,17 +55,29 @@ apps/transcript/
 
 ## Chạy thử
 
-```bash
-cd backend
-pip install -r requirements.txt
-```
+Tạo môi trường Python riêng trong `backend/.venv` (script pnpm tự dùng nó), rồi cài thư viện.
+
+macOS / Linux:
 
 ```bash
-python ../scripts/seed_demo.py
+cd apps/transcript/backend
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
 ```
 
+Windows (PowerShell):
+
+```powershell
+cd apps\transcript\backend
+python -m venv .venv
+.venv\Scripts\python.exe -m pip install -r requirements.txt
+```
+
+Sau đó, từ thư mục gốc repo (mọi hệ điều hành):
+
 ```bash
-uvicorn app.main:app --port 8000
+pnpm --filter @cnweb/transcript seed:demo
+pnpm --filter @cnweb/transcript serve
 ```
 
 Mở http://localhost:8000. Video demo có sẵn ở trang xem: `/watch?v=demo-kansai-01`.
@@ -73,15 +87,23 @@ Mở http://localhost:8000. Video demo có sẵn ở trang xem: `/watch?v=demo-k
 ### Bật nhận dạng giọng nói, người nói (CPU, không cần GPU)
 
 ```bash
-scripts/download_models.sh            # ReazonSpeech (ASR tiếng Nhật), Silero VAD, 3D-Speaker; thêm --whisper cho Whisper small
+bash scripts/download_models.sh       # ReazonSpeech (ASR tiếng Nhật), Silero VAD, 3D-Speaker; thêm --whisper cho Whisper small
 ```
+
+Script là bash: trên Windows chạy trong **Git Bash** (cài cùng Git for Windows) hoặc WSL, từ thư mục `apps/transcript`.
 
 Model nằm ở `models/` (không commit). `GET /api/health` cho biết engine đang dùng.
 
 ### Bật dịch và phân tích (Claude)
 
+Ghi `ANTHROPIC_API_KEY=...` vào `apps/transcript/.env` (script pnpm tự nạp), hoặc đặt cho phiên terminal hiện tại:
+
 ```bash
-export ANTHROPIC_API_KEY=...
+export ANTHROPIC_API_KEY=...          # macOS / Linux
+```
+
+```powershell
+$env:ANTHROPIC_API_KEY = "..."        # Windows PowerShell
 ```
 
 Không có key thì pipeline vẫn chạy (ASR, furigana, người nói, kanji từ KANJIDIC2), chỉ bỏ bước dịch và ghi cảnh báo.
@@ -97,12 +119,11 @@ API chỉ đẩy job; một hoặc nhiều worker nhận job và xử lý. Backe
 docker compose -f ../../infra/docker-compose.yml up -d redis   # Redis của cnweb, cổng 6380
 ```
 
-```bash
-cd backend && QUEUE_BACKEND=redis REDIS_URL=redis://localhost:6380 python -m app.worker --concurrency 1
-```
+Hai terminal, từ thư mục gốc repo (mọi hệ điều hành; đã đặt sẵn `QUEUE_BACKEND=redis`, `REDIS_URL=redis://127.0.0.1:6380`):
 
 ```bash
-cd backend && QUEUE_BACKEND=redis REDIS_URL=redis://localhost:6380 uvicorn app.main:app --port 8000
+pnpm --filter @cnweb/transcript worker
+pnpm --filter @cnweb/transcript serve:redis
 ```
 
 Job lỗi tạm thời (mạng, timeout) được thử lại 2 lần. Lỗi vĩnh viễn trả về ngay dạng `MÃ: lý do`
@@ -145,7 +166,7 @@ Kết quả đo P1-1 → P1-5 và cách chạy lại: [`docs/nghiem-thu-P1.md`](
 Chạy test:
 
 ```bash
-cd backend && python -m pytest -q tests
+pnpm --filter @cnweb/transcript test:py
 ```
 
 ## Pipeline
