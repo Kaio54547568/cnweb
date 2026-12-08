@@ -34,14 +34,19 @@ Thumbs.db
 .claude/settings.local.json
 .claude/worktrees/
 
-# Python (prototypes)
+# Python (apps/transcript, scripts)
 __pycache__/
 *.pyc
+.pytest_cache/
 .venv/
 venv/
 
 # Dữ liệu sinh ra khi chạy local
 /data/
-prototypes/transcript-tool/data/transcripts/
-prototypes/transcript-tool/data/media/
-prototypes/transcript-tool/data/jobs/
+/.local/
+# Đề JLPT các năm: nội dung có bản quyền, sinh bằng scripts/jlpt/n2build.py
+apps/web/public/jlpt/
+# Dịch vụ transcript: model, media, job, cache (xem apps/transcript/.gitignore)
+apps/transcript/models/
+apps/transcript/data/*
+!apps/transcript/data/demo/

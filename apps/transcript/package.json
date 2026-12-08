@@ -1,0 +1,14 @@
+{
+  "name": "@cnweb/transcript",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Dịch vụ Python tạo transcript song ngữ (ASR, furigana, dịch bằng Claude) — chuyển từ repo transcript-video",
+  "scripts": {
+    "setup:py": "cd backend && python3 -m pip install -r requirements.txt",
+    "serve": "cd backend && python3 -m uvicorn app.main:app --host 127.0.0.1 --port ${TRANSCRIPT_PORT:-8000}",
+    "serve:redis": "cd backend && QUEUE_BACKEND=redis REDIS_URL=${REDIS_URL:-redis://127.0.0.1:6380} python3 -m uvicorn app.main:app --host 127.0.0.1 --port ${TRANSCRIPT_PORT:-8000}",
+    "worker": "cd backend && QUEUE_BACKEND=redis REDIS_URL=${REDIS_URL:-redis://127.0.0.1:6380} python3 -m app.worker --concurrency 1",
+    "seed:demo": "cd backend && python3 ../scripts/seed_demo.py",
+    "test:py": "cd backend && python3 -m pytest -q tests"
+  }
+}
