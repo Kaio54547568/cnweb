@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { BookOpen, Home, Library, Play } from "lucide-react";
+import { BarChart3, BookOpen, ClipboardCheck, Home, Layers3, Library, Play } from "lucide-react";
 import {
   Brand,
   Button,
@@ -14,12 +14,15 @@ import { HomeScreen } from "../screens/HomeScreen";
 import { LibraryScreen } from "../screens/LibraryScreen";
 import { NotebookScreen } from "../screens/NotebookScreen";
 import { WatchScreen } from "../screens/WatchScreen";
+import { FlashcardsScreen } from "../screens/FlashcardsScreen";
+import { ExamsScreen } from "../screens/ExamsScreen";
+import { ProgressScreen } from "../screens/ProgressScreen";
 import { checkpointEpisode, formatTime } from "../lib/mappers";
 
 export type { ScreenId } from "./appState";
 
 /* ============================================================================
- * SIDEBAR DESKTOP 240px — Trang chủ, Kho nội dung, Sổ tay
+ * SIDEBAR DESKTOP 240px — Trang chủ, Kho nội dung, Sổ tay, Ôn tập, Luyện thi, Tiến độ
  * Thẻ "Đang học dở" chỉ hiện ở các màn không tự có nút Xem tiếp (Home, Watch)
  * ========================================================================== */
 const DesktopSidebar: React.FC<{ screen: ScreenId; state: AppState }> = ({ screen, state }) => {
@@ -54,6 +57,28 @@ const DesktopSidebar: React.FC<{ screen: ScreenId; state: AppState }> = ({ scree
             selected={screen === "Notebook"}
             badgeCount={state.summary ? state.summary.words + state.summary.cues : 0}
             onClick={() => state.navigate("Notebook")}
+          />
+        </nav>
+
+        <nav className="flex flex-col gap-1" aria-label="Luyện tập">
+          <div className="px-3 text-xs font-semibold text-muted">Luyện tập</div>
+          <SidebarItem
+            icon={<Layers3 className="w-4 h-4" />}
+            label="Ôn tập"
+            selected={screen === "Review"}
+            onClick={() => state.navigate("Review")}
+          />
+          <SidebarItem
+            icon={<ClipboardCheck className="w-4 h-4" />}
+            label="Luyện thi JLPT"
+            selected={screen === "Exams"}
+            onClick={() => state.navigate("Exams")}
+          />
+          <SidebarItem
+            icon={<BarChart3 className="w-4 h-4" />}
+            label="Tiến độ"
+            selected={screen === "Progress"}
+            onClick={() => state.navigate("Progress")}
           />
         </nav>
       </div>
@@ -112,6 +137,12 @@ export const ScreenViewport: React.FC<{ screen: ScreenId; state: AppState }> = (
         return <AuthScreen state={state} />;
       case "Notebook":
         return <NotebookScreen state={state} isMobile={isMobile} />;
+      case "Review":
+        return <FlashcardsScreen state={state} isMobile={isMobile} />;
+      case "Exams":
+        return <ExamsScreen state={state} isMobile={isMobile} />;
+      case "Progress":
+        return <ProgressScreen state={state} isMobile={isMobile} />;
     }
   })();
 
@@ -153,11 +184,21 @@ export const ScreenViewport: React.FC<{ screen: ScreenId; state: AppState }> = (
 
         <MobileNavigation
           activeTab={
-            screen === "Notebook" ? "notebook" : screen === "Library" || screen === "Watch" ? "library" : "home"
+            screen === "Notebook"
+              ? "notebook"
+              : screen === "Library" || screen === "Watch"
+                ? "library"
+                : screen === "Review"
+                  ? "review"
+                  : screen === "Exams"
+                    ? "exams"
+                    : "home"
           }
           onSelectTab={(tab) => {
             if (tab === "home") state.navigate("Home");
             if (tab === "library") state.navigate("Library");
+            if (tab === "review") state.navigate("Review");
+            if (tab === "exams") state.navigate("Exams");
             if (tab === "notebook") state.navigate("Notebook");
           }}
           savedCount={state.summary ? state.summary.words + state.summary.cues : 0}

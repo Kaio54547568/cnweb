@@ -1,5 +1,5 @@
 import React, { useMemo } from "react";
-import { ArrowRight, Play } from "lucide-react";
+import { ArrowRight, Flame, Play } from "lucide-react";
 import {
   Button,
   ContentCard,
@@ -26,6 +26,7 @@ export const HomeScreen: React.FC<{ state: AppState; isMobile: boolean }> = ({ s
     return pick ? toEpisode(pick) : null;
   }, [checkpoint, recent.data, state.isLoggedIn]);
 
+  const dashboard = useAsync((signal) => endpoints.dashboard(signal), [], state.isLoggedIn);
   const detail = useAsync((signal) => endpoints.episode(focus!.id, signal), [focus?.id], Boolean(focus));
   const sampleCue = detail.data?.cues.find((cue) => cue.translation) ?? detail.data?.cues[0];
   const sample = sampleCue ? toTranscript(sampleCue) : null;
@@ -120,6 +121,32 @@ export const HomeScreen: React.FC<{ state: AppState; isMobile: boolean }> = ({ s
   return (
     <div className={`${containerPad} ${isMobile ? "gap-8" : "gap-10"} flex flex-col w-full max-w-[1280px] mx-auto`}>
       {hero}
+
+      {state.isLoggedIn && dashboard.data && (
+        <button
+          type="button"
+          onClick={() => state.navigate("Progress")}
+          className="p-4 rounded-[12px] bg-surface border border-line flex items-center justify-between gap-3 text-left cursor-pointer hover:border-brand/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+        >
+          <span className="flex items-center gap-3">
+            <span className="w-10 h-10 rounded-full bg-brand-tint text-on-brand-tint flex items-center justify-center">
+              <Flame className="w-5 h-5" />
+            </span>
+            <span>
+              <span className="block text-sm font-semibold text-fg">
+                Chuỗi {dashboard.data.streak.current} ngày học
+              </span>
+              <span className="block text-xs text-muted">
+                {dashboard.data.totals.due
+                  ? `${dashboard.data.totals.due} thẻ đang chờ ôn`
+                  : "Không có thẻ đến hạn"}{" "}
+                · Xem tiến độ
+              </span>
+            </span>
+          </span>
+          <ArrowRight className="w-4 h-4 text-muted" />
+        </button>
+      )}
 
       {!state.isLoggedIn && state.authStatus !== "loading" && (
         <div className="p-4 rounded-[12px] bg-surface border border-line flex flex-col sm:flex-row sm:items-center justify-between gap-3">

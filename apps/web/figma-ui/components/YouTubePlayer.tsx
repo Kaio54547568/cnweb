@@ -36,13 +36,18 @@ export interface PlayerControls {
   pause: () => void;
   seek: (seconds: number) => void;
   getTime: () => number;
+  setRate: (rate: number) => void;
 }
 
-/** Trình phát YouTube IFrame (chỉ nhúng chính thức, ẩn thanh điều khiển gốc để dùng điều khiển của Kotoba). */
+/**
+ * Trình phát YouTube IFrame (chỉ nhúng chính thức). Mặc định ẩn thanh điều khiển gốc để dùng điều khiển
+ * của Kotoba; `nativeControls` bật thanh điều khiển của YouTube (màn Xem tập kiểu transcript-video).
+ */
 export const YouTubePlayer: React.FC<{
   videoId: string;
   startSeconds?: number;
   autoplay?: boolean;
+  nativeControls?: boolean;
   onReady: (controls: PlayerControls, durationSeconds: number) => void;
   onDuration?: (durationSeconds: number) => void;
   onTime: (seconds: number) => void;
@@ -52,6 +57,7 @@ export const YouTubePlayer: React.FC<{
   videoId,
   startSeconds = 0,
   autoplay = true,
+  nativeControls = false,
   onReady,
   onDuration,
   onTime,
@@ -79,12 +85,12 @@ export const YouTubePlayer: React.FC<{
         player = new YT.Player(mount, {
           videoId,
           playerVars: {
-            controls: 0,
+            controls: nativeControls ? 1 : 0,
             disablekb: 1,
             modestbranding: 1,
             rel: 0,
             playsinline: 1,
-            fs: 0,
+            fs: nativeControls ? 1 : 0,
             iv_load_policy: 3,
             cc_load_policy: 0,
             start: Math.floor(startSeconds),
@@ -99,6 +105,7 @@ export const YouTubePlayer: React.FC<{
                 pause: () => player.pauseVideo(),
                 seek: (seconds) => player.seekTo(Math.max(0, seconds), true),
                 getTime: () => player.getCurrentTime?.() ?? 0,
+                setRate: (rate) => player.setPlaybackRate?.(rate),
               };
               callbacks.current.onReady(controls, player.getDuration?.() ?? 0);
               timer = window.setInterval(() => {
@@ -109,6 +116,8 @@ export const YouTubePlayer: React.FC<{
             onStateChange: (event: { data: number }) => {
               if (cancelled) return;
               callbacks.current.onPlayingChange(event.data === 1 || event.data === 3);
+              // Phụ đề của Kotoba đã hiện riêng: tắt phụ đề YouTube (người xem có thể đã bật CC từ trước).
+              if (event.data === 1 && nativeControls) player.unloadModule?.("captions");
               if (event.data === 1) {
                 const duration = player.getDuration?.();
                 if (duration) callbacks.current.onDuration?.(duration);

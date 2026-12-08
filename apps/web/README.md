@@ -7,6 +7,8 @@ Hai lớp giao diện cùng tồn tại:
 - **Giao diện Figma** (`figma-ui/`, route `/` và `/wireframes`): Trang chủ, Kho nội dung, Xem tập, Hồ sơ/Đăng nhập, Sổ tay, đã nối API thật qua BFF cùng origin (`/api/v1/*`). Đăng nhập chỉ Google (Auth.js, `SessionProvider` trong `components/figma-app.tsx`). Cấu trúc: `screens/` (mỗi màn hình một file), `lib/api.ts` (client + kiểu phản hồi), `lib/mappers.ts` (API → kiểu giao diện), `components/YouTubePlayer.tsx` (IFrame, đồng bộ phụ đề), `components/appState.ts` (trạng thái dùng chung). Các trường API chưa có (ảnh bìa, thời lượng, từ loại…) được đọc sẵn dạng tùy chọn và ẩn khi thiếu; xem [docs/guides/yeu-cau-api-backend.md](../../docs/guides/yeu-cau-api-backend.md). `data/mockData.ts` chỉ còn dùng cho trang trình diễn design system và wireframes.
 - **Trang nối API thật** (`app/(legacy)/`: `/catalog`, `/account`, `/learning`, `/editorial`): giao diện tham chiếu của backend, đã có đăng nhập Google, phân quyền và CMS. `/catalog` đã dùng Tailwind theo token Figma.
 
+- **Ôn tập, Luyện thi JLPT, Tiến độ** (`screens/FlashcardsScreen.tsx`, `ExamsScreen.tsx`, `PastPapers.tsx`, `ProgressScreen.tsx`): port từ HackKanji ([ADR 0003](../../docs/adr/0003-gop-hackkanji-va-transcript-video.md)). Flashcard SM-2, đề luyện và tiến độ gọi `/api/v1/study/*` (cần đăng nhập). Đề JLPT các năm chạy trên trình duyệt, đọc dữ liệu ở `public/jlpt` (không commit, xem [hướng dẫn](../../docs/guides/jlpt-past-papers.md)).
+
 Design tokens ở `app/globals.css`. Chưa làm: CMS theo Figma (đang dùng `/editorial`), URL riêng cho từng màn hình (hiện chuyển màn bằng state, chưa có route/back-button).
 
 ## Chạy cục bộ

@@ -1,31 +1,156 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, Heart, Pause, Play, Search, SkipBack, SkipForward } from "lucide-react";
-import {
-  Badge,
-  Button,
-  DictionaryPopover,
-  EmptyState,
-  RubyText,
-  Skeleton,
-  Toggle,
-  TranscriptRow,
-} from "../components/DesignSystem";
+import { TvIcons } from "./watch-icons";
+import { EmptyState, Skeleton } from "../components/DesignSystem";
 import type { AppState, WatchTarget } from "../components/appState";
 import { PlayerControls, YouTubePlayer } from "../components/YouTubePlayer";
-import type { TranscriptItem, WordEntry } from "../data/mockData";
-import { ApiError, endpoints, errorMessage } from "../lib/api";
+import type { RubySegment, TranscriptItem } from "../data/mockData";
+import { ApiError, endpoints, errorMessage, type ApiDictionary } from "../lib/api";
 import { useAsync } from "../lib/hooks";
-import { cueKey, formatTime, toEpisode, toTranscript, toWordEntry, wordKey } from "../lib/mappers";
+import { toRomaji } from "../lib/romaji";
+import { cueKey, formatTime, glossText, toEpisode, toTranscript, toWordEntry, wordKey } from "../lib/mappers";
 import { ErrorState, LoginPrompt, isNotFound, isUnauthorized } from "./common";
 
-const MemoRow = React.memo(TranscriptRow);
+/*
+ * Màn Xem tập theo giao diện tool transcript-video (apps/transcript/frontend/watch.html):
+ * video + khung phụ đề + thanh công cụ ở cột trái; bảng Hội thoại / Phân tích / Tập ở cột phải.
+ * Chế độ Xem / Đọc / Nói theo (shadowing), phụ đề nổi hoặc khung riêng, tra từ bằng hộp nổi cạnh từ.
+ */
 
-type DictState =
-  | { status: "idle" }
-  | { status: "loading"; term: string }
-  | { status: "ready"; entry: WordEntry; extra: number }
-  | { status: "empty"; term: string }
-  | { status: "error"; term: string; error: unknown };
+type ViewMode = "watch" | "read" | "shadow";
+type SubMode = "overlay" | "box" | "off";
+type Settings = {
+  viewMode: ViewMode;
+  subMode: SubMode;
+  panel: boolean;
+  rate: number;
+  autoPause: "off" | "each";
+  furigana: boolean;
+  viOn: boolean;
+  jaOn: boolean;
+  jaSize: number;
+  viSize: number;
+  weight: number;
+  bgOpacity: number;
+  hoverLookup: boolean;
+};
+const DEFAULTS: Settings = {
+  viewMode: "watch",
+  subMode: "box",
+  panel: true,
+  rate: 1,
+  autoPause: "off",
+  furigana: true,
+  viOn: true,
+  jaOn: true,
+  jaSize: 100,
+  viSize: 100,
+  weight: 600,
+  bgOpacity: 55,
+  hoverLookup: true,
+};
+const SETTINGS_KEY = "cnweb-watch-settings-v1";
+const RATES = [0.5, 0.75, 1, 1.25, 1.5, 2];
+const MODE_LABEL: Record<ViewMode, string> = { watch: "Xem", read: "Đọc", shadow: "Nói theo" };
+const SPEAKER_FALLBACK = "#9aa0b4";
+/** Bảng màu người nói của tool transcript-video (apps/transcript/backend/app/pipeline/build.py). */
+const SPEAKER_COLORS = ["#F4A261", "#E76F51", "#2A9D8F", "#8AB17D", "#E9C46A", "#9B5DE5",
+  "#F15BB5", "#00BBF9", "#00C49A", "#FF6B6B", "#6C8EBF", "#B5838D"];
+const NONSPEECH_COLOR = "#c3c3cc";
+/** Nhạc (♪) hoặc tiếng động trong ngoặc như （チャイム）: không phải lời thoại. */
+const isNonSpeech = (text: string) => {
+  const t = text.trim();
+  return /^[♪～〜~\s]+$/.test(t) || /^♪|♪$/.test(t) || /^[（(［\[][^）)］\]]*[）)］\]]$/.test(t);
+};
+function speakerPaletteColor(name: string): string {
+  let hash = 0;
+  for (const ch of name) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
+  return SPEAKER_COLORS[hash % SPEAKER_COLORS.length];
+}
+const SYNC_COLORS = { ok: "#2fb170", warn: "#e3a21a", err: "#e53945", wait: "#9a9aa8" } as const;
+
+function readJson<T>(key: string, fallback: T): T {
+  try {
+    const raw = window.localStorage.getItem(key);
+    return raw ? { ...fallback, ...JSON.parse(raw) } : fallback;
+  } catch {
+    return fallback;
+  }
+}
+function readNumber(key: string): number {
+  try {
+    return Number(window.localStorage.getItem(key)) || 0;
+  } catch {
+    return 0;
+  }
+}
+
+/** Gộp các đoạn ruby liền nhau của cùng một từ để tô sáng và tra cả từ. */
+type WordGroup = { dictId?: string; segments: RubySegment[] };
+function groupSegments(segments: RubySegment[]): WordGroup[] {
+  const groups: WordGroup[] = [];
+  for (const seg of segments) {
+    const last = groups[groups.length - 1];
+    if (last && seg.dictId && last.dictId === seg.dictId) last.segments.push(seg);
+    else groups.push({ dictId: seg.dictId, segments: [seg] });
+  }
+  return groups;
+}
+
+type WordHandlers = {
+  onWordClick: (dictId: string, el: HTMLElement) => void;
+  onWordHover: (dictId: string, el: HTMLElement) => void;
+  onWordLeave: () => void;
+  highlight: string | null;
+};
+
+const CueText: React.FC<{ item: TranscriptItem; color?: string; handlers: WordHandlers }> = React.memo(
+  ({ item, color, handlers }) => (
+    <>
+      {item.speaker && (
+        <span className="tv-spk" style={{ color: color ?? SPEAKER_FALLBACK }}>
+          ({item.speaker})
+        </span>
+      )}
+      {groupSegments(item.segments).map((group, i) => {
+        const inner = group.segments.map((seg, j) =>
+          seg.furigana ? (
+            <ruby key={j}>
+              {seg.kanji}
+              <rt>{seg.furigana}</rt>
+            </ruby>
+          ) : (
+            <React.Fragment key={j}>{seg.kanji}</React.Fragment>
+          ),
+        );
+        if (!group.dictId) return <React.Fragment key={i}>{inner}</React.Fragment>;
+        const id = group.dictId;
+        return (
+          <span
+            key={i}
+            role="button"
+            tabIndex={-1}
+            className={`w${handlers.highlight === id ? " hl" : ""}`}
+            onClick={(e) => {
+              e.stopPropagation();
+              handlers.onWordClick(id, e.currentTarget);
+            }}
+            onMouseEnter={(e) => handlers.onWordHover(id, e.currentTarget)}
+            onMouseLeave={handlers.onWordLeave}
+          >
+            {inner}
+          </span>
+        );
+      })}
+    </>
+  ),
+);
+CueText.displayName = "CueText";
+
+const PlayIcon = () => <TvIcons.Play />;
+
+type Popup =
+  | { kind: "word"; key: string; term: string; surface?: string; cue?: TranscriptItem; rect: DOMRect; data?: ApiDictionary; error?: unknown }
+  | null;
 
 export const WatchScreen: React.FC<{ state: AppState; isMobile: boolean }> = ({ state, isMobile }) => {
   const target = state.watch;
@@ -55,21 +180,13 @@ const WatchInner: React.FC<{ state: AppState; target: WatchTarget; isMobile: boo
   const detail = useAsync((signal) => endpoints.episode(ep.id, signal), [ep.id]);
   const needResume = target.startAt === undefined && isLoggedIn;
   const resume = useAsync((signal) => endpoints.checkpoint(ep.id, signal), [ep.id], needResume);
-  // Mở từ Sổ tay chỉ có id + tiêu đề: bổ sung metadata từ chi tiết tập.
   const seriesSlug = ep.seriesSlug ?? detail.data?.seriesSlug ?? undefined;
   const seriesTitle = detail.data?.seriesTitle ?? ep.seriesTitle;
-  const episodeNumber = detail.data ? (detail.data.episodeNumber ?? 0) : ep.number;
-  const episodeLevel = detail.data?.level ?? ep.level;
   const siblings = useAsync(
     (signal) => endpoints.seriesDetail(seriesSlug ?? "", signal),
     [seriesSlug],
     Boolean(seriesSlug),
   );
-  const siblingList = siblings.data?.episodes ?? [];
-  const siblingIndex = siblingList.findIndex((item) => item.id === ep.id);
-  const prevEpisode = siblingIndex > 0 ? siblingList[siblingIndex - 1] : undefined;
-  const nextEpisode =
-    siblingIndex >= 0 && siblingIndex < siblingList.length - 1 ? siblingList[siblingIndex + 1] : undefined;
   const startSeconds = target.startAt ?? (resume.data?.checkpoint ? resume.data.checkpoint.positionMs / 1000 : 0);
   const ready = Boolean(detail.data) && (!needResume || !resume.loading);
 
@@ -77,43 +194,130 @@ const WatchInner: React.FC<{ state: AppState; target: WatchTarget; isMobile: boo
     () => (detail.data ? detail.data.cues.map(toTranscript) : []),
     [detail.data],
   );
+  const speakerColor = useMemo(() => {
+    const map: Record<string, string> = {};
+    for (const cue of detail.data?.cues ?? []) {
+      map[cue.id] = isNonSpeech(cue.text)
+        ? NONSPEECH_COLOR
+        : cue.speaker?.color || (cue.speaker ? speakerPaletteColor(cue.speaker.name) : SPEAKER_COLORS[0]);
+    }
+    return map;
+  }, [detail.data]);
+
+  /* ---- Cài đặt (lưu trên trình duyệt) ---- */
+  const [S, setS] = useState<Settings>(DEFAULTS);
+  useEffect(() => setS(readJson(SETTINGS_KEY, DEFAULTS)), []);
+  const setSetting = useCallback(<K extends keyof Settings>(key: K, value: Settings[K]) => {
+    setS((prev) => {
+      const next = { ...prev, [key]: value };
+      try {
+        window.localStorage.setItem(SETTINGS_KEY, JSON.stringify(next));
+      } catch {
+        // Bỏ qua khi trình duyệt chặn localStorage
+      }
+      return next;
+    });
+  }, []);
+  const offsetKey = `cnweb-watch-offset-${ep.id}`;
+  const [offset, setOffset] = useState(0);
+  useEffect(() => setOffset(readNumber(offsetKey)), [offsetKey]);
 
   /* ---- Trình phát ---- */
   const controlsRef = useRef<PlayerControls | null>(null);
   const [time, setTime] = useState(startSeconds);
   const [playing, setPlaying] = useState(false);
+  const [playerReady, setPlayerReady] = useState(false);
   const [playerDuration, setPlayerDuration] = useState(0);
   const [playerError, setPlayerError] = useState<string | null>(null);
   const timeRef = useRef(0);
   timeRef.current = time;
-  const durationSec = playerDuration || ep.durationSeconds || (detail.data?.durationMs ?? 0) / 1000;
 
-  const seek = useCallback((seconds: number) => {
-    controlsRef.current?.seek(seconds);
-    setTime(seconds);
+  useEffect(() => {
+    if (playerReady) controlsRef.current?.setRate(S.rate);
+  }, [S.rate, playerReady]);
+
+  /* ---- Câu đang phát (theo thời gian + chỉnh lệch) ---- */
+  const t = time + offset;
+  const activeIdx = useMemo(() => {
+    let lo = 0;
+    let hi = transcript.length - 1;
+    let ans = -1;
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1;
+      if (transcript[mid].seconds <= t) {
+        ans = mid;
+        lo = mid + 1;
+      } else hi = mid - 1;
+    }
+    return ans;
+  }, [t, transcript]);
+  const active = activeIdx >= 0 ? transcript[activeIdx] : undefined;
+  const showUntil = active ? Math.max(active.endSeconds + 0.25, active.seconds + 1) : 0;
+  const shown = active && t < showUntil ? active : undefined;
+
+  /* ---- Tự dừng cuối câu, chế độ Đọc / Nói theo ---- */
+  const [hint, setHint] = useState("");
+  const pausedFor = useRef<string | null>(null);
+  const shadowTimer = useRef<number | null>(null);
+  const lastT = useRef(0);
+  const clearShadow = useCallback(() => {
+    if (shadowTimer.current) window.clearTimeout(shadowTimer.current);
+    shadowTimer.current = null;
+    setHint("");
   }, []);
-  const togglePlay = useCallback(() => {
-    const controls = controlsRef.current;
-    if (!controls) return;
-    if (playing) controls.pause();
-    else controls.play();
+  const play = useCallback(() => {
+    clearShadow();
+    controlsRef.current?.play();
+  }, [clearShadow]);
+
+  useEffect(() => {
+    if (Math.abs(t - lastT.current) > 1.5) pausedFor.current = null;
+    lastT.current = t;
+    if (!active || !playing) return;
+    const shouldPause = S.viewMode !== "watch" || S.autoPause === "each";
+    if (!shouldPause || pausedFor.current === active.id) return;
+    if (t >= active.endSeconds - 0.15 && t < active.endSeconds + 0.6) {
+      pausedFor.current = active.id;
+      controlsRef.current?.pause();
+      if (S.viewMode === "shadow") {
+        const wait = Math.max(1.5, ((active.endSeconds - active.seconds) * 1.3) / (S.rate || 1) + 0.5);
+        const until = Date.now() + wait * 1000;
+        const step = () => {
+          const left = (until - Date.now()) / 1000;
+          if (left <= 0) {
+            shadowTimer.current = null;
+            setHint("");
+            controlsRef.current?.play();
+            return;
+          }
+          setHint(`🎙 Nhại lại câu này… ${left.toFixed(1)}s (Space: tiếp ngay, R: nghe lại)`);
+          shadowTimer.current = window.setTimeout(step, 100);
+        };
+        step();
+      } else if (S.viewMode === "read") setHint("Nhấn Space hoặc → để đọc tiếp");
+      else setHint("Đã tự dừng cuối câu – nhấn Space để tiếp tục");
+    }
+  }, [t, active, playing, S.viewMode, S.autoPause, S.rate]);
+  useEffect(() => {
+    if (playing && !shadowTimer.current) setHint("");
   }, [playing]);
+  useEffect(() => () => clearShadow(), [clearShadow]);
 
-  /* ---- Câu đang phát ---- */
-  const activeIndex = transcript.reduce((acc, item, i) => (time >= item.seconds ? i : acc), 0);
-  const activeSub = transcript[activeIndex];
+  const seekToCue = useCallback(
+    (index: number) => {
+      clearShadow();
+      pausedFor.current = null;
+      const controls = controlsRef.current;
+      if (!controls) return;
+      const seconds = index < 0 ? 0 : Math.max(0, transcript[index].seconds - offset + 0.01);
+      controls.seek(seconds);
+      setTime(seconds);
+      controls.play();
+    },
+    [clearShadow, offset, transcript],
+  );
 
-  const goPrev = useCallback(() => {
-    if (!activeSub) return;
-    const target = time - activeSub.seconds > 3 ? activeSub.seconds : transcript[Math.max(0, activeIndex - 1)].seconds;
-    seek(target);
-  }, [activeIndex, activeSub, seek, time, transcript]);
-  const goNext = useCallback(() => {
-    if (!transcript.length) return;
-    seek(transcript[Math.min(transcript.length - 1, activeIndex + 1)].seconds);
-  }, [activeIndex, seek, transcript]);
-
-  /* ---- Trạng thái lưu câu của tập này ---- */
+  /* ---- Lưu câu: trạng thái của tập này ---- */
   useEffect(() => {
     if (!isLoggedIn || !detail.data) return;
     const controller = new AbortController();
@@ -147,146 +351,165 @@ const WatchInner: React.FC<{ state: AppState; target: WatchTarget; isMobile: boo
     [],
   );
 
-  /* ---- Tra từ ---- */
-  const [dict, setDict] = useState<DictState>({ status: "idle" });
-  const [activeDictId, setActiveDictId] = useState<string | null>(null);
-  const [manualTerm, setManualTerm] = useState("");
-  const abortRef = useRef<AbortController | null>(null);
+  /* ---- Tra từ: hộp nổi cạnh từ ---- */
+  const [popup, setPopup] = useState<Popup>(null);
+  const cache = useRef(new Map<string, ApiDictionary>());
+  const hoverTimer = useRef<number | null>(null);
+  const hideTimer = useRef<number | null>(null);
+  const lookupAbort = useRef<AbortController | null>(null);
 
-  const lookup = useCallback(
-    async (term: string, surface?: string, cue?: TranscriptItem, dictId?: string) => {
-      abortRef.current?.abort();
+  const openLookup = useCallback(
+    (key: string, term: string, rect: DOMRect, surface?: string, cue?: TranscriptItem) => {
+      if (hideTimer.current) window.clearTimeout(hideTimer.current);
+      lookupAbort.current?.abort();
+      const cacheKey = `${term}|${surface ?? ""}`;
+      const cached = cache.current.get(cacheKey);
+      setPopup({ kind: "word", key, term, surface, cue, rect, data: cached });
+      if (cached) return;
       const controller = new AbortController();
-      abortRef.current = controller;
-      setActiveDictId(dictId ?? null);
-      setDict({ status: "loading", term });
-      try {
-        const result = await endpoints.dictionary(term, surface, controller.signal);
-        if (controller.signal.aborted) return;
-        const first = result.entries[0] ?? result.kanji[0];
-        if (!first) {
-          setDict({ status: "empty", term });
-          return;
-        }
-        setDict({
-          status: "ready",
-          entry: toWordEntry(first, { cue, episodeTitle: detail.data?.title ?? ep.title, episodeId: ep.id }),
-          extra: Math.max(0, result.entries.length - 1),
+      lookupAbort.current = controller;
+      endpoints
+        .dictionary(term, surface, controller.signal)
+        .then((data) => {
+          cache.current.set(cacheKey, data);
+          setPopup((p) => (p && p.key === key ? { ...p, data } : p));
+          const first = data.entries[0] ?? data.kanji[0];
+          if (first && isLoggedIn) {
+            endpoints
+              .bookmarkKeysForEntries([first.id], controller.signal)
+              .then(({ keys }) => mergeSavedKeys(keys, wordKey(first.id)))
+              .catch(() => undefined);
+          }
+        })
+        .catch((error) => {
+          if (controller.signal.aborted || (error as Error).name === "AbortError") return;
+          setPopup((p) => (p && p.key === key ? { ...p, error } : p));
+          if (error instanceof ApiError && error.status === 429) fail(error);
         });
-        if (isLoggedIn) {
-          endpoints
-            .bookmarkKeysForEntries([first.id], controller.signal)
-            .then(({ keys }) => mergeSavedKeys(keys, wordKey(first.id)))
-            .catch(() => undefined);
-        }
-      } catch (error) {
-        if (controller.signal.aborted || (error as Error).name === "AbortError") return;
-        setDict({ status: "error", term, error });
-        if (error instanceof ApiError && error.status === 429) fail(error);
-      }
     },
-    [detail.data?.title, ep.id, ep.title, fail, isLoggedIn, mergeSavedKeys],
+    [fail, isLoggedIn, mergeSavedKeys],
   );
-
-  const selectWord = useCallback(
-    (dictId: string) => {
+  const closePopup = useCallback(() => {
+    if (hoverTimer.current) window.clearTimeout(hoverTimer.current);
+    lookupAbort.current?.abort();
+    setPopup(null);
+  }, []);
+  const lookupWord = useCallback(
+    (dictId: string, el: HTMLElement) => {
       const cue = transcript.find((item) => item.id === dictId.split(":")[0]);
       const word = cue?.words?.[dictId];
-      if (cue && word) void lookup(word.lemma, word.surface, cue, dictId);
+      if (cue && word) openLookup(dictId, word.lemma, el.getBoundingClientRect(), word.surface, cue);
     },
-    [lookup, transcript],
+    [openLookup, transcript],
   );
-  const closeDict = useCallback(() => {
-    abortRef.current?.abort();
-    setDict({ status: "idle" });
-    setActiveDictId(null);
+  const handlers = useMemo<WordHandlers>(
+    () => ({
+      highlight: popup?.key ?? null,
+      onWordClick: (dictId, el) => {
+        if (playing) controlsRef.current?.pause();
+        lookupWord(dictId, el);
+      },
+      onWordHover: (dictId, el) => {
+        if (!S.hoverLookup || isMobile) return;
+        if (hoverTimer.current) window.clearTimeout(hoverTimer.current);
+        if (hideTimer.current) window.clearTimeout(hideTimer.current);
+        hoverTimer.current = window.setTimeout(() => lookupWord(dictId, el), 250);
+      },
+      onWordLeave: () => {
+        if (hoverTimer.current) window.clearTimeout(hoverTimer.current);
+        if (!S.hoverLookup || isMobile) return;
+        hideTimer.current = window.setTimeout(() => setPopup(null), 300);
+      },
+    }),
+    [S.hoverLookup, isMobile, lookupWord, playing, popup?.key],
+  );
+  useEffect(() => {
+    if (!popup) return;
+    const close = (event: MouseEvent) => {
+      const el = event.target as HTMLElement;
+      if (!el.closest(".tv-pop") && !el.closest(".w")) closePopup();
+    };
+    document.addEventListener("click", close);
+    return () => document.removeEventListener("click", close);
+  }, [popup, closePopup]);
+
+  /* ---- Bảng bên phải ---- */
+  const [tab, setTab] = useState<"dialog" | "analysis" | "episodes">("dialog");
+  const [anaSub, setAnaSub] = useState<"vocab" | "kanji" | "grammar">("vocab");
+  const [menu, setMenu] = useState<"mode" | "sub" | null>(null);
+  const [modal, setModal] = useState<"settings" | "help" | null>(null);
+  const [syncOpen, setSyncOpen] = useState(false);
+
+  const listRef = useRef<HTMLDivElement>(null);
+  const lastUserScroll = useRef(0);
+  const programmatic = useRef(false);
+  const activeId = active?.id;
+  useEffect(() => {
+    const box = listRef.current;
+    if (!box || !activeId || tab !== "dialog" || Date.now() - lastUserScroll.current < 3000) return;
+    const row = box.querySelector<HTMLElement>(`[data-cue="${CSS.escape(activeId)}"]`);
+    if (!row) return;
+    programmatic.current = true;
+    box.scrollTo({ top: row.offsetTop - box.clientHeight / 2 + row.offsetHeight / 2, behavior: "smooth" });
+    const id = window.setTimeout(() => (programmatic.current = false), 600);
+    return () => window.clearTimeout(id);
+  }, [activeId, tab]);
+
+  /* ---- Toàn màn hình ---- */
+  const mainRef = useRef<HTMLElement>(null);
+  const toggleFullscreen = useCallback(() => {
+    if (document.fullscreenElement) void document.exitFullscreen();
+    else void mainRef.current?.requestFullscreen?.().catch(() => undefined);
   }, []);
 
-  /* ---- Phím tắt: Space phát/dừng, ←/→ đổi câu, Esc đóng hộp tra từ ---- */
+  /* ---- Phím tắt (giống tool transcript-video) ---- */
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      const tag = (event.target as HTMLElement | null)?.tagName;
-      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
-      if (event.key === " " && tag !== "BUTTON") {
+      const el = event.target as HTMLElement | null;
+      if (el?.matches("input, textarea, select") || event.ctrlKey || event.metaKey || event.altKey) return;
+      const k = event.key;
+      if (k === " ") {
         event.preventDefault();
-        togglePlay();
-      } else if (event.key === "ArrowLeft") {
+        if (shadowTimer.current || !playing) play();
+        else controlsRef.current?.pause();
+      } else if (k === "ArrowRight") {
         event.preventDefault();
-        goPrev();
-      } else if (event.key === "ArrowRight") {
+        seekToCue(Math.min(transcript.length - 1, activeIdx + 1));
+      } else if (k === "ArrowLeft") {
         event.preventDefault();
-        goNext();
-      } else if (event.key === "Escape") {
-        closeDict();
+        const back = active && t - active.seconds > 1 ? activeIdx : activeIdx - 1;
+        seekToCue(Math.max(0, back));
+      } else if (k === "r" || k === "R") {
+        if (activeIdx >= 0) seekToCue(activeIdx);
+      } else if (k === "[" || k === "]") {
+        const i = RATES.indexOf(S.rate) + (k === "]" ? 1 : -1);
+        if (i >= 0 && i < RATES.length) setSetting("rate", RATES[i]);
+      } else if (k === "t" || k === "T") setSetting("viOn", !S.viOn);
+      else if (k === "f" || k === "F") setSetting("furigana", !S.furigana);
+      else if (k === "p" || k === "P") setSetting("panel", !S.panel);
+      else if (k === "Escape") {
+        closePopup();
+        setMenu(null);
+        setModal(null);
+        setSyncOpen(false);
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [closeDict, goNext, goPrev, togglePlay]);
-
-  /* ---- Tự cuộn danh sách phụ đề tới câu đang phát ---- */
-  const transcriptRef = useRef<HTMLDivElement>(null);
-  const activeId = activeSub?.id;
-  useEffect(() => {
-    const box = transcriptRef.current;
-    if (!box || !activeId) return;
-    const el = box.querySelector<HTMLElement>(`#sub-${CSS.escape(activeId)}`);
-    if (!el || box.scrollHeight <= box.clientHeight) return;
-    box.scrollTo({ top: Math.max(0, el.offsetTop - 8), behavior: "smooth" });
-  }, [activeId]);
-
-  const { toggleCue } = state;
-  const toggleCueRow = useCallback((row: TranscriptItem) => toggleCue(ep.id, row), [ep.id, toggleCue]);
-
-  const [showFurigana, setShowFurigana] = useState(true);
-  const [showTranslation, setShowTranslation] = useState(true);
-  const containerPad = isMobile ? "p-4" : "p-6";
-
-  const header = (
-    <div className="flex flex-col gap-2">
-      <button
-        type="button"
-        onClick={() => state.navigate("Library")}
-        className="inline-flex min-h-12 items-center gap-2 text-sm font-medium text-muted hover:text-fg self-start cursor-pointer"
-      >
-        <ArrowLeft className="w-4 h-4" />
-        <span>Kho nội dung</span>
-      </button>
-      <div>
-        <h1 className="md-headline-small md-em text-ink">{detail.data?.title ?? ep.title}</h1>
-        <p className="text-sm text-muted mt-0.5">
-          {[seriesTitle, episodeNumber > 0 ? `Tập ${episodeNumber}` : "Tập lẻ", episodeLevel]
-            .filter(Boolean)
-            .join(" · ")}
-        </p>
-        {(prevEpisode || nextEpisode) && (
-          <div className="flex gap-2 mt-2">
-            {prevEpisode && (
-              <Button size="sm" variant="ghost" onClick={() => state.openEpisode(toEpisode(prevEpisode), { startAt: 0 })}>
-                ← Tập trước
-              </Button>
-            )}
-            {nextEpisode && (
-              <Button size="sm" variant="ghost" onClick={() => state.openEpisode(toEpisode(nextEpisode), { startAt: 0 })}>
-                Tập sau →
-              </Button>
-            )}
-          </div>
-        )}
-      </div>
-    </div>
-  );
+  }, [S, active, activeIdx, closePopup, play, playing, seekToCue, setSetting, t, transcript.length]);
 
   /* ---- Lỗi tải tập ---- */
+  const back = (
+    <button type="button" className="tv-back" onClick={() => state.navigate("Library")}>
+      ← Kho nội dung
+    </button>
+  );
   if (detail.error) {
     return (
-      <div className={`${containerPad} flex flex-col gap-4`}>
-        {header}
+      <div className="tv p-6 flex flex-col gap-4">
+        {back}
         {isUnauthorized(detail.error) ? (
-          <LoginPrompt
-            description="Tập này dành cho thành viên. Đăng nhập bằng Google để xem."
-            onLogin={state.login}
-          />
+          <LoginPrompt description="Tập này dành cho thành viên. Đăng nhập bằng Google để xem." onLogin={state.login} />
         ) : isNotFound(detail.error) ? (
           <EmptyState
             title="Tập không còn truy cập được"
@@ -301,259 +524,794 @@ const WatchInner: React.FC<{ state: AppState; target: WatchTarget; isMobile: boo
     );
   }
 
-  const sentenceSaved = activeSub ? state.savedKeys.has(cueKey(ep.id, activeSub.id)) : false;
-  const ctrlBtn =
-    "relative after:absolute after:-inset-y-1.5 after:inset-x-0 w-9 h-9 rounded-full inline-flex items-center justify-center text-white hover:bg-white/15 cursor-pointer transition-colors";
+  /* ---- Trạng thái khớp video ↔ phụ đề ---- */
+  const lastEnd = transcript.length ? transcript[transcript.length - 1].endSeconds : 0;
+  const metaDuration = (detail.data?.durationMs ?? 0) / 1000;
+  const sync = playerError
+    ? { level: "err", text: playerError }
+    : !playerReady
+      ? { level: "wait", text: "Video chưa sẵn sàng – chưa khớp được với bảng phụ đề" }
+      : metaDuration && playerDuration && Math.abs(playerDuration - metaDuration) > 2
+        ? { level: "warn", text: `Thời lượng video (${formatTime(playerDuration)}) khác dữ liệu tập (${formatTime(metaDuration)}) – phụ đề có thể lệch` }
+        : playerDuration && lastEnd > playerDuration + 2
+          ? { level: "warn", text: "Phụ đề dài hơn video – có thể sai tập" }
+          : { level: "ok", text: "Đang khớp với video" };
+  const syncColor = SYNC_COLORS[sync.level as keyof typeof SYNC_COLORS];
 
-  const dictionaryCard =
-    dict.status === "ready" ? (
-      <div className="flex flex-col gap-2">
-        <DictionaryPopover
-          entry={dict.entry}
-          saved={state.savedKeys.has(wordKey(dict.entry.id))}
-          onToggleSaveWord={state.toggleWord}
-          onClose={closeDict}
-        />
-        {dict.extra > 0 && (
-          <p className="text-xs text-muted px-1">Còn {dict.extra} mục khác — dùng ô "Tra từ" để tìm chính xác hơn.</p>
-        )}
-      </div>
-    ) : dict.status === "loading" ? (
-      <Skeleton className="h-40 w-full" />
-    ) : dict.status === "empty" ? (
-      <div className="p-4 rounded-[12px] bg-elevated border border-line text-sm text-muted flex items-center justify-between gap-3">
-        <span>Không tìm thấy “{dict.term}” trong từ điển.</span>
-        <button type="button" onClick={closeDict} className="text-brand-ink font-medium cursor-pointer">
-          Đóng
-        </button>
-      </div>
-    ) : dict.status === "error" ? (
-      <div className="p-4 rounded-[12px] bg-elevated border border-line text-sm text-muted flex items-center justify-between gap-3">
-        <span>{errorMessage(dict.error)}</span>
-        <button
-          type="button"
-          onClick={() => void lookup(dict.term)}
-          className="text-brand-ink font-medium cursor-pointer"
-        >
-          Thử lại
-        </button>
-      </div>
-    ) : null;
+  const title = detail.data?.title ?? ep.title;
+  const credit = [detail.data?.channelName, seriesTitle, detail.data?.level ?? ep.level].filter(Boolean).join(" · ");
+  const rootClass = ["tv", isMobile ? "p-4 pb-24" : "p-6", !S.furigana && "hide-furi", !S.viOn && "hide-vi", !S.jaOn && "hide-ja"]
+    .filter(Boolean)
+    .join(" ");
+  const rootStyle = {
+    "--tv-ja-scale": S.jaSize / 100,
+    "--tv-vi-scale": S.viSize / 100,
+    "--tv-weight": S.weight,
+    "--tv-bg-opacity": S.bgOpacity / 100,
+  } as React.CSSProperties;
 
-  const manualLookup = (
-    <form
-      className="flex items-center gap-2 px-3 pt-3"
-      onSubmit={(event) => {
-        event.preventDefault();
-        const term = manualTerm.trim();
-        if (term) void lookup(term);
-      }}
-    >
-      <label className="sr-only" htmlFor="manual-lookup">
-        Tra từ
-      </label>
-      <input
-        id="manual-lookup"
-        value={manualTerm}
-        onChange={(event) => setManualTerm(event.target.value)}
-        maxLength={80}
-        placeholder="Tra từ (ví dụ 食べる)…"
-        className="h-12 flex-1 min-w-0 rounded-[8px] border border-line bg-canvas px-3 text-base text-fg placeholder:text-muted font-jp"
-      />
-      <Button type="submit" size="sm" variant="secondary" iconLeft={<Search className="w-4 h-4" />}>
-        Tra
-      </Button>
-    </form>
+  const lineFor = (item: TranscriptItem) => (
+    <div className="tv-line">
+      <div className="ja">
+        <CueText item={item} color={speakerColor[item.id]} handlers={handlers} />
+      </div>
+      {item.vi && <div className="vi">{item.vi}</div>}
+    </div>
+  );
+  const subtitle = shown ? (
+    lineFor(shown)
+  ) : activeIdx < 0 ? (
+    <div className="tv-line tv-credit">
+      <div className="ja">{title}</div>
+      <div className="vi">{credit}</div>
+    </div>
+  ) : (
+    <div className="tv-line">
+      <div className="vi">&nbsp;</div>
+    </div>
   );
 
+  const episodes = siblings.data?.episodes ?? [];
+  const episodeCount = seriesSlug ? episodes.length || 1 : 1;
+  const analysis = active ?? transcript[0];
+
   return (
-    <div className={`${containerPad} ${isMobile ? "gap-4 pb-80" : "gap-5"} flex flex-col`}>
-      {header}
+    <div className={rootClass} style={rootStyle}>
+      {back}
+      {/* Như tool transcript-video: không có dòng tiêu đề; tên tập nằm ở dòng đầu bảng Hội thoại. */}
+      <h1 className="sr-only">{title}</h1>
 
-      <div className={`grid gap-6 ${isMobile ? "grid-cols-1" : "xl:grid-cols-[minmax(0,1fr)_400px] items-start"}`}>
-        {/* Cột trái: video + phụ đề đang phát */}
-        <div className="flex flex-col gap-4 min-w-0">
-          <div className="rounded-[16px] bg-surface border border-line overflow-hidden">
-            <div className="group relative aspect-video w-full bg-black overflow-hidden">
-              {ready && detail.data ? (
-                <YouTubePlayer
-                  videoId={detail.data.youtubeId}
-                  startSeconds={startSeconds}
-                  onReady={(controls, duration) => {
-                    controlsRef.current = controls;
-                    if (duration) setPlayerDuration(duration);
-                  }}
-                  onDuration={setPlayerDuration}
-                  onTime={setTime}
-                  onPlayingChange={setPlaying}
-                  onError={setPlayerError}
-                />
+      <div className={`tv-grid${S.panel ? "" : " panel-off"}`}>
+        <section className="tv-main" ref={mainRef}>
+          <div className="tv-player">
+            {ready && detail.data ? (
+              <YouTubePlayer
+                videoId={detail.data.youtubeId}
+                startSeconds={startSeconds}
+                nativeControls
+                onReady={(controls, duration) => {
+                  controlsRef.current = controls;
+                  setPlayerReady(true);
+                  if (duration) setPlayerDuration(duration);
+                }}
+                onDuration={setPlayerDuration}
+                onTime={setTime}
+                onPlayingChange={setPlaying}
+                onError={setPlayerError}
+              />
+            ) : (
+              <Skeleton className="absolute inset-0 h-full w-full rounded-none" />
+            )}
+            {playerError && (
+              <p role="alert" className="tv-player-error">
+                {playerError}
+              </p>
+            )}
+            {S.subMode === "overlay" && shown && <div className="tv-overlay">{lineFor(shown)}</div>}
+          </div>
+
+          {(S.subMode === "box" || hint) && (
+            <div className="tv-subbox">
+              {detail.loading ? (
+                <Skeleton className="h-16 w-2/3" />
+              ) : transcript.length ? (
+                S.subMode === "box" && subtitle
               ) : (
-                <Skeleton className="absolute inset-0 h-full w-full rounded-none" />
+                <p className="text-sm text-muted">Tập này chưa có phụ đề.</p>
               )}
+              {hint && <div className="tv-hint">{hint}</div>}
+            </div>
+          )}
 
+          <div className="tv-toolbar">
+            <div className="tv-dd">
               <button
                 type="button"
-                onClick={togglePlay}
-                aria-label={playing ? "Tạm dừng" : "Phát"}
-                className="absolute inset-0 flex items-center justify-center cursor-pointer"
+                className="tv-icon"
+                title={`Chế độ: ${MODE_LABEL[S.viewMode]}`}
+                aria-label={`Chế độ xem: ${MODE_LABEL[S.viewMode]}`}
+                aria-expanded={menu === "mode"}
+                onClick={() => setMenu(menu === "mode" ? null : "mode")}
               >
-                <span
-                  className={`w-16 h-16 rounded-full bg-brand text-on-brand flex items-center justify-center transition-opacity ${
-                    playing ? "opacity-0 group-hover:opacity-100" : "opacity-100"
-                  }`}
-                >
-                  {playing ? <Pause className="w-7 h-7 fill-current" /> : <Play className="w-7 h-7 fill-current ml-1" />}
-                </span>
+                <TvIcons.Mode />
+                <span className="caret">▾</span>
               </button>
-
-              {playerError && (
-                <p role="alert" className="absolute inset-x-0 top-0 p-3 text-xs bg-black/85 text-white">
-                  {playerError}
-                </p>
+              {menu === "mode" && (
+                <div className="tv-menu" role="menu">
+                  {(
+                    [
+                      ["watch", "Xem", "Phát liên tục, transcript chạy theo"],
+                      ["read", "Đọc", "Dừng sau mỗi câu, Space để đọc tiếp"],
+                      ["shadow", "Nói theo", "Dừng sau mỗi câu để bạn nhại lại, rồi tự phát tiếp"],
+                    ] as const
+                  ).map(([value, label, desc]) => (
+                    <button
+                      key={value}
+                      type="button"
+                      role="menuitemradio"
+                      aria-checked={S.viewMode === value}
+                      className={S.viewMode === value ? "sel" : ""}
+                      onClick={() => {
+                        setSetting("viewMode", value);
+                        setMenu(null);
+                      }}
+                    >
+                      {label}
+                      <small>{desc}</small>
+                    </button>
+                  ))}
+                </div>
               )}
-
-              <div className="absolute inset-x-0 bottom-0 px-3 pb-2 pt-10 bg-gradient-to-t from-black/85 to-transparent text-white">
-                <input
-                  type="range"
-                  className="seek w-full cursor-pointer"
-                  min={0}
-                  max={durationSec || 1}
-                  step={1}
-                  value={Math.min(time, durationSec || 1)}
-                  onChange={(event) => seek(Number(event.target.value))}
-                  aria-label="Tua video"
-                  aria-valuetext={`${formatTime(time)} trên ${formatTime(durationSec)}`}
-                />
-                <div className="flex items-center gap-1 mt-1">
-                  <button type="button" className={ctrlBtn} onClick={goPrev} aria-label="Câu trước" title="Câu trước (←)">
-                    <SkipBack className="w-4 h-4 fill-current" />
-                  </button>
-                  <button
-                    type="button"
-                    className={ctrlBtn}
-                    onClick={togglePlay}
-                    aria-label={playing ? "Tạm dừng" : "Phát"}
-                    title="Phát / dừng (Phím cách)"
-                  >
-                    {playing ? <Pause className="w-4 h-4 fill-current" /> : <Play className="w-4 h-4 fill-current ml-0.5" />}
-                  </button>
-                  <button type="button" className={ctrlBtn} onClick={goNext} aria-label="Câu sau" title="Câu sau (→)">
-                    <SkipForward className="w-4 h-4 fill-current" />
-                  </button>
-                  <span className="ml-2 text-xs font-mono">
-                    {formatTime(durationSec ? Math.min(time, durationSec) : time)} /{" "}
-                    {durationSec ? formatTime(durationSec) : "--:--"}
-                  </span>
+            </div>
+            <div className="tv-dd">
+              <button
+                type="button"
+                className="tv-icon"
+                title="Kiểu phụ đề"
+                aria-label="Kiểu phụ đề"
+                aria-expanded={menu === "sub"}
+                onClick={() => setMenu(menu === "sub" ? null : "sub")}
+              >
+                <TvIcons.Sub />
+                <span className="caret">▾</span>
+              </button>
+              {menu === "sub" && (
+                <div className="tv-menu" role="menu">
+                  {(
+                    [
+                      ["overlay", "Nổi trên video"],
+                      ["box", "Khung riêng dưới video"],
+                      ["off", "Tắt phụ đề"],
+                    ] as const
+                  ).map(([value, label]) => (
+                    <button
+                      key={value}
+                      type="button"
+                      role="menuitemradio"
+                      aria-checked={S.subMode === value}
+                      className={S.subMode === value ? "sel" : ""}
+                      onClick={() => {
+                        setSetting("subMode", value);
+                        setMenu(null);
+                      }}
+                    >
+                      {label}
+                    </button>
+                  ))}
                 </div>
-              </div>
+              )}
             </div>
-
-            <div className="p-4 md:p-5 flex flex-col gap-3">
-              <div className="flex items-center justify-between gap-3 flex-wrap">
-                <span className="text-xs font-mono text-muted">
-                  {activeSub ? `Câu ${activeIndex + 1}/${transcript.length} · ${activeSub.startTime}` : "Chưa có phụ đề"}
-                </span>
-                <div className="flex items-center gap-4">
-                  <Toggle label="Furigana" checked={showFurigana} onChange={setShowFurigana} />
-                  <Toggle label="Nghĩa tiếng Việt" checked={showTranslation} onChange={setShowTranslation} />
-                </div>
-              </div>
-
-              <div className="min-h-[104px] flex flex-col gap-1.5">
-                {detail.loading ? (
-                  <Skeleton className="h-16 w-full" />
-                ) : activeSub ? (
-                  <>
-                    <RubyText
-                      segments={activeSub.segments}
-                      activeDictId={activeDictId}
-                      onSelectWord={selectWord}
-                      size={isMobile ? "lg" : "xl"}
-                      showFurigana={showFurigana}
-                    />
-                    {showTranslation && activeSub.vi && <p className="text-base text-muted">{activeSub.vi}</p>}
-                    {(activeSub.level || activeSub.grammarNote) && (
-                      <div className="mt-1 flex items-start gap-2 text-sm text-muted">
-                        {activeSub.level && <Badge tone="level">{activeSub.level}</Badge>}
-                        {activeSub.grammarNote && (
-                          <p className="whitespace-pre-line">
-                            <strong className="text-fg">Ngữ pháp · </strong>
-                            {activeSub.grammarNote}
-                          </p>
-                        )}
-                      </div>
-                    )}
-                  </>
-                ) : (
-                  <p className="text-sm text-muted">Tập này chưa có phụ đề.</p>
-                )}
-              </div>
-
-              <div className="flex items-center justify-between gap-3 flex-wrap">
-                <p className="text-xs text-muted">
-                  Chạm vào từ gạch chân để tra nghĩa
-                  {!isMobile && " · Phím cách: phát/dừng · ← →: đổi câu"}
-                </p>
-                {activeSub && (
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    iconLeft={<Heart className={`w-4 h-4 ${sentenceSaved ? "fill-brand text-brand-ink" : ""}`} />}
-                    onClick={() => state.toggleCue(ep.id, activeSub)}
-                  >
-                    {sentenceSaved ? "Đã lưu câu" : "Lưu câu này"}
-                  </Button>
-                )}
-              </div>
-            </div>
-          </div>
-
-          {!isMobile && dictionaryCard && <div className="xl:hidden">{dictionaryCard}</div>}
-        </div>
-
-        {/* Cột phải: hộp tra từ + danh sách câu */}
-        <aside
-          className={`flex flex-col gap-3 min-h-0 ${isMobile ? "" : "xl:sticky xl:top-[96px] xl:h-[calc(100vh-120px)]"}`}
-        >
-          {!isMobile && dictionaryCard && <div className="hidden xl:block shrink-0">{dictionaryCard}</div>}
-          <div className="rounded-[16px] bg-surface border border-line flex flex-col min-h-0 flex-1">
-            <div className="px-4 py-3 border-b border-line flex items-center justify-between shrink-0">
-              <h2 className="text-sm font-semibold text-fg">Phụ đề · {transcript.length} câu</h2>
-              <span className="text-xs text-muted">Chạm câu để tua</span>
-            </div>
-            {manualLookup}
-            <div
-              ref={transcriptRef}
-              className="relative flex-1 min-h-0 xl:overflow-y-auto p-3 flex flex-col gap-2"
+            <button
+              type="button"
+              className={`tv-icon${S.panel ? " on" : ""}`}
+              title="Bật/tắt bảng transcript (P)"
+              aria-label="Bật/tắt bảng transcript"
+              aria-pressed={S.panel}
+              onClick={() => setSetting("panel", !S.panel)}
             >
+              <TvIcons.Panel />
+            </button>
+            <button
+              type="button"
+              className="tv-speed"
+              title="Tốc độ phát ([ và ])"
+              onClick={() => setSetting("rate", RATES[(RATES.indexOf(S.rate) + 1) % RATES.length])}
+            >
+              {S.rate}x
+            </button>
+            <span className="spacer" />
+            <button type="button" className="tv-icon" title="Sổ tay" aria-label="Mở Sổ tay" onClick={() => state.navigate("Notebook")}>
+              <TvIcons.Book />
+            </button>
+            <button type="button" className="tv-icon" title="Cài đặt" aria-label="Cài đặt" onClick={() => setModal("settings")}>
+              <TvIcons.Gear />
+            </button>
+            <button type="button" className="tv-icon" title="Trợ giúp" aria-label="Trợ giúp" onClick={() => setModal("help")}>
+              <TvIcons.Help />
+            </button>
+            <button type="button" className="tv-icon" title="Toàn màn hình" aria-label="Toàn màn hình" onClick={toggleFullscreen}>
+              <TvIcons.Full />
+            </button>
+          </div>
+        </section>
+
+        <aside className="tv-side">
+          <nav className="tv-tabs" role="tablist">
+            {(
+              [
+                ["dialog", "Hội thoại"],
+                ["analysis", "Phân tích"],
+                ["episodes", `Tập (${episodeCount})`],
+              ] as const
+            ).map(([value, label]) => (
+              <button
+                key={value}
+                type="button"
+                role="tab"
+                aria-selected={tab === value}
+                className={`tv-tab${tab === value ? " active" : ""}`}
+                onClick={() => {
+                  setTab(value);
+                  if (value === "dialog") lastUserScroll.current = 0;
+                }}
+              >
+                {label}
+              </button>
+            ))}
+            <button
+              type="button"
+              className="tv-icon tv-info"
+              title="Trạng thái đồng bộ"
+              aria-label="Trạng thái đồng bộ"
+              onClick={(e) => {
+                e.stopPropagation();
+                setSyncOpen((v) => !v);
+              }}
+            >
+              <TvIcons.Info width={22} height={22} />
+              <span className="dot" style={{ background: syncColor }} />
+            </button>
+          </nav>
+
+          {tab === "dialog" && (
+            <div
+              className="tv-body"
+              ref={listRef}
+              onScroll={() => {
+                if (!programmatic.current) lastUserScroll.current = Date.now();
+              }}
+            >
+              <div className="tv-cue credit">
+                <button type="button" className="tv-play" style={{ background: "var(--tv-accent)" }} onClick={() => seekToCue(-1)} aria-label="Phát từ đầu">
+                  <PlayIcon />
+                </button>
+                <div>
+                  <div className="ja">{title}</div>
+                  {credit && <div className="tr" style={{ color: "var(--tv-active-tr)" }}>{credit}</div>}
+                </div>
+                <span />
+              </div>
               {detail.loading ? (
                 <>
-                  <Skeleton className="h-24 w-full" />
-                  <Skeleton className="h-24 w-full" />
+                  <Skeleton className="h-16 w-full mb-2" />
+                  <Skeleton className="h-16 w-full" />
                 </>
+              ) : transcript.length ? (
+                transcript.map((item, i) => {
+                  const saved = state.savedKeys.has(cueKey(ep.id, item.id));
+                  return (
+                    <div key={item.id} data-cue={item.id} className={`tv-cue${i === activeIdx ? " active" : ""}${speakerColor[item.id] === NONSPEECH_COLOR ? " nonspeech" : ""}`}>
+                      <button
+                        type="button"
+                        className="tv-play"
+                        style={{ background: speakerColor[item.id] ?? SPEAKER_FALLBACK }}
+                        onClick={() => seekToCue(i)}
+                        title={`Phát từ ${item.startTime}`}
+                        aria-label={`Phát câu ${i + 1} từ ${item.startTime}`}
+                      >
+                        <PlayIcon />
+                      </button>
+                      <div>
+                        <div className="ja">
+                          <CueText item={item} color={speakerColor[item.id]} handlers={handlers} />
+                        </div>
+                        {item.vi && <div className="tr">{item.vi}</div>}
+                      </div>
+                      <button
+                        type="button"
+                        className={`tv-heart${saved ? " on" : ""}`}
+                        title={saved ? "Bỏ lưu câu" : "Lưu câu vào Sổ tay"}
+                        aria-pressed={saved}
+                        onClick={() => state.toggleCue(ep.id, item)}
+                      >
+                        <TvIcons.Heart />
+                      </button>
+                    </div>
+                  );
+                })
               ) : (
-                transcript.map((item) => (
-                  <MemoRow
-                    key={item.id}
-                    item={item}
-                    active={activeSub?.id === item.id}
-                    saved={state.savedKeys.has(cueKey(ep.id, item.id))}
-                    activeDictId={activeDictId}
-                    onSeek={seek}
-                    onToggleSaveSentence={toggleCueRow}
-                    onSelectWord={selectWord}
-                    showFurigana={showFurigana}
-                    showTranslation={showTranslation}
-                  />
-                ))
+                <div className="tv-empty">Transcript trống</div>
               )}
             </div>
-          </div>
+          )}
+
+          {tab === "analysis" && (
+            <div className="tv-body">
+              {analysis ? (
+                <AnalysisPanel
+                  item={analysis}
+                  index={transcript.indexOf(analysis)}
+                  total={transcript.length}
+                  color={speakerColor[analysis.id]}
+                  handlers={handlers}
+                  sub={anaSub}
+                  setSub={setAnaSub}
+                  onLookup={(key, term, el, surface) => openLookup(key, term, el.getBoundingClientRect(), surface, analysis)}
+                />
+              ) : (
+                <div className="tv-empty">Phát video hoặc bấm một câu để xem phân tích.</div>
+              )}
+            </div>
+          )}
+
+          {tab === "episodes" && (
+            <div className="tv-body">
+              {!seriesSlug ? (
+                <>
+                  <button type="button" className="tv-ep current">
+                    <span className="tv-ep-num">–</span>
+                    <span>
+                      <div>{title}</div>
+                      <div className="text-xs text-muted">{transcript.length} câu · Tập lẻ</div>
+                    </span>
+                  </button>
+                  <div className="tv-empty">Tập này không thuộc series nào.</div>
+                </>
+              ) : siblings.loading ? (
+                <Skeleton className="h-14 w-full" />
+              ) : (
+                <>
+                  <div className="text-xs text-muted mx-1.5 mb-2">{seriesTitle}</div>
+                  {episodes.map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      className={`tv-ep${item.id === ep.id ? " current" : ""}`}
+                      onClick={() => item.id !== ep.id && state.openEpisode(toEpisode(item), { startAt: 0 })}
+                    >
+                      <span className="tv-ep-num">{item.episodeNumber ?? "–"}</span>
+                      <span>
+                        <div>{item.title}</div>
+                        <div className="text-xs text-muted">
+                          {[item.level, item.durationMs ? formatTime(item.durationMs / 1000) : ""].filter(Boolean).join(" · ")}
+                        </div>
+                      </span>
+                    </button>
+                  ))}
+                </>
+              )}
+            </div>
+          )}
         </aside>
       </div>
 
-      {isMobile && dictionaryCard && <div className="fixed inset-x-0 bottom-16 z-40 p-3">{dictionaryCard}</div>}
+      {popup && (
+        <WordPopup
+          popup={popup}
+          saved={(id) => state.savedKeys.has(wordKey(id))}
+          onSave={(entry) => state.toggleWord(entry)}
+          episodeTitle={title}
+          episodeId={ep.id}
+          onEnter={() => hideTimer.current && window.clearTimeout(hideTimer.current)}
+          onLeave={() => {
+            if (S.hoverLookup && !isMobile) hideTimer.current = window.setTimeout(() => setPopup(null), 300);
+          }}
+          onRetry={() => openLookup(popup.key, popup.term, popup.rect, popup.surface, popup.cue)}
+        />
+      )}
+
+      {syncOpen && (
+        <SyncPopup
+          color={syncColor}
+          text={sync.text}
+          time={time}
+          index={activeIdx}
+          total={transcript.length}
+          offset={offset}
+          onOffset={(value) => {
+            setOffset(value);
+            try {
+              window.localStorage.setItem(offsetKey, String(value));
+            } catch {
+              // Bỏ qua
+            }
+          }}
+          onClose={() => setSyncOpen(false)}
+        />
+      )}
+
+      {menu && <div className="fixed inset-0 z-30" onClick={() => setMenu(null)} aria-hidden />}
+
+      {modal === "settings" && (
+        <SettingsModal
+          S={S}
+          set={setSetting}
+          reset={() => {
+            for (const key of Object.keys(DEFAULTS) as (keyof Settings)[]) {
+              if (key !== "panel" && key !== "viewMode") setSetting(key, DEFAULTS[key]);
+            }
+          }}
+          onClose={() => setModal(null)}
+        />
+      )}
+      {modal === "help" && <HelpModal onClose={() => setModal(null)} />}
     </div>
   );
 };
+
+/* ------------------------------------------------------------------ Phân tích */
+const AnalysisPanel: React.FC<{
+  item: TranscriptItem;
+  index: number;
+  total: number;
+  color?: string;
+  handlers: WordHandlers;
+  sub: "vocab" | "kanji" | "grammar";
+  setSub: (value: "vocab" | "kanji" | "grammar") => void;
+  onLookup: (key: string, term: string, el: HTMLElement, surface?: string) => void;
+}> = ({ item, index, total, color, handlers, sub, setSub, onLookup }) => {
+  const vocab = useMemo(() => {
+    const seen = new Set<string>();
+    const list: { key: string; lemma: string; surface: string; reading: string }[] = [];
+    for (const group of groupSegments(item.segments)) {
+      const word = group.dictId ? item.words?.[group.dictId] : undefined;
+      if (!word || seen.has(word.lemma)) continue;
+      seen.add(word.lemma);
+      const reading = group.segments.map((s) => s.furigana ?? s.kanji).join("");
+      list.push({ key: group.dictId!, lemma: word.lemma, surface: word.surface, reading: reading !== word.surface ? reading : "" });
+    }
+    return list;
+  }, [item]);
+  const kanji = useMemo(() => Array.from(new Set(item.jpPlain.match(/[一-鿿々]/g) ?? [])), [item]);
+  const grammarCount = item.grammarNote ? 1 : 0;
+
+  return (
+    <>
+      <div className="tv-now">
+        <div className="meta">
+          CÂU THOẠI ĐANG PHÁT · {formatTime(item.seconds)} – {formatTime(item.endSeconds)} · #{index + 1}/{total}
+        </div>
+        <div className="ja">
+          <CueText item={item} color={color} handlers={handlers} />
+        </div>
+        {item.vi && <div className="tr text-sm text-muted">{item.vi}</div>}
+      </div>
+      <div className="tv-subtabs">
+        {(
+          [
+            ["vocab", "Từ vựng", vocab.length],
+            ["kanji", "Kanji", kanji.length],
+            ["grammar", "Ngữ pháp", grammarCount],
+          ] as const
+        ).map(([value, label, count]) => (
+          <button key={value} type="button" className={`tv-subtab${sub === value ? " active" : ""}`} onClick={() => setSub(value)}>
+            {label}
+            <span className="count">{count}</span>
+          </button>
+        ))}
+      </div>
+      {sub === "vocab" &&
+        (vocab.length ? (
+          vocab.map((w) => (
+            <button key={w.key} type="button" className="tv-item" onClick={(e) => onLookup(w.key, w.lemma, e.currentTarget, w.surface)}>
+              <span className="big">{w.lemma}</span>
+              {w.reading && <span className="reading">{w.reading}</span>}
+              <span className="go">Tra nghĩa ›</span>
+            </button>
+          ))
+        ) : (
+          <div className="tv-empty">Không có từ tra được trong câu này.</div>
+        ))}
+      {sub === "kanji" &&
+        (kanji.length ? (
+          kanji.map((char) => (
+            <button key={char} type="button" className="tv-item" onClick={(e) => onLookup(`kanji:${char}`, char, e.currentTarget)}>
+              <span className="big kanji-big">{char}</span>
+              <span className="go">Tra kanji ›</span>
+            </button>
+          ))
+        ) : (
+          <div className="tv-empty">Câu này không có kanji.</div>
+        ))}
+      {sub === "grammar" &&
+        (item.grammarNote ? (
+          <div className="tv-item" style={{ display: "block" }}>
+            {item.level && <span className="tv-jlpt">{item.level}</span>}
+            <p className="whitespace-pre-line text-sm mt-1">{item.grammarNote}</p>
+          </div>
+        ) : (
+          <div className="tv-empty">Chưa có ghi chú ngữ pháp cho câu này.</div>
+        ))}
+    </>
+  );
+};
+
+/* ------------------------------------------------------------------ Hộp tra từ */
+const WordPopup: React.FC<{
+  popup: NonNullable<Popup>;
+  saved: (entryId: string) => boolean;
+  onSave: (entry: ReturnType<typeof toWordEntry>) => void;
+  episodeTitle: string;
+  episodeId: string;
+  onEnter: () => void;
+  onLeave: () => void;
+  onRetry: () => void;
+}> = ({ popup, saved, onSave, episodeTitle, episodeId, onEnter, onLeave, onRetry }) => {
+  const ref = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState<{ left: number; top: number }>({ left: -9999, top: -9999 });
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const { rect } = popup;
+    const w = el.offsetWidth;
+    const h = el.offsetHeight;
+    const left = Math.max(8, Math.min(rect.left + rect.width / 2 - w / 2, window.innerWidth - w - 8));
+    const top = rect.bottom + h + 12 > window.innerHeight ? Math.max(8, rect.top - h - 6) : rect.bottom + 6;
+    setPos({ left, top });
+  }, [popup]);
+
+  const first = popup.data ? popup.data.entries[0] ?? popup.data.kanji[0] : undefined;
+  const extra = popup.data ? Math.max(0, popup.data.entries.length - 1) : 0;
+  const isSaved = first ? saved(first.id) : false;
+  return (
+    <div ref={ref} className="tv-pop" style={pos} role="dialog" aria-label="Nghĩa của từ" onMouseEnter={onEnter} onMouseLeave={onLeave}>
+      <div className="surface">{popup.surface ?? popup.term}</div>
+      {popup.error ? (
+        <div className="meaning">
+          {errorMessage(popup.error)}{" "}
+          <button type="button" className="tv-btn" onClick={onRetry}>
+            Thử lại
+          </button>
+        </div>
+      ) : !popup.data ? (
+        <div className="meaning text-muted">Đang tra…</div>
+      ) : !first ? (
+        <div className="meaning text-muted">Không tìm thấy “{popup.term}” trong từ điển.</div>
+      ) : (
+        <>
+          <div className="reading">
+            {first.readings[0]} <span className="romaji">{first.readings[0] ? toRomaji(first.readings[0]) : ""}</span>
+            {first.readings.length > 1 && <span className="romaji"> · {first.readings.slice(1, 3).join("、")}</span>}
+          </div>
+          {popup.surface && popup.term !== popup.surface && (
+            <div className="row">
+              Dạng từ điển: <b style={{ color: "var(--text-primary)" }}>{popup.term}</b>
+            </div>
+          )}
+          <div className="meaning">{glossText(first)}</div>
+          <div className="row">
+            {first.partsOfSpeech?.[0] && <span className="tv-badge" title={first.partsOfSpeech[0]}>{first.partsOfSpeech[0].split(" (")[0]}</span>}
+            {first.jlptLevel && <span className="tv-jlpt">{first.jlptLevel}</span>}
+            {extra > 0 && <span>+{extra} nghĩa khác</span>}
+            <span style={{ flex: 1 }} />
+            <button
+              type="button"
+              className={`tv-btn${isSaved ? "" : " primary"}`}
+              onClick={() => onSave(toWordEntry(first, { cue: popup.cue, episodeTitle, episodeId }))}
+            >
+              {isSaved ? "✓ Đã lưu" : "Lưu vào sổ tay"}
+            </button>
+          </div>
+        </>
+      )}
+    </div>
+  );
+};
+
+/* ------------------------------------------------------------------ Trạng thái đồng bộ */
+const SyncPopup: React.FC<{
+  color: string;
+  text: string;
+  time: number;
+  index: number;
+  total: number;
+  offset: number;
+  onOffset: (value: number) => void;
+  onClose: () => void;
+}> = ({ color, text, time, index, total, offset, onOffset, onClose }) => {
+  useEffect(() => {
+    const close = (event: MouseEvent) => {
+      if (!(event.target as HTMLElement).closest(".tv-sync, .tv-info")) onClose();
+    };
+    document.addEventListener("click", close);
+    return () => document.removeEventListener("click", close);
+  }, [onClose]);
+  return (
+    <div className="tv-pop tv-sync" style={{ top: 140, right: 32 }} role="dialog" aria-label="Trạng thái đồng bộ">
+      <div className="state">
+        <i style={{ background: color }} />
+        {text}
+      </div>
+      <div className="text-muted">
+        Thời gian: {formatTime(time)} · Câu: {index >= 0 ? `#${index + 1}` : "–"}/{total}
+      </div>
+      <div style={{ margin: "10px 0 4px", fontWeight: 600 }}>
+        Chỉnh lệch phụ đề: {offset >= 0 ? "+" : ""}
+        {offset.toFixed(1)}s
+      </div>
+      <div className="tv-seg">
+        {[-0.5, -0.1, 0.1, 0.5].map((d) => (
+          <button key={d} type="button" onClick={() => onOffset(Math.round((offset + d) * 10) / 10)}>
+            {d > 0 ? "+" : ""}
+            {d}s
+          </button>
+        ))}
+        <button type="button" onClick={() => onOffset(0)}>
+          Đặt lại
+        </button>
+      </div>
+      <p className="text-muted" style={{ fontSize: 12, margin: "8px 0 0" }}>
+        Phụ đề hiện sớm → bấm số âm; hiện trễ → bấm số dương.
+      </p>
+      <div style={{ marginTop: 8, fontSize: 12 }} className="text-muted">
+        <span style={{ color: "#2fb170" }}>●</span> khớp &nbsp;<span style={{ color: "#e3a21a" }}>●</span> có thể lệch &nbsp;
+        <span style={{ color: "#e53945" }}>●</span> lỗi video &nbsp;<span style={{ color: "#9a9aa8" }}>●</span> đang tải
+      </div>
+    </div>
+  );
+};
+
+/* ------------------------------------------------------------------ Cài đặt & trợ giúp */
+const ModalShell: React.FC<{ label: string; onClose: () => void; children: React.ReactNode }> = ({ label, onClose, children }) => (
+  <div className="tv-modal-back" onClick={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="tv-modal" role="dialog" aria-modal="true" aria-label={label}>
+      {children}
+    </div>
+  </div>
+);
+
+const Switch: React.FC<{ checked: boolean; onChange: (value: boolean) => void; label: string }> = ({ checked, onChange, label }) => (
+  <button type="button" role="switch" aria-checked={checked} aria-label={label} className="tv-switch" onClick={() => onChange(!checked)} />
+);
+
+function Seg<T extends string | number>({ value, options, onChange }: { value: T; options: [T, string][]; onChange: (v: T) => void }) {
+  return (
+    <div className="tv-seg">
+      {options.map(([v, label]) => (
+        <button key={String(v)} type="button" className={v === value ? "sel" : ""} onClick={() => onChange(v)}>
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+const SettingsModal: React.FC<{
+  S: Settings;
+  set: <K extends keyof Settings>(key: K, value: Settings[K]) => void;
+  reset: () => void;
+  onClose: () => void;
+}> = ({ S, set, reset, onClose }) => {
+  const range = (key: "jaSize" | "viSize" | "bgOpacity", min: number, max: number, step: number, unit: string) => (
+    <span className="flex items-center gap-2">
+      <input type="range" min={min} max={max} step={step} value={S[key]} onChange={(e) => set(key, Number(e.target.value))} />
+      <span className="text-muted text-xs w-10">
+        {S[key]}
+        {unit}
+      </span>
+    </span>
+  );
+  return (
+    <ModalShell label="Cài đặt" onClose={onClose}>
+      <div className="flex items-center">
+        <h3>Cài đặt</h3>
+        <span className="flex-1" />
+        <button type="button" className="tv-btn" onClick={reset}>
+          Mặc định
+        </button>
+        &nbsp;
+        <button type="button" className="tv-btn primary" onClick={onClose}>
+          Xong
+        </button>
+      </div>
+      <p className="text-muted" style={{ margin: "0 0 8px", fontSize: 13 }}>
+        Tự lưu trên trình duyệt này.
+      </p>
+      <div className="tv-set">
+        <h4>Tiếng Việt</h4>
+        <div className="tv-row">
+          Hiện bản dịch <Switch label="Hiện bản dịch" checked={S.viOn} onChange={(v) => set("viOn", v)} />
+        </div>
+        <div className="tv-row">Cỡ chữ {range("viSize", 60, 200, 5, "%")}</div>
+      </div>
+      <div className="tv-set">
+        <h4>Tiếng Nhật</h4>
+        <div className="tv-row">
+          Hiện câu gốc <Switch label="Hiện câu gốc" checked={S.jaOn} onChange={(v) => set("jaOn", v)} />
+        </div>
+        <div className="tv-row">Cỡ chữ {range("jaSize", 60, 200, 5, "%")}</div>
+        <div className="tv-row">
+          Furigana <Switch label="Furigana" checked={S.furigana} onChange={(v) => set("furigana", v)} />
+        </div>
+      </div>
+      <div className="tv-set">
+        <h4>Phụ đề hiển thị</h4>
+        <div className="tv-row">
+          Vị trí{" "}
+          <Seg<SubMode> value={S.subMode} options={[["overlay", "Nổi"], ["box", "Khung"], ["off", "Tắt"]]} onChange={(v) => set("subMode", v)} />
+        </div>
+        <div className="tv-row">Độ mờ nền (khi nổi) {range("bgOpacity", 0, 100, 5, "%")}</div>
+        <div className="tv-row">
+          Độ dày nét{" "}
+          <Seg<number> value={S.weight} options={[[400, "Thường"], [500, "Vừa"], [600, "Đậm"], [800, "Rất đậm"]]} onChange={(v) => set("weight", v)} />
+        </div>
+      </div>
+      <div className="tv-set">
+        <h4>Phát video</h4>
+        <div className="tv-row">
+          Tốc độ <Seg<number> value={S.rate} options={RATES.map((r) => [r, `${r}x`])} onChange={(v) => set("rate", v)} />
+        </div>
+        <div className="tv-row">
+          Tự dừng cuối câu{" "}
+          <Seg<"off" | "each"> value={S.autoPause} options={[["off", "Tắt"], ["each", "Mỗi câu"]]} onChange={(v) => set("autoPause", v)} />
+        </div>
+      </div>
+      <div className="tv-set">
+        <h4>Tra từ</h4>
+        <div className="tv-row">
+          Di chuột vào từ để hiện nghĩa{" "}
+          <Switch label="Di chuột để tra từ" checked={S.hoverLookup} onChange={(v) => set("hoverLookup", v)} />
+        </div>
+      </div>
+    </ModalShell>
+  );
+};
+
+const HelpModal: React.FC<{ onClose: () => void }> = ({ onClose }) => (
+  <ModalShell label="Trợ giúp" onClose={onClose}>
+    <h3>Trợ giúp</h3>
+    <div className="tv-set">
+      <h4>Phím tắt</h4>
+      <div className="tv-row">
+        <span>
+          <kbd>Space</kbd> Phát / dừng (tiếp tục sau khi tự dừng)
+        </span>
+      </div>
+      <div className="tv-row">
+        <span>
+          <kbd>←</kbd> / <kbd>→</kbd> Câu trước / câu sau
+        </span>
+      </div>
+      <div className="tv-row">
+        <span>
+          <kbd>R</kbd> Nghe lại câu hiện tại
+        </span>
+      </div>
+      <div className="tv-row">
+        <span>
+          <kbd>[</kbd> / <kbd>]</kbd> Giảm / tăng tốc độ
+        </span>
+      </div>
+      <div className="tv-row">
+        <span>
+          <kbd>T</kbd> Ẩn/hiện bản dịch · <kbd>F</kbd> Furigana · <kbd>P</kbd> Bảng transcript
+        </span>
+      </div>
+    </div>
+    <div className="tv-set">
+      <h4>Chế độ</h4>
+      <p className="text-sm">
+        <b>Xem</b>: phát liên tục. <b>Đọc</b>: dừng sau mỗi câu để đọc kỹ. <b>Nói theo</b>: dừng sau mỗi câu, chờ bạn nhại lại rồi tự
+        phát tiếp.
+      </p>
+      <p className="text-sm mt-2">
+        Rê chuột (hoặc chạm) vào từ để xem nghĩa và lưu vào Sổ tay. Bấm nút ▶ ở mỗi câu để tua tới câu đó, bấm ♡ để lưu câu.
+      </p>
+    </div>
+    <div className="text-right mt-3">
+      <button type="button" className="tv-btn primary" onClick={onClose}>
+        Đóng
+      </button>
+    </div>
+  </ModalShell>
+);

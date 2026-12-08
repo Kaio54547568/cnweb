@@ -358,7 +358,7 @@ export const Page01Components: React.FC<{ state: MVPSharedState }> = ({ state })
               />
             </div>
             <div className="max-w-[390px] rounded-[12px] overflow-hidden border border-[#454954]">
-              <MobileNavigation activeTab="home" onSelectTab={() => {}} savedCount={4} />
+              <MobileNavigation activeTab="home" onSelectTab={() => {}} savedCount={4} compact />
             </div>
           </div>
         </div>
