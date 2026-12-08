@@ -32,6 +32,13 @@ enum EpisodeVisibility {
   MEMBER
 }
 
+enum ReviewRating {
+  AGAIN
+  HARD
+  GOOD
+  EASY
+}
+
 enum JlptLevel {
   N5
   N4
@@ -52,6 +59,11 @@ model Account {
   revisions     SubtitleRevision[]
   bookmarks     Bookmark[]
   checkpoints   Checkpoint[]
+  decks         Deck[]
+  reviewCards   ReviewCard[]
+  reviewLogs    ReviewLog[]
+  examAttempts  ExamAttempt[]
+  studyDays     StudyDay[]
 
   @@map("accounts")
 }
@@ -193,6 +205,7 @@ model DictionaryEntry {
   vietnamese DictionaryVietnamese?
   terms     DictionaryTerm[]
   bookmarks Bookmark[]
+  reviewCards ReviewCard[]
 
   @@map("dictionary_entries")
 }
@@ -246,4 +259,94 @@ model Checkpoint {
   @@id([accountId, episodeId])
   @@index([accountId, updatedAt])
   @@map("checkpoints")
+}
+
+// Study features ported from HackKanji (ADR 0003): flashcards with SM-2, practice exams, daily activity.
+
+model Deck {
+  id          String       @id @default(uuid()) @db.Uuid
+  accountId   String       @map("account_id") @db.Uuid
+  account     Account      @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  name        String
+  description String       @default("")
+  // Starter deck the deck was imported from; at most one import per account.
+  sourceId    String?      @map("source_id")
+  createdAt   DateTime     @default(now()) @map("created_at")
+  updatedAt   DateTime     @updatedAt @map("updated_at")
+  cards       ReviewCard[]
+
+  @@unique([accountId, sourceId])
+  @@index([accountId, createdAt])
+  @@map("decks")
+}
+
+model ReviewCard {
+  id             String           @id @default(uuid()) @db.Uuid
+  accountId      String           @map("account_id") @db.Uuid
+  account        Account          @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  deckId         String           @map("deck_id") @db.Uuid
+  deck           Deck             @relation(fields: [deckId], references: [id], onDelete: Cascade)
+  // Set when the card was created from a saved dictionary word.
+  entryId        String?          @map("entry_id")
+  entry          DictionaryEntry? @relation(fields: [entryId], references: [id], onDelete: SetNull)
+  word           String
+  reading        String
+  meaning        String
+  ease           Float            @default(2.5)
+  intervalDays   Int              @default(0) @map("interval_days")
+  repetitions    Int              @default(0)
+  lapses         Int              @default(0)
+  dueAt          DateTime         @default(now()) @map("due_at")
+  lastReviewedAt DateTime?        @map("last_reviewed_at")
+  createdAt      DateTime         @default(now()) @map("created_at")
+  logs           ReviewLog[]
+
+  @@unique([deckId, entryId])
+  @@index([accountId, dueAt])
+  @@index([deckId, createdAt])
+  @@map("review_cards")
+}
+
+model ReviewLog {
+  id         String       @id @default(uuid()) @db.Uuid
+  accountId  String       @map("account_id") @db.Uuid
+  account    Account      @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  cardId     String?      @map("card_id") @db.Uuid
+  card       ReviewCard?  @relation(fields: [cardId], references: [id], onDelete: SetNull)
+  rating     ReviewRating
+  reviewedAt DateTime     @default(now()) @map("reviewed_at")
+
+  @@index([accountId, reviewedAt])
+  @@index([cardId])
+  @@map("review_logs")
+}
+
+model ExamAttempt {
+  id              String   @id @default(uuid()) @db.Uuid
+  accountId       String   @map("account_id") @db.Uuid
+  account         Account  @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  examId          String   @map("exam_id")
+  answers         Json
+  correct         Int
+  total           Int
+  durationSeconds Int      @map("duration_seconds")
+  timedOut        Boolean  @default(false) @map("timed_out")
+  completedAt     DateTime @default(now()) @map("completed_at")
+
+  @@index([accountId, completedAt])
+  @@map("exam_attempts")
+}
+
+// One row per account and calendar day (Asia/Ho_Chi_Minh) with activity counters; drives streak and heatmap.
+model StudyDay {
+  accountId String   @map("account_id") @db.Uuid
+  account   Account  @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  day       DateTime @db.Date
+  reviews   Int      @default(0)
+  exams     Int      @default(0)
+  watch     Int      @default(0)
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@id([accountId, day])
+  @@map("study_days")
 }

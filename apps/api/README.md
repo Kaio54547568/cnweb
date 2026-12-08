@@ -94,6 +94,24 @@ Khi triển khai tra theo cả từ, cập nhật API trước rồi cập nhậ
 - Xóa tài khoản vô hiệu hóa ID tài khoản cũ, bỏ liên kết Google và xóa sổ tay/tiến độ trong một transaction. Mã nội bộ đã vô hiệu hóa được giữ để truy vết bản biên tập cũ. Đăng nhập lại bằng cùng tài khoản Google tạo tài khoản mới.
 - Giới hạn beta theo cửa sổ 60 giây gồm 12 lần bắt đầu đăng nhập mỗi IP, 30 lượt tra từ cho khách theo IP, 90 lượt cho mỗi tài khoản và 15 lần lưu bản nháp mỗi biên tập viên. Khi vượt giới hạn, API trả `429` và `Retry-After`. Next.js chỉ tin header IP của Vercel khi chạy trên Vercel. Khi chạy local, các lượt khách dùng chung một bucket. Nếu Redis gián đoạn, tra từ và lưu nháp vẫn hoạt động, còn bắt đầu phiên đăng nhập mới trả `503`.
 
+## Ôn tập, luyện thi và tiến độ (`src/study`)
+
+Port từ HackKanji ([ADR 0003](../../docs/adr/0003-gop-hackkanji-va-transcript-video.md)). Mọi route cần phiên đăng nhập, prefix `/api/v1/study`:
+
+| Route | Mô tả |
+|---|---|
+| `GET /dashboard` | Hôm nay, chuỗi ngày học (hiện tại/kỷ lục), heatmap 91 ngày, tổng số thẻ/đề/từ đã lưu |
+| `GET/POST /decks`, `GET/PATCH/DELETE /decks/:id` | Bộ thẻ của tôi (tối đa 100 bộ, 2.000 thẻ/bộ) |
+| `GET /starter-decks`, `POST /starter-decks/:id/import` | 6 bộ thẻ mẫu; nhập lại trả về bộ đã có |
+| `POST /decks/:id/cards`, `PATCH/DELETE /cards/:id` | Thêm/sửa/xóa thẻ `{word, reading, meaning}` |
+| `POST /decks/:id/bookmarks` | Chép các từ đã lưu trong Sổ tay vào bộ, bỏ qua từ đã có |
+| `GET /due`, `GET /decks/:id/due` | Tối đa 100 thẻ đến hạn |
+| `POST /cards/:id/review` | `{rating: AGAIN\|HARD\|GOOD\|EASY}`, lịch SM-2 tính trên server |
+| `GET /exams`, `GET /exams/:id` | Danh sách đề luyện + thống kê; đề không kèm đáp án |
+| `POST /exams/:id/attempts`, `GET /attempts/:id` | Nộp `{answers, durationSeconds, timedOut}`, server chấm và trả đáp án, giải thích |
+
+Lưu vị trí xem (`PUT /learning/checkpoints/:id`), ôn thẻ và nộp đề đều cộng vào `study_days` của ngày hiện tại. Kiểm tra: `pnpm run test:study` (logic, không cần DB) và `pnpm run test:study-api` (cần PostgreSQL và Redis như `test:api`).
+
 ## Migration và staging
 
 Tạo migration mới ở local với `pnpm run db:migrate:dev -- --name <ten>` và đưa SQL đã review vào Git. Staging cần PostgreSQL và Redis riêng, cùng `DATABASE_URL` và `REDIS_URL` cho API/worker. Dùng URL PostgreSQL có giới hạn thời gian kết nối và truy vấn. Với Redis TLS, dùng `rediss://`.
