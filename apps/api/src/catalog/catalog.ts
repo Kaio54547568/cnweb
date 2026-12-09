@@ -4,7 +4,7 @@ import {
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { AnimeNarrative, EpisodeVisibility, JlptLevel, Prisma } from '@prisma/client';
-import { listedEpisodes, readableEpisodes } from './access';
+import { listedEpisodes, readableEpisodes, transcriptEpisodes } from './access';
 import { Database, DatabaseModule } from '../database';
 import { ApiProblem } from '../http';
 import { Identity, IdentityModule } from '../identity/identity';
@@ -171,17 +171,18 @@ class Catalog {
     // Filter access before selecting content. Catalog metadata is a separate, public read.
     if (authorization !== undefined) await this.identity.requireActor(authorization);
     const episode = await this.db.episode.findFirst({
-      where: { id, ...readableEpisodes(authorization !== undefined) },
-      select: { ...episodeCardSelect, published: { select: { id: true, lines: lineView } } },
+      where: { id, OR: [readableEpisodes(authorization !== undefined), transcriptEpisodes(authorization !== undefined)] },
+      select: { ...episodeCardSelect, published: { select: { id: true, independentRead: true, lines: lineView } } },
     });
     if (!episode) {
       if (authorization === undefined && await this.db.episode.count({
-        where: { id, ...readableEpisodes(true), visibility: EpisodeVisibility.MEMBER },
+        where: { id, OR: [readableEpisodes(true), transcriptEpisodes(true)], visibility: EpisodeVisibility.MEMBER },
       })) throw new UnauthorizedException();
       throw new NotFoundException();
     }
-    const { published, ...card } = episode;
-    return { ...episodeMeta(card), youtubeId: episode.youtubeId,
+    const { published } = episode;
+    const card = episodeMeta(episode);
+    return { ...card, youtubeId: card.videoStatus === 'VIDEO_PLAYABLE' ? episode.youtubeId : null,
       revisionId: published?.id ?? null, cues: published?.lines.map(cueView) ?? [] };
   }
 }

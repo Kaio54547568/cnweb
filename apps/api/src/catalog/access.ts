@@ -26,9 +26,17 @@ export function listedEpisodes(): Prisma.EpisodeWhereInput {
   const now = new Date();
   return { AND: [{ OR: [
     readableEpisodes(true),
+    { published: { is: { independentRead: true } } },
     { animeStatus: AnimeStatus.EXTERNAL_ONLY, animeVerifiedUntil: { gt: now },
       OR: [{ animeExpiresAt: null }, { animeExpiresAt: { gt: now } }] },
     { animeStatus: { notIn: [AnimeStatus.DISCOVERED, AnimeStatus.REJECTED], not: null },
       animeEvidence: { not: Prisma.DbNull } },
   ] }] };
+}
+
+export function transcriptEpisodes(member: boolean): Prisma.EpisodeWhereInput {
+  return {
+    published: { is: { independentRead: true } },
+    ...(member ? {} : { visibility: EpisodeVisibility.SAMPLE }),
+  };
 }

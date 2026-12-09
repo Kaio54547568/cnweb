@@ -199,7 +199,7 @@ async function recordRights(db: PrismaClient, episodeId: string, file: string) {
     throw new Error('Expected draftId, transcriptSource, translationSource, permissionSource and reviewer');
   }
   const result = await db.episode.updateMany({
-    where: { id: episodeId, draftId: rights.draftId, series: { is: { animeNarrative: { not: null } } } },
+    where: { id: episodeId, draftId: rights.draftId },
     data: { animeTranscriptRights: {
       draftId: rights.draftId, transcriptSource: rights.transcriptSource, translationSource: rights.translationSource,
       permissionSource: rights.permissionSource, reviewer: rights.reviewer, approvedAt: new Date().toISOString(),

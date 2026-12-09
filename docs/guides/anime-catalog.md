@@ -1,5 +1,21 @@
 # Danh mục anime chính thức
 
+## Cập nhật playback ngày 10/12/2026
+
+| Series | Video xác nhận phát nhúng tại Việt Nam |
+| --- | ---: |
+| Chiikawa | 7 |
+| Rilakkuma | 2 |
+| Space Sagittarius | 0 |
+| Atashin’chi, Shin Atashin’chi, Atashin’chi NEXT | 0 mỗi series trong các video đã thử |
+| Detective Conan | 0 trong lần rà trước |
+
+Toàn bộ 12 ID Space Sagittarius có trong database hoặc được yêu cầu đều được thử qua IFrame tại Việt Nam. Cả 12 trả mã 150 kèm thông báo không cung cấp ở quốc gia hiện tại, được ghi thành `UNAVAILABLE`. Chỉ bổ sung 7 ID còn thiếu, mỗi video gộp là một mục. Bộ này hiện không phù hợp cho mục **Xem được ngay** tại Việt Nam. [Hồ sơ từng ID](../../apps/api/prisma/anime-video-sources.json)
+
+Nguồn Atashin’chi được thử trước trong lượt tìm series mới. Trong 12 video đã thử, 2 báo riêng tư và 10 báo lỗi nhúng 150 kèm liên kết mở YouTube. Aniplex có [Rilakkuma tập 1](https://www.youtube.com/watch?v=-e3Wy6QWn5I) và [bản gộp 1–6](https://www.youtube.com/watch?v=1Q3gPT3Qzzo) đã phát, có lời dẫn tiếng Nhật. Tập 1 cũng đã chạy từ kho cnweb. Các lượt discovery tiếp theo ưu tiên nguồn đã có bằng chứng phát tại Việt Nam, nhất là Mezamashi TV và Aniplex, và vẫn kiểm tra từng video. [Trang chính thức Rilakkuma](https://www.rilakkuma-anime.com/)
+
+**Xem được ngay** lọc cả thẻ series và danh sách tập. [Luồng transcript độc lập với playback](transcript-ingest.md) không đưa series có video bị khóa vùng vào bộ lọc này.
+
 ## Demo và kết quả ngày 09/12/2026
 
 Mở [demo local](http://127.0.0.1:3000/) rồi chọn **Kho nội dung → ちいかわ → かためのプリン／ホットケーキ**. Phiên thử từ Việt Nam đã thấy IFrame của cnweb phát đúng ID `pbQQAwSQUX4`, bắt đầu tại 0 giây và tiếp tục chạy khi không có phụ đề học tập.

@@ -100,6 +100,7 @@ export interface ApiEpisode {
   videoStatus: "VIDEO_PLAYABLE" | "VIDEO_EXTERNAL_ONLY" | "VIDEO_PENDING_VERIFICATION" | "VIDEO_UNAVAILABLE";
   releaseStatus?: string | null;
   subtitleStatus: "SUBTITLE_READY" | "SUBTITLE_PENDING" | "SUBTITLE_NOT_AVAILABLE";
+  canReadTranscript: boolean;
   seriesTitle: string | null;
   seriesSlug: string | null;
   channelName: string | null;
@@ -160,7 +161,7 @@ export interface ApiCue {
   level?: string;
 }
 export interface ApiEpisodeDetail extends ApiEpisode {
-  youtubeId: string;
+  youtubeId: string | null;
   revisionId: string | null;
   cues: ApiCue[];
 }

@@ -149,6 +149,7 @@ model Episode {
   checkpoints        Checkpoint[]
   speakers           Speaker[]
   subtitleCues       SubtitleCue[]
+  transcriptIngest   TranscriptIngest?
 
   @@unique([seriesId, seasonNumber, episodeNumber])
   @@index([channelId])
@@ -191,6 +192,8 @@ model SubtitleRevision {
   authorId         String? @map("author_id") @db.Uuid
   author           Account? @relation(fields: [authorId], references: [id], onDelete: SetNull)
   legacyCues       Json @default("[]") @map("cues")
+  provenance       Json?
+  independentRead  Boolean @default(false) @map("independent_read")
   lines            SubtitleLine[]
   nlpStatus        NlpStatus @default(PENDING) @map("nlp_status")
   nextDispatchAt   DateTime @default(now()) @map("next_dispatch_at")
@@ -199,6 +202,33 @@ model SubtitleRevision {
   @@index([nlpStatus, nextDispatchAt])
   @@unique([episodeId, id])
   @@map("subtitle_revisions")
+}
+
+enum TranscriptImportStatus {
+  NOT_CHECKED
+  CAPTIONS_DETECTED
+  IMPORT_AUTHORIZED
+  IMPORTED
+  NEEDS_PERMISSION
+  NO_CAPTIONS
+  IMPORT_FAILED
+  REVIEW_REQUIRED
+  PUBLISHED
+}
+
+model TranscriptIngest {
+  episodeId String @id @map("episode_id") @db.Uuid
+  episode Episode @relation(fields: [episodeId], references: [id], onDelete: Cascade)
+  status TranscriptImportStatus @default(NOT_CHECKED)
+  discovery Json?
+  job Json?
+  attempts Int @default(0)
+  nextAttemptAt DateTime @default(now()) @map("next_attempt_at")
+  lastError String? @map("last_error")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@index([status, nextAttemptAt])
+  @@map("transcript_ingest")
 }
 
 model SubtitleLine {

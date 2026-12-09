@@ -2,6 +2,8 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 const { importCandidates } = require('../dist/anime-catalog');
 const { assessVideo, episodeCandidate, scanChannel, validateEvidence } = require('../dist/catalog/anime-verification');
+const { downloadJapaneseCaption, japaneseCaptions } = require('../dist/subtitles/youtube-captions');
+const { alignTranscript } = require('../dist/transcript-import');
 const manifest = require('../prisma/anime-catalog.json');
 
 const evidence = {
@@ -18,13 +20,13 @@ const video = {
   contentDetails: { duration: 'PT1M31S', regionRestriction: { allowed: ['VN'] } },
 };
 
-test('catalog contains 35 unique staged candidates across the three priorities', () => {
-  assert.equal(manifest.length, 35);
-  assert.equal(new Set(manifest.map((item) => item.slug)).size, 35);
-  for (const [priority, size] of [['A', 9], ['B', 8], ['C', 18]]) {
+test('catalog contains 36 unique series across the three priorities', () => {
+  assert.equal(manifest.length, 36);
+  assert.equal(new Set(manifest.map((item) => item.slug)).size, 36);
+  for (const [priority, size] of [['A', 10], ['B', 8], ['C', 18]]) {
     assert.equal(manifest.filter((item) => item.priority === priority).length, size);
   }
-  assert.ok(manifest.every((item) => ['DISCOVERED', 'PENDING_VERIFICATION'].includes(item.verificationStatus)));
+  assert.ok(manifest.every((item) => ['DISCOVERED', 'PENDING_VERIFICATION', 'VERIFIED'].includes(item.verificationStatus)));
 });
 
 test('import uses a single insert that skips unique conflicts and never updates editor changes', async () => {
@@ -35,9 +37,9 @@ test('import uses a single insert that skips unique conflicts and never updates 
     newRows.forEach((row) => persisted.set(row.slug, row));
     return { count: newRows.length };
   } };
-  assert.deepEqual(await importCandidates({ series }, manifest), { imported: 35, skipped: 0, needsReview: 35 });
+  assert.deepEqual(await importCandidates({ series }, manifest), { imported: 36, skipped: 0, needsReview: 36 });
   persisted.get(manifest[0].slug).level = 'N1';
-  assert.deepEqual(await importCandidates({ series }, manifest), { imported: 0, skipped: 35, needsReview: 35 });
+  assert.deepEqual(await importCandidates({ series }, manifest), { imported: 0, skipped: 36, needsReview: 36 });
   assert.equal(persisted.get(manifest[0].slug).level, 'N1');
 });
 
@@ -105,4 +107,30 @@ test('channel scan follows upload and public playlist pages and filters videos b
   assert.ok(episodeCandidate({
     ...video, snippet: { ...video.snippet, title: '【期間限定配信】宇宙船サジタリウス ＜1～3話＞' },
   }, evidence.channelId));
+});
+
+test('caption discovery prefers standard Japanese and keeps download separately authorized', async (t) => {
+  const calls = [];
+  t.mock.method(globalThis, 'fetch', async (url, config) => {
+    calls.push(url.pathname);
+    if (url.pathname.endsWith('/standard')) {
+      assert.equal(config.headers.Authorization, 'Bearer authorized');
+      return new Response('WEBVTT');
+    }
+    return Response.json({ items: [
+      { id: 'auto', snippet: { videoId: evidence.youtubeId, language: 'ja', trackKind: 'ASR', status: 'serving' } },
+      { id: 'english', snippet: { videoId: evidence.youtubeId, language: 'en', trackKind: 'standard', status: 'serving' } },
+      { id: 'standard', snippet: { videoId: evidence.youtubeId, language: 'ja-JP', trackKind: 'standard', status: 'serving' } },
+    ] });
+  });
+  const tracks = await japaneseCaptions(evidence.youtubeId, { key: 'test' });
+  assert.deepEqual(tracks.map(({ kind }) => kind), ['STANDARD', 'ASR']);
+  assert.equal(calls.length, 1);
+  await assert.rejects(downloadJapaneseCaption(evidence.youtubeId, ''), { status: 401 });
+  assert.equal(calls.length, 1);
+  const downloaded = await downloadJapaneseCaption(evidence.youtubeId, 'authorized');
+  assert.equal(downloaded.track.id, 'standard');
+  assert.equal(downloaded.content, 'WEBVTT');
+  assert.deepEqual(alignTranscript([{ startMs: 100, endMs: 400, text: 'あ' }, { startMs: 410, endMs: 900, text: 'い' }],
+    200, 600), [{ startMs: 0, endMs: 200, text: 'あ' }, { startMs: 210, endMs: 400, text: 'い' }]);
 });

@@ -584,7 +584,7 @@ const WatchInner: React.FC<{ state: AppState; target: WatchTarget; isMobile: boo
       <div className={`tv-grid${S.panel ? "" : " panel-off"}`}>
         <section className="tv-main" ref={mainRef}>
           <div className="tv-player">
-            {ready && detail.data ? (
+            {ready && detail.data?.youtubeId ? (
               <YouTubePlayer
                 videoId={detail.data.youtubeId}
                 startSeconds={startSeconds}
@@ -601,6 +601,12 @@ const WatchInner: React.FC<{ state: AppState; target: WatchTarget; isMobile: boo
                 onPlayingChange={setPlaying}
                 onError={setPlayerError}
               />
+            ) : detail.data && !detail.data.youtubeId ? (
+              <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-white">
+                <p>Chế độ đọc phụ đề. Không có đồng bộ video tự động.</p>
+                {detail.data.youtubeUrl &&
+                  <a href={detail.data.youtubeUrl} target="_blank" rel="noreferrer">Mở video trên YouTube</a>}
+              </div>
             ) : (
               <Skeleton className="absolute inset-0 h-full w-full rounded-none" />
             )}
@@ -809,7 +815,7 @@ const WatchInner: React.FC<{ state: AppState; target: WatchTarget; isMobile: boo
                   const saved = state.savedKeys.has(cueKey(ep.id, item.id));
                   return (
                     <div key={item.id} data-cue={item.id} className={`tv-cue${i === activeIdx ? " active" : ""}${speakerColor[item.id] === NONSPEECH_COLOR ? " nonspeech" : ""}`}>
-                      <button
+                      {detail.data?.youtubeId ? <button
                         type="button"
                         className="tv-play"
                         style={{ background: speakerColor[item.id] ?? SPEAKER_FALLBACK }}
@@ -818,7 +824,10 @@ const WatchInner: React.FC<{ state: AppState; target: WatchTarget; isMobile: boo
                         aria-label={`Phát câu ${i + 1} từ ${item.startTime}`}
                       >
                         <PlayIcon />
-                      </button>
+                      </button> : detail.data?.youtubeUrl ? (
+                        <a href={detail.data.youtubeUrl.replace(/&t=\d+s$/, `&t=${Math.floor(detail.data.startSeconds + item.seconds)}s`)}
+                          target="_blank" rel="noreferrer">{item.startTime}</a>
+                      ) : <span>{item.startTime}</span>}
                       <div>
                         <div className="ja">
                           <CueText item={item} color={speakerColor[item.id]} handlers={handlers} />

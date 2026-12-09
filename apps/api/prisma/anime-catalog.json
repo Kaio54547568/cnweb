@@ -571,5 +571,26 @@
     "candidateChannels": [],
     "sourceEvidence": [],
     "verificationStatus": "DISCOVERED"
+  },
+  {
+    "slug": "rilakkuma-2026",
+    "titleJa": "リラックマ",
+    "titleRomaji": "Rirakkuma",
+    "titleEn": "Rilakkuma",
+    "synopsisVi": "Những chuyến đi ngắn của Rilakkuma và các bạn, có lời dẫn tiếng Nhật.",
+    "genre": "Đời thường",
+    "estimatedJlpt": [
+      "N4"
+    ],
+    "narrativeType": "EPISODIC",
+    "priority": "A",
+    "candidateChannels": [
+      "https://www.youtube.com/@aniplex"
+    ],
+    "sourceEvidence": [
+      "https://www.rilakkuma-anime.com/",
+      "https://www.youtube.com/watch?v=-e3Wy6QWn5I"
+    ],
+    "verificationStatus": "VERIFIED"
   }
 ]

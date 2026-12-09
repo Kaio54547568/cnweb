@@ -1,6 +1,6 @@
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { AnimeStatus, EpisodeVisibility, NlpStatus, Prisma } from '@prisma/client';
-import { animeVerifiedAt, legacyEpisode } from '../catalog/access';
+import { legacyEpisode } from '../catalog/access';
 import { catalogConflict, episodeData } from '../catalog/metadata';
 import { Database } from '../database';
 import { ApiProblem } from '../http';
@@ -71,6 +71,7 @@ export class Editorial {
         data: { publishedId: null, animeStatus: episode.animeStatus === AnimeStatus.PUBLISHED
           ? AnimeStatus.PENDING_EDITORIAL : undefined },
       });
+      await tx.transcriptIngest.updateMany({ where: { episodeId, status: 'PUBLISHED' }, data: { status: 'REVIEW_REQUIRED' } });
     });
     this.logger.log({ service: 'api', operation: 'episode_unpublished', episodeId, authorId, requestId });
   }
@@ -85,20 +86,24 @@ export class Editorial {
     return { id, nlpStatus, cues: lines.map(cueView), requestId };
   }
 
-  async replaceDraft(episodeId: string, body: unknown, requestId: string, authorId: string) {
+  async replaceDraft(episodeId: string, body: unknown, requestId: string, authorId: string | null,
+    source?: { youtubeId: string; provenance: Prisma.InputJsonValue }) {
     const input = importInput(body);
     const revision = await this.db.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM episodes WHERE id = ${episodeId}::uuid FOR NO KEY UPDATE`;
       const episode = await tx.episode.findUnique({
         where: { id: episodeId },
-        select: { draftId: true, draft: { select: { lines: { select: { cueId: true } } } } },
+        select: { draftId: true, youtubeId: true,
+          draft: { select: { provenance: true, lines: { select: { cueId: true } } } } },
       });
       if (!episode) throw new NotFoundException();
       if (episode.draftId !== input.expectedDraftId) draftConflict();
+      if (source && (episode.draftId || episode.youtubeId !== source.youtubeId)) draftConflict();
 
       const cues = assignCueIds(input.cues, episode.draft?.lines.map(({ cueId }) => ({ id: cueId })) ?? []);
       const draft = await tx.subtitleRevision.create({
-        data: { episodeId, requestId, authorId },
+        data: { episodeId, requestId, authorId,
+          provenance: source?.provenance ?? episode.draft?.provenance ?? undefined },
         select: { id: true, nlpStatus: true, requestId: true },
       });
       const update = await tx.episode.updateMany({
@@ -107,6 +112,11 @@ export class Editorial {
       });
       if (!update.count) draftConflict();
       await writeLines(tx, episodeId, draft.id, cues);
+      if (source) {
+        await tx.transcriptIngest.update({ where: { episodeId }, data: {
+          status: 'IMPORTED', job: Prisma.DbNull, lastError: null,
+        } });
+      }
       if (episode.draftId) {
         await tx.subtitleRevision.updateMany({
           where: { id: episode.draftId, nlpStatus: NlpStatus.PENDING },
@@ -127,43 +137,42 @@ export class Editorial {
       const episode = await tx.episode.findUnique({
         where: { id: episodeId },
         select: { draftId: true, publishedId: true, animeTranscriptRights: true, animeStatus: true,
-          published: { select: { id: true, sourceDraftId: true, nlpStatus: true } } },
+          published: { select: { id: true, sourceDraftId: true, nlpStatus: true, independentRead: true } } },
       });
       if (!episode) throw new NotFoundException();
       if (episode.draftId !== draftId) draftConflict();
       const anime = !await tx.episode.count({ where: { id: episodeId, ...legacyEpisode() } });
-      if (anime && !await tx.episode.count({ where: { id: episodeId, ...animeVerifiedAt() } })) {
-        throw new ApiProblem(422, 'ANIME_VERIFICATION_REQUIRED', 'Verify the YouTube episode before publishing');
-      }
-      const rights = episode.animeTranscriptRights as { draftId?: string } | null;
-      if (anime && rights?.draftId !== draftId) {
-        throw new ApiProblem(422, 'ANIME_TRANSCRIPT_RIGHTS_REQUIRED', 'Record transcript and translation rights for this draft');
-      }
 
       // Copy the rows and NLP status from the same version, even when the worker completes concurrently.
       await tx.$queryRaw`SELECT id FROM subtitle_revisions WHERE id = ${draftId}::uuid FOR UPDATE`;
       const draft = await tx.subtitleRevision.findUniqueOrThrow({
-        where: { id: draftId }, select: { nlpStatus: true, lines: lineView },
+        where: { id: draftId }, select: { nlpStatus: true, provenance: true, lines: lineView },
       });
+      const rights = episode.animeTranscriptRights as { draftId?: string } | null;
+      if ((anime || draft.provenance) && rights?.draftId !== draftId) {
+        throw new ApiProblem(422, 'ANIME_TRANSCRIPT_RIGHTS_REQUIRED', 'Record transcript and translation rights for this draft');
+      }
       const cues = draft.lines.map(cueView);
       if (!cues.length) throw new ApiProblem(422, 'EMPTY_TRANSCRIPT', 'Import a transcript before publishing');
       if (cues.some((cue) => !cue.translation)) {
         throw new ApiProblem(422, 'TRANSLATION_REQUIRED', 'Every cue needs a reviewed translation');
       }
       if (episode.published?.sourceDraftId === draftId &&
-          episode.published.nlpStatus === draft.nlpStatus && (!anime || episode.animeStatus === AnimeStatus.PUBLISHED)) {
+          episode.published.nlpStatus === draft.nlpStatus && (!anime || episode.published.independentRead)) {
         return episode.published;
       }
       const revision = await tx.subtitleRevision.create({
         data: { episodeId, sourceDraftId: draftId,
-          requestId, authorId, nlpStatus: draft.nlpStatus },
+          requestId, authorId, nlpStatus: draft.nlpStatus, provenance: draft.provenance ?? undefined,
+          independentRead: anime },
       });
       await writeLines(tx, episodeId, revision.id, cues);
       const update = await tx.episode.updateMany({
         where: { id: episodeId, draftId, publishedId: episode.publishedId },
-        data: { publishedId: revision.id, ...(anime && { animeStatus: AnimeStatus.PUBLISHED }) },
+        data: { publishedId: revision.id },
       });
       if (!update.count) draftConflict();
+      await tx.transcriptIngest.updateMany({ where: { episodeId }, data: { status: 'PUBLISHED' } });
       return revision;
     });
     this.logger.log({ service: 'api', operation: 'revision_published', episodeId,

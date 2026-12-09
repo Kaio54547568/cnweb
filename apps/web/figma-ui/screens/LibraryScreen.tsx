@@ -92,6 +92,7 @@ export const LibraryScreen: React.FC<{ state: AppState; isMobile: boolean }> = (
     const matchQuery = !needle || [item.title, item.titleRomaji, item.titleEn, item.genre, item.channel?.name]
       .some((value) => value?.toLowerCase().includes(needle));
     return matchLevel && matchQuery && (!filters.genre || item.genre === filters.genre) &&
+      (!playableOnly || item.episodeCount > 0) &&
       (!filters.channelId || item.channel?.id === filters.channelId) &&
       (!filters.narrative || item.animeNarrative === filters.narrative) &&
       (!release || item.availability === release);
@@ -280,6 +281,8 @@ export const LibraryScreen: React.FC<{ state: AppState; isMobile: boolean }> = (
                       : <p className="text-muted">{items[index].videoStatus === "VIDEO_PENDING_VERIFICATION"
                         ? "Đang kiểm chứng khả năng phát" : items[index].releaseStatus === "EXPIRED"
                           ? "Đã hết hạn phát hành" : "Video hiện không khả dụng"}</p>}
+                    {items[index].canReadTranscript &&
+                      <Button size="sm" variant="ghost" onClick={() => state.openEpisode(episode)}>Đọc phụ đề</Button>}
                   </div>
                 )}
               </React.Fragment>

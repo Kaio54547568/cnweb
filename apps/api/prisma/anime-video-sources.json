@@ -43,7 +43,7 @@
     "publisherSource": "https://www.nippon-animation.co.jp/news/information/20066/",
     "review": {
       "result": "region_blocked",
-      "checkedAt": "2026-12-09T14:52:37Z"
+      "checkedAt": "2026-12-09T17:01:54Z"
     }
   },
   {
@@ -59,7 +59,7 @@
     "publisherSource": "https://www.nippon-animation.co.jp/news/information/20066/",
     "review": {
       "result": "region_blocked",
-      "checkedAt": "2026-12-09T14:52:37Z"
+      "checkedAt": "2026-12-09T17:01:54Z"
     }
   },
   {
@@ -74,7 +74,7 @@
     "publisherSource": "https://www.nippon-animation.co.jp/news/information/20066/",
     "review": {
       "result": "region_blocked",
-      "checkedAt": "2026-12-09T14:52:37Z"
+      "checkedAt": "2026-12-09T17:01:54Z"
     }
   },
   {
@@ -84,7 +84,11 @@
     "seasonNumber": 1,
     "episodeNumber": null,
     "contentType": "compilation",
-    "publisherSource": "https://www.nippon-animation.co.jp/news/information/20066/"
+    "publisherSource": "https://www.nippon-animation.co.jp/news/information/20066/",
+    "review": {
+      "result": "region_blocked",
+      "checkedAt": "2026-12-09T17:01:54Z"
+    }
   },
   {
     "slug": "space-sagittarius",
@@ -93,7 +97,11 @@
     "seasonNumber": 1,
     "episodeNumber": null,
     "contentType": "compilation",
-    "publisherSource": "https://www.nippon-animation.co.jp/news/information/20066/"
+    "publisherSource": "https://www.nippon-animation.co.jp/news/information/20066/",
+    "review": {
+      "result": "region_blocked",
+      "checkedAt": "2026-12-09T17:01:54Z"
+    }
   },
   {
     "slug": "space-sagittarius",
@@ -102,7 +110,11 @@
     "seasonNumber": 1,
     "episodeNumber": null,
     "contentType": "compilation",
-    "publisherSource": "https://www.nippon-animation.co.jp/news/information/20066/"
+    "publisherSource": "https://www.nippon-animation.co.jp/news/information/20066/",
+    "review": {
+      "result": "region_blocked",
+      "checkedAt": "2026-12-09T17:01:54Z"
+    }
   },
   {
     "slug": "space-sagittarius",
@@ -111,7 +123,11 @@
     "seasonNumber": 1,
     "episodeNumber": null,
     "contentType": "compilation",
-    "publisherSource": "https://www.nippon-animation.co.jp/news/information/20066/"
+    "publisherSource": "https://www.nippon-animation.co.jp/news/information/20066/",
+    "review": {
+      "result": "region_blocked",
+      "checkedAt": "2026-12-09T17:01:54Z"
+    }
   },
   {
     "slug": "detective-conan",
@@ -344,6 +360,127 @@
     "review": {
       "result": "private",
       "checkedAt": "2026-12-09T15:35:06Z"
+    }
+  },
+  {
+    "slug": "space-sagittarius",
+    "titleJa": "宇宙船サジタリウス 第31〜33話",
+    "sourceUrl": "https://www.youtube.com/watch?v=8NuRzEYVqA0",
+    "seasonNumber": 1,
+    "episodeNumber": null,
+    "contentType": "compilation",
+    "publisherSource": "https://www.nippon-animation.co.jp/news/information/20066/",
+    "review": {
+      "result": "region_blocked",
+      "checkedAt": "2026-12-09T17:01:54Z"
+    }
+  },
+  {
+    "slug": "space-sagittarius",
+    "titleJa": "宇宙船サジタリウス 第40〜42話",
+    "sourceUrl": "https://www.youtube.com/watch?v=R8838pyTKpU",
+    "seasonNumber": 1,
+    "episodeNumber": null,
+    "contentType": "compilation",
+    "publisherSource": "https://www.nippon-animation.co.jp/news/information/20066/",
+    "review": {
+      "result": "region_blocked",
+      "checkedAt": "2026-12-09T17:01:54Z"
+    }
+  },
+  {
+    "slug": "space-sagittarius",
+    "titleJa": "宇宙船サジタリウス 第43〜45話",
+    "sourceUrl": "https://www.youtube.com/watch?v=31YoFAGRwNA",
+    "seasonNumber": 1,
+    "episodeNumber": null,
+    "contentType": "compilation",
+    "publisherSource": "https://www.nippon-animation.co.jp/news/information/20066/",
+    "review": {
+      "result": "region_blocked",
+      "checkedAt": "2026-12-09T17:01:54Z"
+    }
+  },
+  {
+    "slug": "space-sagittarius",
+    "titleJa": "宇宙船サジタリウス 第46〜48話",
+    "sourceUrl": "https://www.youtube.com/watch?v=SbiXbIYW0Ek",
+    "seasonNumber": 1,
+    "episodeNumber": null,
+    "contentType": "compilation",
+    "publisherSource": "https://www.nippon-animation.co.jp/news/information/20066/",
+    "review": {
+      "result": "region_blocked",
+      "checkedAt": "2026-12-09T17:01:54Z"
+    }
+  },
+  {
+    "slug": "space-sagittarius",
+    "titleJa": "宇宙船サジタリウス 第58〜60話",
+    "sourceUrl": "https://www.youtube.com/watch?v=2Rl23UwJrz8",
+    "seasonNumber": 1,
+    "episodeNumber": null,
+    "contentType": "compilation",
+    "publisherSource": "https://www.nippon-animation.co.jp/news/information/20066/",
+    "review": {
+      "result": "region_blocked",
+      "checkedAt": "2026-12-09T17:01:54Z"
+    }
+  },
+  {
+    "slug": "space-sagittarius",
+    "titleJa": "宇宙船サジタリウス 第61〜63話",
+    "sourceUrl": "https://www.youtube.com/watch?v=gYgVsZtOgHM",
+    "seasonNumber": 1,
+    "episodeNumber": null,
+    "contentType": "compilation",
+    "publisherSource": "https://www.nippon-animation.co.jp/news/information/20066/",
+    "review": {
+      "result": "region_blocked",
+      "checkedAt": "2026-12-09T17:01:54Z"
+    }
+  },
+  {
+    "slug": "space-sagittarius",
+    "titleJa": "宇宙船サジタリウス 第67〜69話",
+    "sourceUrl": "https://www.youtube.com/watch?v=uxQQcOJkVMA",
+    "seasonNumber": 1,
+    "episodeNumber": null,
+    "contentType": "compilation",
+    "publisherSource": "https://www.nippon-animation.co.jp/news/information/20066/",
+    "review": {
+      "result": "region_blocked",
+      "checkedAt": "2026-12-09T17:01:54Z"
+    }
+  },
+  {
+    "slug": "rilakkuma-2026",
+    "sourceUrl": "https://www.youtube.com/watch?v=-e3Wy6QWn5I",
+    "titleJa": "リラックマ 第1話",
+    "seasonNumber": 1,
+    "episodeNumber": 1,
+    "contentType": "full_episode",
+    "publisherSource": "https://www.rilakkuma-anime.com/",
+    "review": {
+      "result": "played",
+      "checkedAt": "2026-12-09T17:01:54Z",
+      "channelId": "UC14QT5j2nQI8lKBCGtrrBQA",
+      "durationSeconds": 90
+    }
+  },
+  {
+    "slug": "rilakkuma-2026",
+    "sourceUrl": "https://www.youtube.com/watch?v=1Q3gPT3Qzzo",
+    "titleJa": "リラックマ 第1〜6話 一挙配信",
+    "seasonNumber": 1,
+    "episodeNumber": null,
+    "contentType": "compilation",
+    "publisherSource": "https://www.rilakkuma-anime.com/",
+    "review": {
+      "result": "played",
+      "checkedAt": "2026-12-09T17:01:54Z",
+      "channelId": "UC14QT5j2nQI8lKBCGtrrBQA",
+      "durationSeconds": 360
     }
   }
 ]

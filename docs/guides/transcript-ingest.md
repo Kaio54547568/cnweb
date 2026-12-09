@@ -1,0 +1,37 @@
+# Transcript YouTube trên PostgreSQL local
+
+## Dữ liệu và luồng xử lý
+
+`Episode` giữ liên kết video và khoảng thời gian của tập. `SubtitleRevision` giữ nguồn, ngôn ngữ, checksum, tài liệu quyền, dữ liệu gốc và các bản sửa. `SubtitleLine` giữ mốc thời gian tương đối, lời Nhật, bản dịch Việt và dữ liệu từ vựng/ruby của Sudachi. BFF và NestJS lấy bản đã xuất bản từ PostgreSQL. Màn đọc không yêu cầu IFrame và vẫn dùng các quy tắc xem thử/thành viên.
+
+Migration `20261210000000_transcript_ingest` thêm cột vào `subtitle_revisions` và bảng `transcript_ingest`. Bảng mới giữ trạng thái discovery, job được duyệt, số lần thử, thời điểm thử lại và lỗi. Import dữ liệu và cập nhật trạng thái cùng một giao dịch. Các job chỉ được ghi bản nháp đầu tiên, khóa theo episode và dùng lại `Editorial.replaceDraft`. Muốn sửa hoặc thay nội dung sau đó, dùng CMS và cung cấp đúng bản nháp hiện hành. Bộ nhập giữ nguyên dữ liệu nguồn trong provenance. Nếu `timeline` là `video`, mỗi câu chỉ giữ phần giao với khoảng của tập và được đổi sang timestamp tương đối.
+
+### Vận hành
+
+Dùng `DATABASE_URL` của PostgreSQL local hiện có. Cấu hình mẫu của repo nằm tại `apps/api/.env.example` và Compose sử dụng volume `postgres-data`. CLI giới hạn kết nối tới PostgreSQL local. Triển khai migration bằng `pnpm --filter @cnweb/api db:migrate:deploy`. Dùng NestJS worker hiện có cho Sudachi và token từ vựng. Job nhập dùng chính PostgreSQL, tiếp tục từ bản ghi còn chờ và thực hiện tối đa 5 lần thử tự động cùng khoảng chờ tăng dần.
+
+```sh
+pnpm --filter @cnweb/api transcript:batch discover
+pnpm --filter @cnweb/api transcript:batch queue <episode-id> <job.json>
+pnpm --filter @cnweb/api transcript:batch run
+pnpm --filter @cnweb/api transcript:batch retry <episode-id>
+pnpm --filter @cnweb/api transcript:batch report
+```
+
+1. `discover` kiểm tra cờ phụ đề của video và danh sách track tiếng Nhật qua YouTube Data API. Dùng `YOUTUBE_API_KEY` hoặc `YOUTUBE_CAPTIONS_TOKEN` để xác thực. Track chuẩn đứng trước ASR. Có track là kết quả phát hiện. HTTP 401, 403 hoặc 404 trên danh sách track được lưu là cần quyền. `NO_CAPTIONS` chỉ dùng khi yêu cầu danh sách thành công và không có track Nhật phù hợp. [YouTube captions.list](https://developers.google.com/youtube/data/reference/rest/v3/captions/list?hl=en)
+2. `queue` nhận JSON có `sourceType`, `sourceUrl`, `rightsUrl`, `reviewer`, `language: "ja"`, `timeline: "video" | "episode"` và `format: "srt" | "vtt" | "json"`. Với file hoặc JSON dùng `inputFile` hoặc `content`. JSON dùng dạng CMS `{ "cues": [{"startMs":500,"endMs":1000,"text":"こんにちは","translation":"Xin chào"}] }`. Với `YOUTUBE`, worker kiểm tra lại track rồi gọi `captions.download` qua OAuth. Tài khoản cần được cấp quyền tương ứng, và quyền sử dụng văn bản phải được ghi trong hồ sơ hàng chờ. [YouTube captions.download](https://developers.google.com/youtube/data/reference/rest/v3/captions/download)
+3. Các nguồn file, JSON được cấp phép và ghi tay dùng `FILE`, `LICENSED_JSON` hoặc `MANUAL`. Có thể nhập thủ công trong CMS. Với âm thanh được phép và không có transcript phù hợp, dùng Whisper trong `apps/transcript` trên file nguồn đã được cấp phép, rồi nhập kết quả qua `AUTHORIZED_ASR` với `asrReason`. Giữ nguyên nội dung gốc. Bản dịch Nhật–Việt có thể đến từ JSON do pipeline hiện có chuẩn bị trên nội dung được phép xử lý, hoặc được biên tập trong CMS. Hàng chờ nhập không tự gửi nội dung tới dịch vụ dịch bên ngoài. [Pipeline hiện có](../../apps/transcript/README.md)
+4. Sau khi nhập, trạng thái `IMPORTED` nghĩa là câu đã được lưu. Worker ghi token Sudachi rồi đưa vào `REVIEW_REQUIRED`. Gắn hồ sơ quyền cho bản nháp bằng `anime:catalog rights`, kiểm tra bản dịch và publish qua CMS. Với video không nhúng được, bản đã được cấp quyền vẫn đọc được. Nếu nguồn đã xác nhận chỉ xem trên YouTube, từng mốc dẫn tới YouTube và giao diện ghi rõ chế độ đọc không đồng bộ tự động.
+
+## Kết quả thực tế ngày 10/12/2026
+
+Kết nối demo với PostgreSQL 18 local `127.0.0.1:55439/cnweb_anime_demo`. Database và cổng giữ nguyên. Đã sao lưu trước migration và chuyển data directory của cụm demo từ vùng tạm sang `/home/phong/.local/share/cnweb-postgres-55439` trên WSL để giữ dữ liệu khi WSL khởi động lại. Không tạo database mới. Có thể mở lại cụm local bằng `pg_ctl` với thư mục này nếu máy được khởi động lại.
+
+| Video ID / nguồn | Phụ đề Nhật trên YouTube | Quyền nhập | Segment | Trạng thái DB | Giao diện |
+| --- | --- | --- | ---: | --- | --- |
+| Chiikawa: `pbQQAwSQUX4`, `i6d3K6ln-d4`, `a7cwqxmn7rY`, `l9IAr7WY-Xk`, `cE8wVmwY7VY`, `wAbhvv5Xhbc`, `pj41oa9VtoU` | Chưa kiểm tra qua captions API | Chưa có hồ sơ | 0 mỗi video | `NOT_CHECKED`, chưa nhập | 7 video phát được, chưa có phụ đề học tập |
+| Conan: `RtJCQk-dSnQ`, `y4dRWQKJrYs`, `DO3SispKNPU`, `tGGIWKkkPns`, `RAtd-PsXeLk`, `g_k3mx_fHFY`, `pD5ZzIAeKmc` | Chưa kiểm tra qua captions API | Chưa có hồ sơ | 0 mỗi video | `NOT_CHECKED`, chưa nhập | Chưa có học liệu công bố |
+| Space Sagittarius: `3rA2G1pTOpI`, `Fp-kHTAnQik`, `GkJRL5upWQs`, `SHQ3Xw1d-JY`, `sy_x1XMExMY`, `8NuRzEYVqA0`, `R8838pyTKpU`, `31YoFAGRwNA`, `SbiXbIYW0Ek`, `2Rl23UwJrz8`, `gYgVsZtOgHM`, `uxQQcOJkVMA` | Chưa kiểm tra qua captions API | Chưa có hồ sơ | 0 mỗi video | `NOT_CHECKED`, chưa nhập | Chưa có học liệu công bố |
+| Hội thoại Kansai do dự án tự viết, mã nguồn local `local:demo-kansai-01` | Nguồn SRT trong repo | Fixture gốc cho kiểm thử local | 13 | `PUBLISHED`, mốc từ 500 đến 44.000 ms, 13 dòng có token Sudachi và bản dịch | Đã mở chế độ đọc sau khi khởi động lại |
+
+Môi trường thiếu API key và OAuth cho captions YouTube. Chưa tải, nhập hoặc công bố transcript của các video anime trên. Kiểm thử SRT dùng [lời thoại do dự án tự viết](../../apps/transcript/scripts/make_demo.py) và [bản dịch trong repo](../../apps/transcript/scripts/demo_fixture.json). Dữ liệu lưu trong `transcript_ingest`, `subtitle_revisions`, `subtitle_cues`, `subtitle_lines` và liên kết bằng `episodes`. Truy vấn Prisma và BFF sau restart vẫn trả cùng mã revision và 13 câu. Trình duyệt hiển thị lời thoại và bản dịch trong chế độ đọc, không tải IFrame hay transcript YouTube.

@@ -271,7 +271,7 @@ test('catalog and learning expose card metadata', async () => {
     const editorial = new Editorial(db);
     const publication = { draftId: unverified.draftId, reviewed: true };
     await assert.rejects(editorial.publish(unverified.id, publication, randomUUID(), account.id),
-      { code: 'ANIME_VERIFICATION_REQUIRED' });
+      { code: 'ANIME_TRANSCRIPT_RIGHTS_REQUIRED' });
     await db.episode.update({ where: { id: unverified.id }, data: {
       animeStatus: 'PENDING_EDITORIAL', animeVerifiedUntil: future, publishedId: null,
     } });
@@ -333,6 +333,25 @@ test('catalog and learning expose card metadata', async () => {
     const afterExpiry = await db.episode.findUnique({ where: { id: segment.id }, include: { checkpoints: true } });
     assert.equal(afterExpiry.animeStatus, 'EXPIRED');
     assert.equal(afterExpiry.checkpoints[0].positionMs, 13000);
+
+    const blocked = await seedEpisode(db, {
+      title: 'Transcript-only', seriesId: anime.id, episodeNumber: 8, visibility: 'SAMPLE', animeStatus: 'UNAVAILABLE',
+    }, false);
+    const textInput = { expectedDraftId: null, format: 'json', content: {
+      cues: [{ startMs: 100, endMs: 1500, text: 'こんにちは', translation: 'Xin chào' }],
+    } };
+    const source = { youtubeId: blocked.youtubeId, provenance: { sourceType: 'MANUAL', original: 'こんにちは' } };
+    await assert.rejects(editorial.replaceDraft(blocked.id, textInput, randomUUID(), null, source));
+    assert.equal(await db.subtitleRevision.count({ where: { episodeId: blocked.id } }), 0);
+    await db.transcriptIngest.create({ data: { episodeId: blocked.id, status: 'IMPORT_AUTHORIZED' } });
+    const textDraft = await editorial.replaceDraft(blocked.id, textInput, randomUUID(), null, source);
+    await assert.rejects(editorial.replaceDraft(blocked.id, textInput, randomUUID(), null, source), { code: 'REVISION_CONFLICT' });
+    await db.episode.update({ where: { id: blocked.id }, data: { animeTranscriptRights: { draftId: textDraft.id } } });
+    await editorial.publish(blocked.id, { draftId: textDraft.id, reviewed: true }, randomUUID(), account.id);
+    const persistedText = await (await request('/episodes/' + blocked.id)).json();
+    assert.equal(persistedText.youtubeId, null);
+    assert.equal(persistedText.cues[0].startMs, 100);
+    assert.equal(persistedText.cues[0].text, 'こんにちは');
 
 
     // Cue grammar notes and levels go through the JSON draft, publication and episode view.
