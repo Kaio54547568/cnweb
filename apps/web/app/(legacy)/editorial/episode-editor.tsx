@@ -570,6 +570,7 @@ export function EpisodeEditor({ initialPage, initialSeries, initialChannels }: {
             <EmbedCheck key={current.id} videoId={current.youtubeId} evidence={current.animeEvidence} />}
           {current.transcriptIngest && <p>Hàng chờ phụ đề {current.transcriptIngest.status} · {current.transcriptIngest.attempts} lần thử
             {current.transcriptIngest.lastError && ` · ${current.transcriptIngest.lastError}`}</p>}
+          <a href="/editorial/local-audio" className="underline">Thử ghi audio từ tệp local được cấp quyền</a>
           <p>
             <button type="button" onClick={() => { if (confirmDiscard()) void run(reloadDraft); }}>Tải lại bản nháp</button>{' '}
             <button type="button" disabled={!draft} onClick={downloadDraft}>Tải JSON bản đã lưu</button>{' '}

@@ -625,7 +625,7 @@ const WatchInner: React.FC<{ state: AppState; target: WatchTarget; isMobile: boo
                   <>
                     <a className="underline" href={externalTime(0)} target="_blank" rel="noreferrer">Mở video nguồn</a>
                     <p className="max-w-lg px-4 text-center text-xs">{externalMedia.attribution}{" "}
-                      <a className="underline" href={externalMedia.licenseUrl}>CC BY-SA 4.0</a>
+                      <a className="underline" href={externalMedia.licenseUrl}>Giấy phép Creative Commons</a>
                     </p>
                   </>
                 )}
@@ -643,7 +643,7 @@ const WatchInner: React.FC<{ state: AppState; target: WatchTarget; isMobile: boo
           </div>
           {externalMedia && licensedPlayable && (
             <p className="py-2 text-xs text-muted">{externalMedia.attribution}{" "}
-              <a className="underline" href={externalMedia.licenseUrl}>CC BY-SA 4.0</a>
+              <a className="underline" href={externalMedia.licenseUrl}>Giấy phép Creative Commons</a>
             </p>
           )}
           {detail.data?.subtitleStatus !== "SUBTITLE_READY" && detail.data && (

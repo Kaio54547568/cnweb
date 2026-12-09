@@ -35,10 +35,16 @@ Trong môi trường Python của `apps/transcript`, cài `faster-whisper`, rồ
 
 ```sh
 pnpm --filter @cnweb/api transcript:batch asr-check <episode-id>
-python apps/transcript/scripts/authorized-asr.py <authorized-media> <job.json> --source <source-url> --permission <rights-url> --reviewer <reviewer> --reason NO_CAPTIONS
+python apps/transcript/scripts/authorized-asr.py <authorized-media> <job.json> --source <source-url> --permission <rights-url> --reviewer <reviewer> --reason NO_CAPTIONS --source-start-seconds 0
 pnpm --filter @cnweb/api transcript:batch queue <episode-id> <job.json>
 pnpm --filter @cnweb/api transcript:batch run
 ```
+
+Có thể đưa media vào hàng chờ trực tiếp bằng cùng lệnh `queue`. Đặt `sourceType: "AUTHORIZED_ASR"`, `format: "json"`, `mediaPath` trỏ tới MP4, MP3, WAV hoặc WebM trên máy worker và `sourceStartSeconds` là mốc bắt đầu đã đối chiếu. Dùng `timeline: "video"` nếu mốc đó tính trên video gốc, hoặc `"episode"` nếu mốc đó tính trên đoạn học. `offsetMs` là hiệu chỉnh có dấu do biên tập viên nhập sau khi đối chiếu. Các mốc cuối được cắt theo giới hạn episode. Giữ file nguồn ở nguyên vị trí đến khi job hoàn tất. Worker dùng `PYTHON_BIN` và `FFMPEG_BIN` nếu đã cấu hình, in tiến độ vào console và lưu trạng thái, lần thử cùng lỗi vào `transcript_ingest`. Chạy lại `run` để xử lý job đến hạn.
+
+Trong CMS, biên tập viên có thể upload tối đa 100 MB từ localhost vào thư mục có sẵn do `CNWEB_ASR_UPLOAD_DIR` chỉ định. Thư mục cần nằm trên cùng máy với worker. Giao diện trả `mediaPath` để đưa vào job sau khi đối chiếu mốc bắt đầu. Giữ tệp cho đến khi hoàn tất job, sau đó xóa bản tải lên nếu không cần lưu để review. `AUTHORIZED_ASR_DEVICE` và `AUTHORIZED_ASR_MODEL` cho phép điều chỉnh phần cứng và model của job local.
+
+Thử nghiệm ghi audio chỉ bắt đầu sau khi chọn chính tab cnweb có tệp local và bật chia sẻ audio. Tệp WebM được lưu trên máy để biên tập viên đối chiếu thời điểm bắt đầu rồi đưa vào hàng chờ. Cần trình duyệt hỗ trợ Capture Handle, tab audio và MediaRecorder WebM. Quyền công bố transcript được duyệt riêng trên revision sau khi nhập.
 
 ### PostgreSQL và video YouTube
 

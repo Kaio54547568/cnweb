@@ -14,7 +14,8 @@ export function officialChannelUrl(value: Prisma.JsonValue | undefined) {
 function licensedSource(value: Prisma.JsonValue | undefined) {
   const external = (value as { licensedMedia?: { url?: unknown; attribution?: unknown; licenseUrl?: unknown } } | null)?.licensedMedia;
   if (typeof external?.url !== 'string' || typeof external.attribution !== 'string' ||
-      external.licenseUrl !== 'https://creativecommons.org/licenses/by-sa/4.0/') return null;
+      (external.licenseUrl !== 'https://creativecommons.org/licenses/by-sa/4.0/' &&
+       external.licenseUrl !== 'https://creativecommons.org/licenses/by/4.0/')) return null;
   const url = URL.parse(external.url);
   return url?.origin === 'https://upload.wikimedia.org' && url.pathname.startsWith('/wikipedia/commons/')
     ? { url: url.href, attribution: external.attribution, licenseUrl: external.licenseUrl } : null;

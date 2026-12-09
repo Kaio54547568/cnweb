@@ -3,7 +3,15 @@ const test = require('node:test');
 const { importCandidates } = require('../dist/anime-catalog');
 const { assessVideo, episodeCandidate, scanChannel, validateEvidence } = require('../dist/catalog/anime-verification');
 const { downloadJapaneseCaption, japaneseCaptions } = require('../dist/subtitles/youtube-captions');
-const { alignTranscript } = require('../dist/transcript-import');
+const { alignTranscript, alignAsrSource } = require('../dist/transcript-import');
+
+test('ASR uses verified source time and admin correction before clipping to the episode', () => {
+  const original = [{ startMs: 0, endMs: 1200, text: 'こんにちは' }];
+  assert.deepEqual(alignAsrSource(original), original);
+  const shifted = alignAsrSource(original, 50.2, -300);
+  assert.deepEqual(alignTranscript(shifted, 50_000, 51_000), [{ startMs: 0, endMs: 1000, text: 'こんにちは' }]);
+  assert.equal(original[0].startMs, 0);
+});
 const manifest = require('../prisma/anime-catalog.json');
 
 const evidence = {
