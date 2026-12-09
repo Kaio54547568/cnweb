@@ -53,6 +53,7 @@ test('verification handles removal, embed denial, territory restrictions, audio 
   assert.equal(assess(evidence, video).status, 'VERIFIED');
   assert.equal(assess(evidence, undefined).reason, 'not_public');
   assert.equal(assess(evidence, { ...video, status: { ...video.status, embeddable: false } }).reason, 'embed_disabled');
+  assert.equal(assess(evidence, { ...video, status: { ...video.status, embeddable: false } }).status, 'EXTERNAL_ONLY');
   assert.equal(assess(evidence, {
     ...video, contentDetails: { duration: 'PT1M31S', regionRestriction: { allowed: [] } },
   }).reason, 'region_blocked');
@@ -63,4 +64,13 @@ test('verification handles removal, embed denial, territory restrictions, audio 
   assert.equal(assess(evidence, {
     ...video, snippet: { ...video.snippet, defaultAudioLanguage: 'en' },
   }).reason, 'metadata_mismatch');
+});
+
+test('segments accept only verified bounds inside the source video and use relative duration', () => {
+  const segment = { ...evidence, contentType: 'segment', startSeconds: 20, endSeconds: 51 };
+  validateEvidence(segment);
+  assert.equal(assessVideo(segment, video, checkedAt).duration, 31);
+  assert.throws(() => validateEvidence({ ...segment, endSeconds: 92 }));
+  assert.throws(() => validateEvidence({ ...segment, endSeconds: undefined }));
+  validateEvidence({ ...evidence, contentType: 'compilation', episodeNumber: null });
 });

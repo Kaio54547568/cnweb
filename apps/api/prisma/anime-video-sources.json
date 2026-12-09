@@ -1,0 +1,278 @@
+[
+  {
+    "slug": "atashinchi",
+    "sourceUrl": "https://www.youtube.com/watch?v=4NB_z3N9ZrA",
+    "titleJa": "第1話〜第5話「だからそーじゃなくてっ」ほか",
+    "seasonNumber": 1,
+    "episodeNumber": null,
+    "contentType": "compilation",
+    "publisherSource": "https://www.scdigital.co.jp/news/20250602/3174/",
+    "review": {
+      "result": "private",
+      "checkedAt": "2026-12-09T14:52:37Z"
+    }
+  },
+  {
+    "slug": "shin-atashinchi",
+    "sourceUrl": "https://www.youtube.com/watch?v=KGCDEKQqhXY",
+    "titleJa": "第70話〜第72話「母のサプライズプレゼント」ほか",
+    "seasonNumber": 1,
+    "episodeNumber": null,
+    "contentType": "compilation",
+    "publisherSource": "https://www.scdigital.co.jp/news/20250602/3174/"
+  },
+  {
+    "slug": "atashinchi-next",
+    "sourceUrl": "https://www.youtube.com/watch?v=yV3TXO06ZyQ",
+    "titleJa": "あたしンちNEXT 1話〜10話",
+    "seasonNumber": 1,
+    "episodeNumber": null,
+    "contentType": "compilation",
+    "publisherSource": "https://www.scdigital.co.jp/news/20240515/2564/"
+  },
+  {
+    "slug": "space-sagittarius",
+    "sourceUrl": "https://www.youtube.com/watch?v=3rA2G1pTOpI",
+    "titleJa": "消えた美人教授を追え！",
+    "seasonNumber": 1,
+    "episodeNumber": 1,
+    "contentType": "segment",
+    "startSeconds": 0,
+    "endSeconds": 1492,
+    "expiresAt": "2027-01-19T18:00:00+09:00",
+    "publisherSource": "https://www.nippon-animation.co.jp/news/information/20066/",
+    "review": {
+      "result": "region_blocked",
+      "checkedAt": "2026-12-09T14:52:37Z"
+    }
+  },
+  {
+    "slug": "space-sagittarius",
+    "sourceUrl": "https://www.youtube.com/watch?v=3rA2G1pTOpI",
+    "titleJa": "謎の異星人！？シビップ現わる",
+    "seasonNumber": 1,
+    "episodeNumber": 2,
+    "contentType": "segment",
+    "startSeconds": 1492,
+    "endSeconds": 2985,
+    "expiresAt": "2027-01-19T18:00:00+09:00",
+    "publisherSource": "https://www.nippon-animation.co.jp/news/information/20066/",
+    "review": {
+      "result": "region_blocked",
+      "checkedAt": "2026-12-09T14:52:37Z"
+    }
+  },
+  {
+    "slug": "space-sagittarius",
+    "sourceUrl": "https://www.youtube.com/watch?v=3rA2G1pTOpI",
+    "titleJa": "追跡！トッピー危機一髪",
+    "seasonNumber": 1,
+    "episodeNumber": 3,
+    "contentType": "segment",
+    "startSeconds": 2985,
+    "expiresAt": "2027-01-19T18:00:00+09:00",
+    "publisherSource": "https://www.nippon-animation.co.jp/news/information/20066/",
+    "review": {
+      "result": "region_blocked",
+      "checkedAt": "2026-12-09T14:52:37Z"
+    }
+  },
+  {
+    "slug": "space-sagittarius",
+    "sourceUrl": "https://www.youtube.com/watch?v=Fp-kHTAnQik",
+    "titleJa": "宇宙船サジタリウス 第4〜6話",
+    "seasonNumber": 1,
+    "episodeNumber": null,
+    "contentType": "compilation",
+    "publisherSource": "https://www.nippon-animation.co.jp/news/information/20066/"
+  },
+  {
+    "slug": "space-sagittarius",
+    "sourceUrl": "https://www.youtube.com/watch?v=GkJRL5upWQs",
+    "titleJa": "宇宙船サジタリウス 第7〜9話",
+    "seasonNumber": 1,
+    "episodeNumber": null,
+    "contentType": "compilation",
+    "publisherSource": "https://www.nippon-animation.co.jp/news/information/20066/"
+  },
+  {
+    "slug": "space-sagittarius",
+    "sourceUrl": "https://www.youtube.com/watch?v=SHQ3Xw1d-JY",
+    "titleJa": "宇宙船サジタリウス 第10〜12話",
+    "seasonNumber": 1,
+    "episodeNumber": null,
+    "contentType": "compilation",
+    "publisherSource": "https://www.nippon-animation.co.jp/news/information/20066/"
+  },
+  {
+    "slug": "space-sagittarius",
+    "sourceUrl": "https://www.youtube.com/watch?v=sy_x1XMExMY",
+    "titleJa": "宇宙船サジタリウス 第25〜27話",
+    "seasonNumber": 1,
+    "episodeNumber": null,
+    "contentType": "compilation",
+    "publisherSource": "https://www.nippon-animation.co.jp/news/information/20066/"
+  },
+  {
+    "slug": "detective-conan",
+    "sourceUrl": "https://www.youtube.com/watch?v=RtJCQk-dSnQ",
+    "titleJa": "ジェットコースター殺人事件",
+    "seasonNumber": 1,
+    "episodeNumber": 1,
+    "contentType": "full_episode",
+    "review": {
+      "result": "region_blocked",
+      "checkedAt": "2026-12-09T14:52:37Z"
+    }
+  },
+  {
+    "slug": "detective-conan",
+    "sourceUrl": "https://www.youtube.com/watch?v=y4dRWQKJrYs",
+    "titleJa": "アイドル密室殺人事件",
+    "seasonNumber": 1,
+    "episodeNumber": 3,
+    "contentType": "full_episode"
+  },
+  {
+    "slug": "detective-conan",
+    "sourceUrl": "https://www.youtube.com/watch?v=tGGIWKkkPns",
+    "titleJa": "大捜索九つのドア",
+    "seasonNumber": 5,
+    "episodeNumber": 182,
+    "contentType": "full_episode"
+  },
+  {
+    "slug": "chiikawa",
+    "sourceUrl": "https://www.youtube.com/watch?v=pbQQAwSQUX4",
+    "titleJa": "かためのプリン／ホットケーキ",
+    "seasonNumber": 1,
+    "episodeNumber": 1,
+    "contentType": "full_episode",
+    "publisherSource": "https://www.fujitv.co.jp/sns/",
+    "review": {
+      "result": "played",
+      "checkedAt": "2026-12-09T14:52:37Z",
+      "channelId": "UCrrsHarrLoiLTqu1LHxDJpw",
+      "durationSeconds": 90
+    }
+  },
+  {
+    "slug": "chiikawa",
+    "sourceUrl": "https://www.youtube.com/watch?v=i6d3K6ln-d4",
+    "titleJa": "スフィンクス／ほんものだ",
+    "seasonNumber": 1,
+    "episodeNumber": 2,
+    "contentType": "full_episode",
+    "publisherSource": "https://www.fujitv.co.jp/sns/",
+    "review": {
+      "result": "played",
+      "checkedAt": "2026-12-09T14:52:37Z",
+      "channelId": "UCrrsHarrLoiLTqu1LHxDJpw",
+      "durationSeconds": 90
+    }
+  },
+  {
+    "slug": "chiikawa",
+    "sourceUrl": "https://www.youtube.com/watch?v=pj41oa9VtoU",
+    "titleJa": "第111〜114話「すき焼き」編",
+    "seasonNumber": 1,
+    "episodeNumber": null,
+    "contentType": "compilation",
+    "expiresAt": "2026-12-11T07:59:00+09:00",
+    "publisherSource": "https://www.fujitv.co.jp/sns/",
+    "review": {
+      "result": "played",
+      "checkedAt": "2026-12-09T14:52:37Z",
+      "channelId": "UCrrsHarrLoiLTqu1LHxDJpw",
+      "durationSeconds": 270
+    }
+  },
+  {
+    "slug": "chiikawa",
+    "titleJa": "イカ／パイシチュー",
+    "episodeNumber": 3,
+    "sourceUrl": "https://www.youtube.com/watch?v=a7cwqxmn7rY",
+    "seasonNumber": 1,
+    "contentType": "full_episode",
+    "publisherSource": "https://www.fujitv.co.jp/sns/",
+    "review": {
+      "result": "played",
+      "checkedAt": "2026-12-09T14:52:37Z",
+      "channelId": "UCrrsHarrLoiLTqu1LHxDJpw",
+      "durationSeconds": 90
+    }
+  },
+  {
+    "slug": "chiikawa",
+    "titleJa": "おかし買えたよ",
+    "episodeNumber": 126,
+    "sourceUrl": "https://www.youtube.com/watch?v=wAbhvv5Xhbc",
+    "seasonNumber": 1,
+    "contentType": "full_episode",
+    "expiresAt": "2026-12-15T07:59:00+09:00",
+    "publisherSource": "https://www.fujitv.co.jp/sns/",
+    "review": {
+      "result": "played",
+      "checkedAt": "2026-12-09T14:52:37Z",
+      "channelId": "UCrrsHarrLoiLTqu1LHxDJpw",
+      "durationSeconds": 90
+    }
+  },
+  {
+    "slug": "chiikawa",
+    "sourceUrl": "https://www.youtube.com/watch?v=l9IAr7WY-Xk",
+    "titleJa": "ブロッコリー／ピザまん",
+    "seasonNumber": 1,
+    "episodeNumber": 4,
+    "contentType": "full_episode",
+    "publisherSource": "https://www.fujitv.co.jp/sns/",
+    "review": {
+      "result": "played",
+      "checkedAt": "2026-12-09T14:56:06Z",
+      "channelId": "UCrrsHarrLoiLTqu1LHxDJpw",
+      "durationSeconds": 90
+    }
+  },
+  {
+    "slug": "chiikawa",
+    "sourceUrl": "https://www.youtube.com/watch?v=cE8wVmwY7VY",
+    "titleJa": "チャリメラ／チャルメラ",
+    "seasonNumber": 1,
+    "episodeNumber": 5,
+    "contentType": "full_episode",
+    "publisherSource": "https://www.fujitv.co.jp/sns/",
+    "review": {
+      "result": "played",
+      "checkedAt": "2026-12-09T14:56:06Z",
+      "channelId": "UCrrsHarrLoiLTqu1LHxDJpw",
+      "durationSeconds": 90
+    }
+  },
+  {
+    "slug": "chiikawa",
+    "sourceUrl": "https://www.youtube.com/watch?v=lKaBeQUopwA",
+    "titleJa": "ヒカマーズ制裁②",
+    "seasonNumber": 1,
+    "episodeNumber": 125,
+    "contentType": "full_episode",
+    "publisherSource": "https://www.fujitv.co.jp/sns/"
+  },
+  {
+    "slug": "detective-conan",
+    "sourceUrl": "https://www.youtube.com/watch?v=DO3SispKNPU",
+    "titleJa": "バレンタイン殺人事件",
+    "seasonNumber": 1,
+    "episodeNumber": 6,
+    "contentType": "full_episode"
+  },
+  {
+    "slug": "chiikawa",
+    "sourceUrl": "https://www.youtube.com/watch?v=RGj7oFO28-I",
+    "titleJa": "第41〜43、123〜125話「郎」編",
+    "seasonNumber": 1,
+    "episodeNumber": null,
+    "contentType": "compilation",
+    "expiresAt": "2026-10-30T07:59:00+09:00",
+    "publisherSource": "https://www.fujitv.co.jp/sns/"
+  }
+]

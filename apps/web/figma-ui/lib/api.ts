@@ -94,6 +94,11 @@ export interface ApiEpisode {
   episodeNumber: number | null;
   seasonNumber: number;
   sourceUrl: string | null;
+  youtubeUrl: string | null;
+  startSeconds: number;
+  endSeconds: number | null;
+  videoStatus: "VIDEO_PLAYABLE" | "VIDEO_EXTERNAL_ONLY" | "VIDEO_PENDING_VERIFICATION" | "VIDEO_UNAVAILABLE";
+  subtitleStatus: "SUBTITLE_READY" | "SUBTITLE_PENDING" | "SUBTITLE_NOT_AVAILABLE";
   seriesTitle: string | null;
   seriesSlug: string | null;
   channelName: string | null;
@@ -112,6 +117,7 @@ export interface ApiSeries {
   titleEn: string | null;
   animeNarrative: "SERIALIZED" | "EPISODIC" | "MIXED" | null;
   animeJlpt: string[];
+  availability?: ApiEpisode["videoStatus"];
   sourceUrl: string | null;
   language: string;
   level: string | null;
@@ -154,7 +160,7 @@ export interface ApiCue {
 }
 export interface ApiEpisodeDetail extends ApiEpisode {
   youtubeId: string;
-  revisionId: string;
+  revisionId: string | null;
   cues: ApiCue[];
 }
 

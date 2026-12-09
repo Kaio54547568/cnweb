@@ -11,19 +11,38 @@ export function officialChannelUrl(value: Prisma.JsonValue | undefined) {
 
 export const episodeCardSelect = {
   id: true, title: true, youtubeId: true, visibility: true, episodeNumber: true, durationMs: true,
-  level: true, genre: true, seasonNumber: true, animeEvidence: true,
+  level: true, genre: true, seasonNumber: true, animeEvidence: true, animeStatus: true,
+  animeVerifiedUntil: true, animeExpiresAt: true, startSeconds: true, endSeconds: true, publishedId: true, draftId: true,
   series: { select: { slug: true, title: true, level: true, genre: true, channel: { select: { name: true } } } },
   channel: { select: { name: true } },
 } satisfies Prisma.EpisodeSelect;
 
 type EpisodeRow = Prisma.EpisodeGetPayload<{ select: typeof episodeCardSelect }>;
 
+export function videoStatus({ animeStatus, animeVerifiedUntil, animeExpiresAt }: Pick<EpisodeRow,
+  'animeStatus' | 'animeVerifiedUntil' | 'animeExpiresAt'>, now = new Date()) {
+  if (!animeStatus) return 'VIDEO_PLAYABLE';
+  if (animeExpiresAt && animeExpiresAt <= now) return 'VIDEO_UNAVAILABLE';
+  if (animeVerifiedUntil && animeVerifiedUntil > now) {
+    if (animeStatus === 'EXTERNAL_ONLY') return 'VIDEO_EXTERNAL_ONLY';
+    if (['VERIFIED', 'PENDING_EDITORIAL', 'PUBLISHED'].includes(animeStatus)) return 'VIDEO_PLAYABLE';
+  }
+  return ['PENDING_VERIFICATION', 'VERIFIED', 'PENDING_EDITORIAL', 'PUBLISHED', 'EXTERNAL_ONLY'].includes(animeStatus)
+    ? 'VIDEO_PENDING_VERIFICATION' : 'VIDEO_UNAVAILABLE';
+}
+
 /** Flat episode metadata shared by the catalog, series and learning views. */
-export function episodeMeta({ youtubeId, series, channel, level, genre, animeEvidence, ...episode }: EpisodeRow) {
+export function episodeMeta({ youtubeId, series, channel, level, genre, animeEvidence, animeStatus,
+  animeVerifiedUntil, animeExpiresAt, publishedId, draftId, ...episode }: EpisodeRow) {
+  const status = videoStatus({ animeStatus, animeVerifiedUntil, animeExpiresAt });
   return {
     ...episode,
     thumbnailUrl: youtubeThumbnail(youtubeId),
     sourceUrl: officialChannelUrl(animeEvidence),
+    youtubeUrl: animeStatus && (status === 'VIDEO_PLAYABLE' || status === 'VIDEO_EXTERNAL_ONLY')
+      ? `https://www.youtube.com/watch?v=${youtubeId}&t=${episode.startSeconds}s` : null,
+    videoStatus: status,
+    subtitleStatus: publishedId ? 'SUBTITLE_READY' : draftId ? 'SUBTITLE_PENDING' : 'SUBTITLE_NOT_AVAILABLE',
     seriesTitle: series?.title ?? null,
     seriesSlug: series?.slug ?? null,
     channelName: series?.channel?.name ?? channel?.name ?? null,

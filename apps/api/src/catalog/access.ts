@@ -17,8 +17,18 @@ export function legacyEpisode(): Prisma.EpisodeWhereInput {
 
 export function readableEpisodes(member: boolean): Prisma.EpisodeWhereInput {
   return {
-    publishedId: { not: null },
-    AND: [{ OR: [legacyEpisode(), { ...animeVerifiedAt(), animeStatus: AnimeStatus.PUBLISHED }] }],
+    AND: [{ OR: [{ ...legacyEpisode(), publishedId: { not: null } }, animeVerifiedAt()] }],
     ...(member ? {} : { visibility: EpisodeVisibility.SAMPLE }),
   };
+}
+
+export function listedEpisodes(): Prisma.EpisodeWhereInput {
+  const now = new Date();
+  return { AND: [{ OR: [
+    readableEpisodes(true),
+    { animeStatus: AnimeStatus.EXTERNAL_ONLY, animeVerifiedUntil: { gt: now },
+      OR: [{ animeExpiresAt: null }, { animeExpiresAt: { gt: now } }] },
+    { animeStatus: { notIn: [AnimeStatus.DISCOVERED, AnimeStatus.REJECTED], not: null },
+      animeEvidence: { not: Prisma.DbNull } },
+  ] }] };
 }

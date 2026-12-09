@@ -93,6 +93,7 @@ enum AnimeStatus {
   PUBLISHED
   EXPIRED
   UNAVAILABLE
+  EXTERNAL_ONLY
   REJECTED
 }
 
@@ -128,6 +129,8 @@ model Episode {
   channel            Channel? @relation(fields: [channelId], references: [id])
   episodeNumber      Int? @map("episode_number")
   seasonNumber       Int @default(1) @map("season_number")
+  startSeconds       Int @default(0) @map("start_seconds")
+  endSeconds         Int? @map("end_seconds")
   animeStatus        AnimeStatus? @map("anime_status")
   animeVerifiedUntil DateTime? @map("anime_verified_until")
   animeExpiresAt     DateTime? @map("anime_expires_at")

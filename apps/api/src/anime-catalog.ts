@@ -1,5 +1,6 @@
 import { AnimeNarrative, AnimeStatus, JlptLevel, Prisma, PrismaClient } from '@prisma/client';
 import { readFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
 import { assessVideo, discoverUploads, EpisodeEvidence, fetchVideo, httpsSource, validateEvidence } from './catalog/anime-verification';
 import { isUuid } from './subtitles/input';
 
@@ -12,6 +13,90 @@ interface Candidate {
   synopsisVi: string;
   estimatedJlpt: JlptLevel[];
   narrativeType: AnimeNarrative;
+}
+
+interface VideoSource {
+  slug: string;
+  sourceUrl: string;
+  titleJa: string;
+  seasonNumber: number;
+  episodeNumber: number | null;
+  startSeconds?: number;
+  endSeconds?: number;
+  expiresAt?: string;
+  publisherSource?: string;
+  contentType: EpisodeEvidence['contentType'];
+  review?: {
+    result: 'played' | 'region_blocked' | 'private';
+    checkedAt: string;
+    channelId?: string;
+    durationSeconds?: number;
+  };
+}
+
+async function importVideoSources(db: PrismaClient, sources: VideoSource[]) {
+  const series = await db.series.findMany({
+    where: { slug: { in: sources.map(({ slug }) => slug) }, animeNarrative: { not: null } },
+    select: { id: true, slug: true },
+  });
+  const bySlug = new Map(series.map(({ slug, id }) => [slug, id]));
+  const data = sources.flatMap((source) => {
+    const url = new URL(source.sourceUrl);
+    const youtubeId = url.searchParams.get('v');
+    if (url.origin !== 'https://www.youtube.com' || url.pathname !== '/watch' || !youtubeId || !/^[\w-]{11}$/.test(youtubeId)) {
+      throw new Error('Expected a canonical YouTube watch link');
+    }
+    const seriesId = bySlug.get(source.slug);
+    if (!seriesId) return [];
+    const hash = createHash('sha256').update(JSON.stringify([source.slug, youtubeId, source.episodeNumber, source.seasonNumber]))
+      .digest('hex');
+    const id = `${hash.slice(0, 8)}-${hash.slice(8, 12)}-8${hash.slice(13, 16)}-a${hash.slice(17, 20)}-${hash.slice(20, 32)}`;
+    return [{
+      id, seriesId, youtubeId, title: source.titleJa, seasonNumber: source.seasonNumber, episodeNumber: source.episodeNumber,
+      startSeconds: source.startSeconds ?? 0, endSeconds: source.endSeconds,
+      ...(source.expiresAt && { animeExpiresAt: new Date(source.expiresAt) }),
+      animeStatus: AnimeStatus.PENDING_VERIFICATION, visibility: 'SAMPLE' as const,
+      animeEvidence: { candidate: { ...source }, reason: 'region_unverified' },
+    }];
+  });
+  const { count } = await db.episode.createMany({ data, skipDuplicates: true });
+  let reviewsApplied = 0;
+  for (const { id, youtubeId, animeEvidence } of data) {
+    const source = animeEvidence.candidate;
+    const review = source.review;
+    if (!review) continue;
+    const checkedAt = Date.parse(review.checkedAt);
+    const expires = source.expiresAt ? Date.parse(source.expiresAt) : Infinity;
+    const validUntil = Math.min(checkedAt + 7 * 86400000, expires);
+    if (checkedAt > Date.now() || !(validUntil > Date.now())) continue;
+    let evidence: EpisodeEvidence | undefined;
+    if (review.result === 'played') {
+      evidence = {
+        youtubeId, channelId: review.channelId ?? '', publisherSource: source.publisherSource ?? '',
+        episodeSource: source.sourceUrl, reviewer: 'cnweb IFrame review (VN)', originalAudio: 'ja',
+        contentType: source.contentType, seasonNumber: source.seasonNumber, episodeNumber: source.episodeNumber,
+        ...(source.startSeconds !== undefined && { startSeconds: source.startSeconds }),
+        ...(source.endSeconds !== undefined && { endSeconds: source.endSeconds }),
+        durationSeconds: review.durationSeconds ?? 0, vietnamPlaybackCheckedAt: review.checkedAt,
+        ...(source.expiresAt && { expiresAt: source.expiresAt }),
+      };
+      validateEvidence(evidence);
+    }
+    const updated = await db.episode.updateMany({
+      where: { id, youtubeId, animeStatus: AnimeStatus.PENDING_VERIFICATION,
+        animeEvidence: { path: ['reason'], equals: 'region_unverified' } },
+      data: {
+        animeStatus: evidence ? AnimeStatus.VERIFIED : AnimeStatus.UNAVAILABLE,
+        animeVerifiedUntil: evidence ? new Date(validUntil) : null,
+        durationMs: evidence ? (evidence.contentType === 'segment'
+          ? evidence.endSeconds! - evidence.startSeconds! : evidence.durationSeconds) * 1000 : undefined,
+        animeEvidence: JSON.parse(JSON.stringify({ candidate: source, evidence, checkedAt: review.checkedAt,
+          method: 'youtube_iframe_vn', reason: review.result })),
+      },
+    });
+    reviewsApplied += updated.count;
+  }
+  return { imported: count, skipped: sources.length - count, reviewsApplied };
 }
 
 export async function importCandidates(db: PrismaClient, entries: Candidate[]) {
@@ -44,6 +129,7 @@ async function applyVerification(db: PrismaClient, episodeId: string, evidence: 
     const row = await tx.episode.findUniqueOrThrow({
       where: { id: episodeId },
       select: { youtubeId: true, animeStatus: true, animeEvidence: true, publishedId: true,
+        startSeconds: true, endSeconds: true,
         series: { select: { animeNarrative: true } } },
     });
     if (row.youtubeId !== evidence.youtubeId || !row.series?.animeNarrative) {
@@ -51,6 +137,10 @@ async function applyVerification(db: PrismaClient, episodeId: string, evidence: 
     }
     if (priorEvidence !== undefined && JSON.stringify(priorEvidence) !== JSON.stringify(row.animeEvidence)) {
       throw new Error('Evidence changed during revalidation. Repeat the check.');
+    }
+    if (row.publishedId && (row.startSeconds !== (evidence.startSeconds ?? 0) ||
+        row.endSeconds !== (evidence.endSeconds ?? null))) {
+      throw new Error('Review existing transcript timing before editing published segment bounds');
     }
     const status = result.status === AnimeStatus.VERIFIED
       ? (row.publishedId && row.animeStatus === AnimeStatus.PUBLISHED ? AnimeStatus.PUBLISHED : AnimeStatus.PENDING_EDITORIAL)
@@ -61,11 +151,14 @@ async function applyVerification(db: PrismaClient, episodeId: string, evidence: 
         animeStatus: status,
         animeVerifiedUntil: result.validUntil ?? null,
         animeExpiresAt: evidence.expiresAt ? new Date(evidence.expiresAt) : null,
-        animeEvidence: JSON.parse(JSON.stringify({ evidence, checkedAt: checkedAt.toISOString(), reason: result.reason })),
+        animeEvidence: JSON.parse(JSON.stringify({ evidence, checkedAt: checkedAt.toISOString(), reason: result.reason,
+          publishedAt: result.publishedAt ?? null })),
         ...(result.duration && {
           durationMs: result.duration * 1000,
           seasonNumber: evidence.seasonNumber,
           episodeNumber: evidence.episodeNumber,
+          startSeconds: evidence.startSeconds ?? 0,
+          endSeconds: evidence.endSeconds ?? null,
         }),
       },
     });
@@ -98,13 +191,14 @@ async function main() {
   if (action === 'discover' && episodeId) {
     const key = process.env.YOUTUBE_API_KEY;
     if (!key) throw new Error('Set YOUTUBE_API_KEY in the process environment');
-    console.log(JSON.stringify(await discoverUploads(episodeId, key), null, 2));
+    console.log(JSON.stringify(await discoverUploads(episodeId, key, file), null, 2));
     return;
   }
   const db = new PrismaClient();
   try {
     if (action === 'import') {
       console.log(await importCandidates(db, JSON.parse(await readFile('prisma/anime-catalog.json', 'utf8'))));
+      console.log({ episodes: await importVideoSources(db, JSON.parse(await readFile('prisma/anime-video-sources.json', 'utf8'))) });
     } else if (action === 'report') {
       console.log(JSON.stringify(await db.series.findMany({
         where: { animeNarrative: { not: null } },
@@ -124,7 +218,7 @@ async function main() {
         return;
       }
       const rows = await db.episode.findMany({
-        where: { animeEvidence: { not: Prisma.DbNull } },
+        where: { animeEvidence: { path: ['evidence', 'youtubeId'], not: Prisma.AnyNull } },
         select: { id: true, animeEvidence: true },
       });
       for (const row of rows) {

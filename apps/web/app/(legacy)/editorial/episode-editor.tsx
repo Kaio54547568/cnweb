@@ -1,11 +1,12 @@
 'use client';
 
 import { useState, type FormEvent } from 'react';
+import { YouTubePlayer } from '../../../figma-ui/components/YouTubePlayer';
 
 type Episode = { id: string; title: string; visibility: 'SAMPLE' | 'MEMBER';
   publishedId: string | null; seriesId: string | null; episodeNumber: number | null; channelId: string | null;
   durationMs?: number | null; level?: string | null; genre?: string | null;
-  animeStatus?: string | null; animeVerifiedUntil?: string | null; seasonNumber?: number };
+  animeStatus?: string | null; animeVerifiedUntil?: string | null; seasonNumber?: number; youtubeId?: string };
 type EpisodePage = { episodes: Episode[]; page: number; hasMore: boolean };
 type Channel = { id: string; name: string };
 type Series = { id: string; title: string; slug: string; level: string | null; genre: string | null;
@@ -19,6 +20,29 @@ type Revision = { id: string; nlpStatus: string };
 type Draft = Revision & { cues: Cue[] };
 type Format = 'srt' | 'vtt' | 'json';
 const base = '/api/v1/editorial';
+
+function EmbedCheck({ videoId }: { videoId: string }) {
+  const [opened, setOpened] = useState(false);
+  const [time, setTime] = useState(0);
+  const [duration, setDuration] = useState(0);
+  const [error, setError] = useState('');
+  return (
+    <div className="my-3 space-y-2">
+      <button type="button" onClick={() => setOpened(!opened)}>{opened ? 'Đóng kiểm tra' : 'Kiểm tra IFrame'}</button>
+      {opened && (
+        <>
+          <div className="relative aspect-video max-w-2xl">
+            <YouTubePlayer videoId={videoId} autoplay={false} nativeControls
+              onReady={(_, length) => setDuration(length)} onDuration={setDuration}
+              onTime={setTime} onPlayingChange={() => undefined} onError={setError} />
+          </div>
+          <p>Vị trí {Math.floor(time)} / {Math.round(duration)} giây. Ghi nhận kết quả từ trình duyệt tại Việt Nam.</p>
+          {error && <p role="alert">{error}</p>}
+        </>
+      )}
+    </div>
+  );
+}
 // Bản nháp gửi lại mà thiếu grammarNote/level sẽ bị xóa giá trị cũ, nên luôn giữ cả hai.
 const editableCue = ({ id, startMs, endMs, text, translation, speakerId, grammarNote, level }: Cue): Cue => ({
   id, startMs, endMs, text, translation: translation.trim(), speakerId,
@@ -532,6 +556,7 @@ export function EpisodeEditor({ initialPage, initialSeries, initialChannels }: {
               {current.animeVerifiedUntil && ` · Hiệu lực đến ${new Date(current.animeVerifiedUntil).toLocaleString('vi-VN')}`}
             </p>
           )}
+          {current.animeStatus && current.youtubeId && <EmbedCheck key={current.id} videoId={current.youtubeId} />}
           <p>
             <button type="button" onClick={() => { if (confirmDiscard()) void run(reloadDraft); }}>Tải lại bản nháp</button>{' '}
             <button type="button" disabled={!draft} onClick={downloadDraft}>Tải JSON bản đã lưu</button>{' '}

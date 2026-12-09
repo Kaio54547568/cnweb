@@ -4,11 +4,11 @@ import {
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { AnimeNarrative, EpisodeVisibility, JlptLevel, Prisma } from '@prisma/client';
-import { animeVerifiedAt, readableEpisodes } from './access';
+import { listedEpisodes, readableEpisodes } from './access';
 import { Database, DatabaseModule } from '../database';
 import { ApiProblem } from '../http';
 import { Identity, IdentityModule } from '../identity/identity';
-import { episodeCardSelect, episodeMeta, officialChannelUrl, youtubeThumbnail } from './views';
+import { episodeCardSelect, episodeMeta, officialChannelUrl, videoStatus, youtubeThumbnail } from './views';
 import { cueView, lineView } from '../subtitles/lines';
 import { isUuid } from '../subtitles/input';
 
@@ -18,9 +18,8 @@ const seriesOrder = [
   { seasonNumber: 'asc' },
   { episodeNumber: { sort: 'asc', nulls: 'last' } }, { title: 'asc' }, { id: 'asc' },
 ] satisfies Prisma.EpisodeOrderByWithRelationInput[];
-const catalogSeriesEpisodes = (): Prisma.EpisodeWhereInput => ({
-  OR: [readableEpisodes(true), { ...animeVerifiedAt(), animeStatus: { in: ['VERIFIED', 'PENDING_EDITORIAL'] } }],
-});
+const catalogSeriesEpisodes = listedEpisodes;
+const availabilityPriority = ['VIDEO_PLAYABLE', 'VIDEO_EXTERNAL_ONLY', 'VIDEO_PENDING_VERIFICATION', 'VIDEO_UNAVAILABLE'] as const;
 const seriesSelect = {
   id: true, slug: true, title: true, description: true, language: true, level: true, genre: true,
   titleRomaji: true, titleEn: true, animeNarrative: true, animeJlpt: true,
@@ -37,14 +36,19 @@ class Catalog {
       where: { episodes: { some: catalogSeriesEpisodes() } },
       orderBy: [{ title: 'asc' }, { slug: 'asc' }], take: 100,
       select: { ...seriesSelect,
-        episodes: { where: catalogSeriesEpisodes(), take: 1, orderBy: seriesOrder,
-          select: { youtubeId: true, animeEvidence: true } } },
+        episodes: { where: catalogSeriesEpisodes(), take: seriesEpisodeLimit, orderBy: seriesOrder,
+          select: { youtubeId: true, animeEvidence: true, animeStatus: true, animeVerifiedUntil: true, animeExpiresAt: true } } },
     });
-    return rows.map(({ _count, episodes, ...series }) => ({
-      ...series, episodeCount: _count.episodes,
-      sourceUrl: officialChannelUrl(episodes[0]?.animeEvidence),
-      thumbnailUrl: episodes[0] ? youtubeThumbnail(episodes[0].youtubeId) : null,
-    }));
+    return rows.map(({ _count, episodes, ...series }) => {
+      const episodesByStatus = episodes.map((episode) => ({ ...episode, status: videoStatus(episode) }));
+      const availability = availabilityPriority.find((status) => episodesByStatus.some((ep) => ep.status === status));
+      const featured = episodesByStatus.find((episode) => episode.status === availability);
+      return {
+        ...series, episodeCount: _count.episodes, availability,
+        sourceUrl: officialChannelUrl(featured?.animeEvidence),
+        thumbnailUrl: featured && availability !== 'VIDEO_UNAVAILABLE' ? youtubeThumbnail(featured.youtubeId) : null,
+      };
+    });
   }
 
   async seriesDetail(slug: string) {
@@ -52,15 +56,17 @@ class Catalog {
       ? await this.db.series.findFirst({
         where: { slug, episodes: { some: catalogSeriesEpisodes() } },
         select: { ...seriesSelect,
-          episodes: { where: readableEpisodes(true), take: seriesEpisodeLimit, orderBy: seriesOrder,
+          episodes: { where: listedEpisodes(), take: seriesEpisodeLimit, orderBy: seriesOrder,
             select: episodeCardSelect } },
       }) : null;
     if (!found) throw new NotFoundException();
     const { _count, episodes, ...series } = found;
+    const cards = episodes.map(episodeMeta);
     return { ...series, episodeCount: _count.episodes,
+      availability: availabilityPriority.find((status) => cards.some((card) => card.videoStatus === status)),
       sourceUrl: officialChannelUrl(episodes[0]?.animeEvidence),
       thumbnailUrl: episodes[0] ? youtubeThumbnail(episodes[0].youtubeId) : null,
-      episodes: episodes.map(episodeMeta) };
+      episodes: cards };
   }
 
   async filters() {
@@ -96,7 +102,7 @@ class Catalog {
   }
 
   async search(query: unknown, page: unknown, series: unknown, level: unknown, genre: unknown, channelId: unknown,
-    narrative: unknown, maxMinutes: unknown, visibility: unknown) {
+    narrative: unknown, maxMinutes: unknown, visibility: unknown, includeStatus: unknown) {
     if ((query !== undefined && (typeof query !== 'string' || query.length > 100)) ||
         (page !== undefined && (typeof page !== 'string' || !/^[1-9]\d{0,2}$/.test(page))) ||
         (series !== undefined && (typeof series !== 'string' || series.length > 120 ||
@@ -117,7 +123,7 @@ class Catalog {
     const rows = await this.db.episode.findMany({
       where: {
         AND: [
-          readableEpisodes(true),
+          includeStatus === '1' ? listedEpisodes() : readableEpisodes(true),
           ...(typeof narrative === 'string' ? [{ series: { is: { animeNarrative: narrative as AnimeNarrative } } }] : []),
           ...(typeof maxMinutes === 'string' ? [{ durationMs: { lte: Number(maxMinutes) * 60000 } }] : []),
           ...(typeof visibility === 'string' ? [{ visibility: visibility as EpisodeVisibility }] : []),
@@ -162,7 +168,7 @@ class Catalog {
       where: { id, ...readableEpisodes(authorization !== undefined) },
       select: { ...episodeCardSelect, published: { select: { id: true, lines: lineView } } },
     });
-    if (!episode?.published) {
+    if (!episode) {
       if (authorization === undefined && await this.db.episode.count({
         where: { id, ...readableEpisodes(true), visibility: EpisodeVisibility.MEMBER },
       })) throw new UnauthorizedException();
@@ -170,7 +176,7 @@ class Catalog {
     }
     const { published, ...card } = episode;
     return { ...episodeMeta(card), youtubeId: episode.youtubeId,
-      revisionId: published.id, cues: published.lines.map(cueView) };
+      revisionId: published?.id ?? null, cues: published?.lines.map(cueView) ?? [] };
   }
 }
 
@@ -182,8 +188,9 @@ class CatalogController {
   @Get()
   search(@Query('q') query: unknown, @Query('page') page: unknown, @Query('series') series: unknown,
     @Query('level') level: unknown, @Query('genre') genre: unknown, @Query('channelId') channelId: unknown,
-    @Query('narrative') narrative: unknown, @Query('maxMinutes') maxMinutes: unknown, @Query('visibility') visibility: unknown) {
-    return this.catalog.search(query, page, series, level, genre, channelId, narrative, maxMinutes, visibility);
+    @Query('narrative') narrative: unknown, @Query('maxMinutes') maxMinutes: unknown, @Query('visibility') visibility: unknown,
+    @Query('includeStatus') includeStatus: unknown) {
+    return this.catalog.search(query, page, series, level, genre, channelId, narrative, maxMinutes, visibility, includeStatus);
   }
 
   @Get('filters')

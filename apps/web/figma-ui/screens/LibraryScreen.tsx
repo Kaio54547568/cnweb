@@ -9,7 +9,12 @@ import { ErrorState, GridSkeleton } from "./common";
 const LEVELS = ["ALL", "N5", "N4", "N3", "N2", "N1"] as const;
 const NARRATIVES = { SERIALIZED: "Cốt truyện liên tục", EPISODIC: "Tập độc lập", MIXED: "Kết hợp" };
 const EMPTY_FILTERS = { genre: "", channelId: "", narrative: "", maxMinutes: "", visibility: "" };
-const RELEASE = { playable: "Có tập học", pending: "Chờ biên tập" };
+const RELEASE = {
+  VIDEO_PLAYABLE: "Xem ngay trong cnweb",
+  VIDEO_EXTERNAL_ONLY: "Chỉ xem trên YouTube",
+  VIDEO_PENDING_VERIFICATION: "Chờ xác minh video",
+  VIDEO_UNAVAILABLE: "Chưa có tập khả dụng",
+};
 
 export const LibraryScreen: React.FC<{ state: AppState; isMobile: boolean }> = ({ state, isMobile }) => {
   const query = useDebounced(state.searchQuery.trim(), 300);
@@ -36,7 +41,7 @@ export const LibraryScreen: React.FC<{ state: AppState; isMobile: boolean }> = (
     const controller = new AbortController();
     setLoading(true);
     setError(null);
-    const params = new URLSearchParams({ page: String(page) });
+    const params = new URLSearchParams({ page: String(page), includeStatus: "1" });
     if (query) params.set("q", query);
     if (level !== "ALL") params.set("level", level);
     if (seriesSlug) params.set("series", seriesSlug);
@@ -87,7 +92,7 @@ export const LibraryScreen: React.FC<{ state: AppState; isMobile: boolean }> = (
     return matchLevel && matchQuery && (!filters.genre || item.genre === filters.genre) &&
       (!filters.channelId || item.channel?.id === filters.channelId) &&
       (!filters.narrative || item.animeNarrative === filters.narrative) &&
-      (!release || (release === "playable" ? item.episodeCount > 0 : item.episodeCount === 0));
+      (!release || item.availability === release);
   }).sort((left, right) => Number(Boolean(right.animeNarrative)) - Number(Boolean(left.animeNarrative)) ||
     (left.animeNarrative && right.animeNarrative ? right.episodeCount - left.episodeCount : 0));
   const selectedSeries = seriesSlug ? seriesMap.get(seriesSlug) : undefined;
@@ -186,7 +191,8 @@ export const LibraryScreen: React.FC<{ state: AppState; isMobile: boolean }> = (
                 {item.animeNarrative && (
                   <div className="px-1 text-sm text-muted">
                     <p>{[item.titleRomaji, item.titleEn].filter(Boolean).join(" · ")}</p>
-                    <p>{NARRATIVES[item.animeNarrative]}{item.episodeCount === 0 && " · Chờ biên tập phụ đề"}</p>
+                    <p>{NARRATIVES[item.animeNarrative]} · {item.episodeCount > 0
+                      ? `${item.episodeCount} tập xem trong cnweb` : item.availability && RELEASE[item.availability]}</p>
                   </div>
                 )}
               </article>
@@ -211,7 +217,7 @@ export const LibraryScreen: React.FC<{ state: AppState; isMobile: boolean }> = (
         {selectedSeries?.animeNarrative && (
           <div className="flex flex-col items-start gap-2 text-sm text-muted">
             <p>{selectedSeries.description}</p>
-            <p>{NARRATIVES[selectedSeries.animeNarrative]} · {selectedSeries.animeJlpt.join(" / ") || selectedSeries.level || "Đang đánh giá độ khó nghe"} · {selectedSeries.episodeCount > 0 ? "Có phụ đề Nhật–Việt" : "Chờ biên tập phụ đề"}</p>
+            <p>{NARRATIVES[selectedSeries.animeNarrative]} · {selectedSeries.animeJlpt.join(" / ") || selectedSeries.level || "Đang đánh giá độ khó nghe"} · {selectedSeries.episodeCount} tập xem trong cnweb</p>
             {selectedSeries.sourceUrl && <a href={selectedSeries.sourceUrl} className="underline">Kênh YouTube chính thức</a>}
             {latest && state.isLoggedIn && (
               <Button size="sm" variant="secondary" onClick={() => state.openEpisode(checkpointEpisode(latest), { startAt: latest.positionMs / 1000 })}>
@@ -227,9 +233,8 @@ export const LibraryScreen: React.FC<{ state: AppState; isMobile: boolean }> = (
           <GridSkeleton count={4} className="flex flex-col gap-2.5" itemClassName="h-20 w-full" />
         ) : episodes.length === 0 ? (
           <EmptyState
-            title={selectedSeries?.animeNarrative && !selectedSeries.episodeCount ? "Chờ biên tập phụ đề" : "Không tìm thấy tập"}
-            description={selectedSeries?.animeNarrative && !selectedSeries.episodeCount
-              ? "Tập sẽ xuất hiện sau khi phụ đề Nhật–Việt được duyệt." : "Thử đổi bộ lọc hoặc dùng từ khóa ngắn hơn."}
+            title="Không tìm thấy tập"
+            description="Thử đổi bộ lọc hoặc dùng từ khóa ngắn hơn."
             actionLabel={hasFilter ? "Xóa bộ lọc" : undefined}
             onAction={hasFilter ? clearFilters : undefined}
           />
@@ -239,16 +244,26 @@ export const LibraryScreen: React.FC<{ state: AppState; isMobile: boolean }> = (
               <React.Fragment key={episode.id}>
                 {selectedSeries?.animeNarrative && (index === 0 || items[index - 1].seasonNumber !== items[index].seasonNumber) &&
                   <h3 className="text-sm font-semibold text-ink">Mùa {items[index].seasonNumber}</h3>}
-                <EpisodeRow
-                key={episode.id}
-                episode={episode}
-                active={state.watch?.episode.id === episode.id}
-                onWatch={(chosen) =>
-                  state.openEpisode(chosen, {
-                    startAt: chosen.lastWatchedSecond > 0 ? chosen.lastWatchedSecond : undefined,
-                  })
-                }
-                />
+                {items[index].videoStatus === "VIDEO_PLAYABLE" ? (
+                  <>
+                    <EpisodeRow episode={episode} active={state.watch?.episode.id === episode.id}
+                      onWatch={(chosen) => state.openEpisode(chosen, {
+                        startAt: chosen.lastWatchedSecond > 0 ? chosen.lastWatchedSecond : undefined,
+                      })} />
+                    {items[index].subtitleStatus !== "SUBTITLE_READY" &&
+                      <p className="px-2 text-xs text-muted">
+                        {items[index].subtitleStatus === "SUBTITLE_PENDING" ? "Đang chuẩn bị phụ đề" : "Chưa có phụ đề học tập"}
+                      </p>}
+                  </>
+                ) : (
+                  <div className="rounded-lg border border-line p-3 text-sm">
+                    <p className="font-semibold">{episode.title}</p>
+                    {items[index].videoStatus === "VIDEO_EXTERNAL_ONLY" && items[index].youtubeUrl
+                      ? <a className="underline" href={items[index].youtubeUrl!} target="_blank" rel="noreferrer">Xem trên YouTube</a>
+                      : <p className="text-muted">{items[index].videoStatus === "VIDEO_PENDING_VERIFICATION"
+                        ? "Đang kiểm chứng khả năng phát" : "Video hiện không khả dụng"}</p>}
+                  </div>
+                )}
               </React.Fragment>
             ))}
             {hasMore && (

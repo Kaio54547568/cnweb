@@ -276,12 +276,46 @@ test('catalog and learning expose card metadata', async () => {
     } });
     await assert.rejects(editorial.publish(unverified.id, publication, randomUUID(), account.id),
       { code: 'ANIME_TRANSCRIPT_RIGHTS_REQUIRED' });
-    assert.equal((await request('/episodes/' + unverified.id)).status, 404);
+    const videoOnlyResponse = await request('/episodes/' + unverified.id);
+    assert.equal(videoOnlyResponse.status, 200);
+    const videoOnly = await videoOnlyResponse.json();
+    assert.equal(videoOnly.youtubeId, unverified.youtubeId);
+    assert.equal(videoOnly.subtitleStatus, 'SUBTITLE_PENDING');
+    assert.equal(videoOnly.revisionId, null);
+    assert.deepEqual(videoOnly.cues, []);
     await db.episode.update({ where: { id: unverified.id }, data: {
       animeTranscriptRights: { draftId: unverified.draftId },
     } });
     await editorial.publish(unverified.id, publication, randomUUID(), account.id);
     assert.equal((await request('/episodes/' + unverified.id)).status, 200);
+
+    const segment = await seedEpisode(db, {
+      title: 'Segment', seriesId: anime.id, episodeNumber: 5, youtubeId: animeFirstSeason.youtubeId,
+      visibility: 'SAMPLE', animeStatus: 'VERIFIED', animeVerifiedUntil: future, startSeconds: 1492,
+      endSeconds: 2985, durationMs: 1493000,
+    }, false);
+    const external = await seedEpisode(db, {
+      title: 'External', seriesId: anime.id, episodeNumber: 6, visibility: 'SAMPLE',
+      animeStatus: 'EXTERNAL_ONLY', animeVerifiedUntil: future,
+    }, false);
+    const segmentDetail = await (await request('/episodes/' + segment.id)).json();
+    assert.equal(segmentDetail.youtubeId, animeFirstSeason.youtubeId);
+    assert.equal(segmentDetail.startSeconds, 1492);
+    assert.equal(segmentDetail.endSeconds, 2985);
+    assert.equal(segmentDetail.subtitleStatus, 'SUBTITLE_NOT_AVAILABLE');
+    assert.equal((await request('/episodes/' + external.id)).status, 404);
+    const listed = await (await request('/episodes?includeStatus=1&series=' + anime.slug)).json();
+    assert.equal(listed.episodes.find((item) => item.id === external.id).youtubeUrl,
+      `https://www.youtube.com/watch?v=${external.youtubeId}&t=0s`);
+    assert.equal(listed.episodes.find((item) => item.id === external.id).videoStatus, 'VIDEO_EXTERNAL_ONLY');
+    assert.equal((await request('/learning/checkpoints/' + segment.id, {
+      method: 'PUT', headers: { authorization: bearer(account.id), 'content-type': 'application/json' },
+      body: JSON.stringify({ positionMs: 13000 }),
+    })).status, 200);
+    const savedSegment = await db.checkpoint.findUnique({
+      where: { accountId_episodeId: { accountId: account.id, episodeId: segment.id } },
+    });
+    assert.equal(savedSegment.positionMs, 13000);
 
 
     // Cue grammar notes and levels go through the JSON draft, publication and episode view.

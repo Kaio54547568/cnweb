@@ -27,7 +27,8 @@ export function formatTime(sec: number): string {
 
 const plain = (text: string): RubySegment[] => [{ kanji: text }];
 
-export function toEpisode(item: Omit<ApiEpisode, "seasonNumber" | "sourceUrl">, resumeSeconds = 0): Episode {
+export function toEpisode(item: Pick<ApiEpisode, "id" | "title" | "visibility" | "episodeNumber" | "seriesTitle" |
+  "seriesSlug" | "thumbnailUrl" | "durationMs" | "level" | "genre" | "channelName">, resumeSeconds = 0): Episode {
   const durationSeconds = item.durationMs ? Math.round(item.durationMs / 1000) : 0;
   const progressPercent =
     durationSeconds > 0 && resumeSeconds > 0

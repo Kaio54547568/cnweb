@@ -571,7 +571,7 @@ const WatchInner: React.FC<{ state: AppState; target: WatchTarget; isMobile: boo
     </div>
   );
 
-  const episodes = siblings.data?.episodes ?? [];
+  const episodes = siblings.data?.episodes.filter((item) => item.videoStatus === "VIDEO_PLAYABLE") ?? [];
   const episodeCount = seriesSlug ? episodes.length || 1 : 1;
   const analysis = active ?? transcript[0];
 
@@ -588,6 +588,8 @@ const WatchInner: React.FC<{ state: AppState; target: WatchTarget; isMobile: boo
               <YouTubePlayer
                 videoId={detail.data.youtubeId}
                 startSeconds={startSeconds}
+                segmentStart={detail.data.startSeconds}
+                segmentEnd={detail.data.endSeconds}
                 nativeControls
                 onReady={(controls, duration) => {
                   controlsRef.current = controls;
@@ -605,10 +607,16 @@ const WatchInner: React.FC<{ state: AppState; target: WatchTarget; isMobile: boo
             {playerError && (
               <p role="alert" className="tv-player-error">
                 {playerError}
+                {detail.data?.youtubeUrl && <> <a href={detail.data.youtubeUrl}>Mở trên YouTube</a></>}
               </p>
             )}
             {S.subMode === "overlay" && shown && <div className="tv-overlay">{lineFor(shown)}</div>}
           </div>
+          {detail.data?.subtitleStatus !== "SUBTITLE_READY" && detail.data && (
+            <p className="text-sm text-muted py-2">
+              {detail.data.subtitleStatus === "SUBTITLE_PENDING" ? "Đang chuẩn bị phụ đề học tập." : "Chưa có phụ đề học tập."}
+            </p>
+          )}
 
           {(S.subMode === "box" || hint) && (
             <div className="tv-subbox">
