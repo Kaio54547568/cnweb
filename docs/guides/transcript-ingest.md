@@ -25,6 +25,23 @@ pnpm --filter @cnweb/api transcript:batch report
 
 ## Kết quả thực tế ngày 10/12/2026
 
+### Video Wikimedia phát trong trình học
+
+Nguồn MCDC của Wikimedia Commons phát qua HTML5 trong cnweb. Đã kiểm tra nút phát và tua tới câu 5 trong trình duyệt. Bản ghi local `b1b44de3-7446-4b6a-bc51-d0596a74b21a` có revision công bố `8a47da3a-1001-473c-90e8-372c0c531c52`, 8 câu Nhật, bản dịch Việt và token Sudachi. Sau khi khởi động lại API, BFF vẫn trả 8 câu và giao diện hiển thị câu đang phát khi tua tới 18 giây. Video do TCappelletto (WMF) đăng, phụ đề do Syunsyunminmin cung cấp. Bản dịch Việt được bổ sung trong cnweb. [Video gốc](https://commons.wikimedia.org/wiki/File:MCDC_Onboarding_%22Ask_me_Anything%22_session_-_Japanese_language.webm) · [Revision phụ đề](https://commons.wikimedia.org/w/index.php?oldid=711665459&title=TimedText%3AMCDC_Onboarding_%22Ask_me_Anything%22_session_-_Japanese_language.webm.ja.srt) · [Giấy phép CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)
+
+### Tạo bản nháp từ audio được phép
+
+Trong môi trường Python của `apps/transcript`, cài `faster-whisper`, rồi kiểm tra episode chưa có bản nháp, bản công bố hoặc công việc nhập hợp lệ. Chạy trên file media đã được cấp quyền xử lý. Chọn `--reason NO_AUTHORIZED_CAPTIONS` nếu đã phát hiện track nhưng thiếu quyền sử dụng. Có thể chạy lại ASR với model khác và xem JSON trước khi đưa vào hàng chờ. Bản nhập tiếp tục qua Sudachi và review hiện có.
+
+```sh
+pnpm --filter @cnweb/api transcript:batch asr-check <episode-id>
+python apps/transcript/scripts/authorized-asr.py <authorized-media> <job.json> --source <source-url> --permission <rights-url> --reviewer <reviewer> --reason NO_CAPTIONS
+pnpm --filter @cnweb/api transcript:batch queue <episode-id> <job.json>
+pnpm --filter @cnweb/api transcript:batch run
+```
+
+### PostgreSQL và video YouTube
+
 Kết nối demo với PostgreSQL 18 local `127.0.0.1:55439/cnweb_anime_demo`. Database và cổng giữ nguyên. Đã sao lưu trước migration và chuyển data directory của cụm demo từ vùng tạm sang `/home/phong/.local/share/cnweb-postgres-55439` trên WSL để giữ dữ liệu khi WSL khởi động lại. Không tạo database mới. Có thể mở lại cụm local bằng `pg_ctl` với thư mục này nếu máy được khởi động lại.
 
 | Video ID / nguồn | Phụ đề Nhật trên YouTube | Quyền nhập | Segment | Trạng thái DB | Giao diện |

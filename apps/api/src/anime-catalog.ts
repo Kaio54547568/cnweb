@@ -211,10 +211,11 @@ async function recordRights(db: PrismaClient, episodeId: string, file: string) {
 
 async function main() {
   const [action, episodeId, file] = process.argv.slice(2);
-  if ((action === 'discover' || action === 'scan') && episodeId) {
+  if ((action === 'discover' || action === 'scan' || action === 'scan-native') && episodeId) {
     const key = process.env.YOUTUBE_API_KEY;
     if (!key) throw new Error('Set YOUTUBE_API_KEY in the process environment');
-    const result = action === 'scan' ? await scanChannel(episodeId, key, file) : await discoverUploads(episodeId, key, file);
+    const result = action === 'discover' ? await discoverUploads(episodeId, key, file)
+      : await scanChannel(episodeId, key, file, action === 'scan-native');
     console.log(JSON.stringify(result, null, 2));
     return;
   }
@@ -261,7 +262,7 @@ async function main() {
         }
       }
     } else {
-      throw new Error('Use import, report, scan <@handle> [episode title], discover <@handle>, verify, replace, rights, expire, or revalidate');
+      throw new Error('Use import, report, scan <@handle> [episode title], scan-native <@handle|channel-id>, discover <@handle>, verify, replace, rights, expire, or revalidate');
     }
   } finally {
     await db.$disconnect();

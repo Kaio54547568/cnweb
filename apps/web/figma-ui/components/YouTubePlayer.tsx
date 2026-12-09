@@ -36,6 +36,7 @@ export interface PlayerControls {
   pause: () => void;
   seek: (seconds: number) => void;
   getTime: () => number;
+  getDuration: () => number;
   setRate: (rate: number) => void;
 }
 
@@ -54,7 +55,7 @@ export const YouTubePlayer: React.FC<{
   onDuration?: (durationSeconds: number) => void;
   onTime: (seconds: number) => void;
   onPlayingChange: (playing: boolean) => void;
-  onError: (message: string) => void;
+  onError: (message: string, code?: number) => void;
 }> = ({
   videoId,
   startSeconds = 0,
@@ -119,6 +120,7 @@ export const YouTubePlayer: React.FC<{
                 pause: () => player.pauseVideo(),
                 seek: (seconds) => player.seekTo(segmentStart + clamp(seconds), true),
                 getTime: position,
+                getDuration: duration,
                 setRate: (rate) => player.setPlaybackRate?.(rate),
               };
               callbacks.current.onReady(controls, duration());
@@ -151,7 +153,7 @@ export const YouTubePlayer: React.FC<{
               callbacks.current.onError(
                 embedBlocked
                   ? "Video này không cho phép phát nhúng."
-                  : "Không phát được video.",
+                  : "Không phát được video.", event.data,
               );
             },
           },

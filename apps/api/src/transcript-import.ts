@@ -119,7 +119,8 @@ async function run(db: Database) {
       const { startSeconds, endSeconds } = row.episode;
       const cues = job.timeline === 'video' ? alignTranscript(parsed.cues, startSeconds * 1000,
         endSeconds === null ? Infinity : endSeconds * 1000) : parsed.cues;
-      const distinct = [...new Map(cues.map((cue) => [JSON.stringify([cue.startMs, cue.endMs, cue.text]), cue])).values()];
+      const normalized = cues.map((cue) => ({ ...cue, text: cue.text.normalize('NFC') }));
+      const distinct = [...new Map(normalized.map((cue) => [JSON.stringify([cue.startMs, cue.endMs, cue.text]), cue])).values()];
       const { sourceType, sourceUrl, rightsUrl, reviewer, language, timeline, youtubeId } = job;
       const checksum = createHash('sha256').update(JSON.stringify(content)).digest('hex');
       const draft = await editorial.replaceDraft(row.episodeId, { expectedDraftId: null, format: 'json', content: { cues: distinct } },
@@ -151,6 +152,14 @@ async function main() {
     if (action === 'queue' && isUuid(episodeId) && file) console.log(await queue(db, episodeId, file));
     else if (action === 'discover') await discover(db);
     else if (action === 'run') await run(db);
+    else if (action === 'asr-check' && isUuid(episodeId)) {
+      const existing = await db.episode.findUniqueOrThrow({ where: { id: episodeId },
+        select: { draftId: true, publishedId: true, transcriptIngest: { select: { job: true } } } });
+      if (existing.draftId || existing.publishedId || existing.transcriptIngest?.job) {
+        throw new Error('Episode already has learning material or an authorized import queued');
+      }
+      console.log({ episodeId, readyForAuthorizedLocalAudio: true });
+    }
     else if (action === 'retry' && isUuid(episodeId)) {
       console.log(await db.transcriptIngest.updateMany({ where: { episodeId,
         status: { in: ['IMPORT_FAILED', 'NEEDS_PERMISSION'] }, job: { not: Prisma.DbNull } },
@@ -161,7 +170,7 @@ async function main() {
         draft: { select: { nlpStatus: true, _count: { select: { lines: true } } } },
         published: { select: { _count: { select: { lines: true } } } },
       } }), null, 2));
-    else throw new Error('Use discover, queue <episodeId> <job.json>, run, retry <episodeId>, or report');
+    else throw new Error('Use discover, queue <episodeId> <job.json>, run, retry <episodeId>, asr-check <episodeId>, or report');
   } finally {
     await db.$disconnect();
   }

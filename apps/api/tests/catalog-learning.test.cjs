@@ -6,6 +6,23 @@ const test = require('node:test');
 const { PrismaClient } = require('@prisma/client');
 const { Editorial } = require('../dist/subtitles/editorial');
 const { expireAnime } = require('../dist/anime-catalog');
+const { episodeMeta } = require('../dist/catalog/views');
+
+test('verified licensed media can play before subtitle publication', () => {
+  const url = 'https://upload.wikimedia.org/wikipedia/commons/0/00/test.webm';
+  const episode = {
+    youtubeId: 'commons:test-media', animeStatus: 'VERIFIED', animeVerifiedUntil: new Date(Date.now() + 60_000),
+    genre: 'Education', animeEvidence: {
+      licensedMedia: { url, attribution: 'Test', licenseUrl: 'https://creativecommons.org/licenses/by-sa/4.0/' },
+    },
+  };
+  const card = episodeMeta(episode);
+  assert.equal(card.videoStatus, 'VIDEO_PLAYABLE');
+  assert.equal(card.subtitleStatus, 'SUBTITLE_NOT_AVAILABLE');
+  assert.equal(card.externalMedia.url, url);
+  assert.equal(card.youtubeUrl, null);
+  assert.equal(episodeMeta({ ...episode, animeVerifiedUntil: new Date(0) }).externalMedia, null);
+});
 
 const key = randomBytes(32).toString('hex');
 const port = process.env.CATALOG_TEST_PORT ?? '3302';

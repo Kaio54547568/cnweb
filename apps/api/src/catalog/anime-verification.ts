@@ -20,9 +20,9 @@ export interface EpisodeEvidence {
 interface Video {
   id: string;
   snippet?: { channelId?: string; title?: string; description?: string; publishedAt?: string;
-    defaultAudioLanguage?: string; liveBroadcastContent?: string };
+    defaultAudioLanguage?: string; defaultLanguage?: string; liveBroadcastContent?: string };
   status?: { privacyStatus?: string; embeddable?: boolean };
-  contentDetails?: { duration?: string; regionRestriction?: { allowed?: string[]; blocked?: string[] } };
+  contentDetails?: { duration?: string; caption?: string; regionRestriction?: { allowed?: string[]; blocked?: string[] } };
 }
 
 export function httpsSource(value: unknown): value is string {
@@ -113,7 +113,7 @@ export async function fetchVideo(youtubeId: string, key: string): Promise<Video 
 }
 
 export async function discoverUploads(handle: string, key: string, pageToken?: string) {
-  if (/^[\w-]{10,80}$/.test(handle)) return discoverPlaylist(handle, key, pageToken);
+  if (/^[\w-]{10,80}$/.test(handle) && !/^UC[\w-]{22}$/.test(handle)) return discoverPlaylist(handle, key, pageToken);
   const { channel, uploads } = await officialChannel(handle, key);
   const playlists = await channelPlaylists(channel.id, key, pageToken);
   return { channelId: channel.id, title: channel.snippet?.title, uploads, nextPageToken: playlists.nextPageToken,
@@ -122,8 +122,9 @@ export async function discoverUploads(handle: string, key: string, pageToken?: s
 }
 
 async function officialChannel(handle: string, key: string) {
-  if (!/^@[\p{L}\p{N}_.-]{3,30}$/u.test(handle)) throw new Error('Supply a YouTube @handle or playlist ID');
-  const channels = await youtubeList('channels', { part: 'snippet,contentDetails', forHandle: handle }, key);
+  const id = /^UC[\w-]{22}$/.test(handle);
+  if (!id && !/^@[\p{L}\p{N}_.-]{3,30}$/u.test(handle)) throw new Error('Supply a YouTube channel ID or @handle');
+  const channels = await youtubeList('channels', { part: 'snippet,contentDetails', [id ? 'id' : 'forHandle']: handle }, key);
   const [channel] = channels.items as {
     id: string; snippet?: { title?: string }; contentDetails?: { relatedPlaylists?: { uploads?: string } };
   }[];
@@ -149,7 +150,7 @@ async function discoverPlaylist(playlistId: string, key: string, pageToken?: str
   }) };
 }
 
-export function episodeCandidate(video: Video, channelId: string, needle = '') {
+export function episodeCandidate(video: Video, channelId: string, needle = '', native = false) {
   const snippet = video.snippet;
   if (!snippet?.title || snippet.channelId !== channelId || snippet.liveBroadcastContent !== 'none' ||
       video.status?.privacyStatus !== 'public' || !/^[\w-]{11}$/.test(video.id)) return null;
@@ -157,16 +158,19 @@ export function episodeCandidate(video: Video, channelId: string, needle = '') {
   if (/(?:予告|特報|PV\b|ノンクレジット|主題歌|#shorts|trailer|teaser|recap|behind.the.scenes|インタビュー)/i.test(title) ||
       !title.toLowerCase().includes(needle.normalize('NFKC').toLowerCase())) return null;
   const length = durationSeconds(video.contentDetails?.duration);
-  if (!length || !/(?:第\s*\d+\s*話|\d+\s*[〜～~–-]\s*\d+\s*話|\b(?:episode|ep\.?)\s*\d+|全\s*\d+\s*話|本編|一挙配信)/i.test(title)) return null;
+  if (!length || (native ? length < 60 || (snippet.defaultAudioLanguage && !/^ja(?:-|$)/i.test(snippet.defaultAudioLanguage))
+    : !/(?:第\s*\d+\s*話|\d+\s*[〜～~–-]\s*\d+\s*話|\b(?:episode|ep\.?)\s*\d+|全\s*\d+\s*話|本編|一挙配信)/i.test(title))) return null;
   const region = video.contentDetails?.regionRestriction;
   const regionBlocked = region?.blocked?.includes('VN') || (region?.allowed && !region.allowed.includes('VN'));
   return { title: snippet.title, sourceUrl: `https://www.youtube.com/watch?v=${video.id}`, publishedAt: snippet.publishedAt,
+    audioLanguage: snippet.defaultAudioLanguage ?? null, metadataLanguage: snippet.defaultLanguage ?? null,
+    captionsAdvertised: video.contentDetails?.caption === 'true' ? true : video.contentDetails?.caption === 'false' ? false : null,
     durationSeconds: length, embedAllowed: video.status.embeddable ?? null, vietnamBlocked: Boolean(regionBlocked),
     releaseNotes: (snippet.description ?? '').split(/\r?\n/).filter((line) => /配信期間|公開期間|available until/i.test(line)).slice(0, 5),
     status: 'DISCOVERED' };
 }
 
-export async function scanChannel(handle: string, key: string, needle = '') {
+export async function scanChannel(handle: string, key: string, needle = '', native = false) {
   const { channel, uploads } = await officialChannel(handle, key);
   const playlists = [uploads];
   let pages = 0;
@@ -198,7 +202,7 @@ export async function scanChannel(handle: string, key: string, needle = '') {
       if (newIds.length) {
         const { items } = await youtubeList('videos', { part: 'snippet,status,contentDetails', id: newIds.join(',') }, key);
         for (const video of items as Video[]) {
-          const result = episodeCandidate(video, channel.id, needle);
+          const result = episodeCandidate(video, channel.id, needle, native);
           if (result) candidates.push(result);
         }
       }
@@ -207,5 +211,8 @@ export async function scanChannel(handle: string, key: string, needle = '') {
     if (pageToken) truncated = true;
   }
   return { channelId: channel.id, channel: channel.snippet?.title, checkedPlaylists, videosChecked: videos.size,
-    truncated, candidates: candidates.sort((a, b) => (b.publishedAt ?? '').localeCompare(a.publishedAt ?? '')) };
+    truncated, candidates: candidates.sort((a, b) => Number(a.vietnamBlocked) - Number(b.vietnamBlocked) ||
+      Number(Boolean(b.embedAllowed)) - Number(Boolean(a.embedAllowed)) ||
+      Number(Boolean(b.captionsAdvertised)) - Number(Boolean(a.captionsAdvertised)) ||
+      (b.publishedAt ?? '').localeCompare(a.publishedAt ?? '')) };
 }

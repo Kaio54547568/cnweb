@@ -1,0 +1,44 @@
+import { useRef } from "react";
+import type { PlayerControls } from "./YouTubePlayer";
+
+export function LicensedMediaPlayer({ url, startSeconds, segmentStart, segmentEnd, onReady, onTime,
+  onPlayingChange, onError }: {
+  url: string;
+  startSeconds: number;
+  segmentStart: number;
+  segmentEnd: number | null;
+  onReady: (controls: PlayerControls, duration: number) => void;
+  onTime: (seconds: number) => void;
+  onPlayingChange: (playing: boolean) => void;
+  onError: (message: string) => void;
+}) {
+  const element = useRef<HTMLVideoElement>(null);
+  return <video ref={element} src={url} controls playsInline preload="metadata"
+    className="absolute inset-0 h-full w-full bg-black"
+    onLoadedMetadata={(event) => {
+      const player = event.currentTarget;
+      const duration = () => Math.max(0, Math.min(segmentEnd ?? Infinity, player.duration) - segmentStart);
+      const seek = (seconds: number) => { player.currentTime = segmentStart + Math.max(0, Math.min(duration(), seconds)); };
+      seek(startSeconds < duration() ? startSeconds : 0);
+      onReady({
+        play: () => { if (player.currentTime >= segmentStart + duration()) seek(0);
+          void player.play().catch(() => onError("Không phát được video nguồn.")); },
+        pause: () => player.pause(), seek, getTime: () => player.currentTime - segmentStart, getDuration: duration,
+        setRate: (rate) => { player.playbackRate = rate; },
+      }, duration());
+    }}
+    onTimeUpdate={(event) => {
+      const player = event.currentTarget;
+      if (player.currentTime < segmentStart) player.currentTime = segmentStart;
+      if (segmentEnd !== null && player.currentTime >= segmentEnd) {
+        player.pause();
+        if (player.currentTime > segmentEnd) player.currentTime = segmentEnd;
+      }
+      onTime(Math.max(0, player.currentTime - segmentStart));
+    }}
+    onPlaying={() => onPlayingChange(true)}
+    onPause={() => onPlayingChange(false)}
+    onEnded={() => onPlayingChange(false)}
+    onError={() => onError("Không phát được video nguồn. Bạn vẫn có thể đọc phụ đề.")}
+  />;
+}

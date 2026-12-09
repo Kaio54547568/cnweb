@@ -101,6 +101,8 @@ export interface ApiEpisode {
   releaseStatus?: string | null;
   subtitleStatus: "SUBTITLE_READY" | "SUBTITLE_PENDING" | "SUBTITLE_NOT_AVAILABLE";
   canReadTranscript: boolean;
+  externalMedia?: { url: string; attribution: string; licenseUrl: string } | null;
+  learningPriority?: "HIGH" | "MEDIUM" | "LOW";
   seriesTitle: string | null;
   seriesSlug: string | null;
   channelName: string | null;

@@ -11,12 +11,23 @@ export function officialChannelUrl(value: Prisma.JsonValue | undefined) {
     : null;
 }
 
+function licensedSource(value: Prisma.JsonValue | undefined) {
+  const external = (value as { licensedMedia?: { url?: unknown; attribution?: unknown; licenseUrl?: unknown } } | null)?.licensedMedia;
+  if (typeof external?.url !== 'string' || typeof external.attribution !== 'string' ||
+      external.licenseUrl !== 'https://creativecommons.org/licenses/by-sa/4.0/') return null;
+  const url = URL.parse(external.url);
+  return url?.origin === 'https://upload.wikimedia.org' && url.pathname.startsWith('/wikipedia/commons/')
+    ? { url: url.href, attribution: external.attribution, licenseUrl: external.licenseUrl } : null;
+}
+
+export const nativeKinds = ['PODCAST', 'VLOG', 'DOCUMENTARY', 'EDUCATION'] as const;
+
 export const episodeCardSelect = {
   id: true, title: true, youtubeId: true, visibility: true, episodeNumber: true, durationMs: true,
   level: true, genre: true, seasonNumber: true, animeEvidence: true, animeStatus: true,
   animeVerifiedUntil: true, animeExpiresAt: true, startSeconds: true, endSeconds: true, publishedId: true, draftId: true,
   published: { select: { independentRead: true } },
-  series: { select: { slug: true, title: true, level: true, genre: true, channel: { select: { name: true } } } },
+  series: { select: { slug: true, title: true, level: true, genre: true, animeNarrative: true, channel: { select: { name: true } } } },
   channel: { select: { name: true } },
 } satisfies Prisma.EpisodeSelect;
 
@@ -38,16 +49,22 @@ export function videoStatus({ animeStatus, animeVerifiedUntil, animeExpiresAt }:
 export function episodeMeta({ youtubeId, series, channel, level, genre, animeEvidence, animeStatus,
   animeVerifiedUntil, animeExpiresAt, publishedId, draftId, published, ...episode }: EpisodeRow) {
   const status = videoStatus({ animeStatus, animeVerifiedUntil, animeExpiresAt });
+  const kind = (series?.genre ?? genre)?.toUpperCase();
+  const contentKind = nativeKinds.find((item) => item === kind) ?? (series?.animeNarrative ? 'ANIME' : null);
+  const externalMedia = status === 'VIDEO_PLAYABLE' || published?.independentRead ? licensedSource(animeEvidence) : null;
+  const learningPriority = status === 'VIDEO_PLAYABLE' && publishedId ? 'HIGH' :
+    status === 'VIDEO_PLAYABLE' || status === 'VIDEO_EXTERNAL_ONLY' && publishedId || externalMedia ? 'MEDIUM' : 'LOW';
   return {
     ...episode,
     thumbnailUrl: youtubeThumbnail(youtubeId),
     sourceUrl: officialChannelUrl(animeEvidence),
-    youtubeUrl: animeStatus && (status === 'VIDEO_PLAYABLE' || status === 'VIDEO_EXTERNAL_ONLY')
+    youtubeUrl: /^[\w-]{11}$/.test(youtubeId) && animeStatus && (status === 'VIDEO_PLAYABLE' || status === 'VIDEO_EXTERNAL_ONLY')
       ? `https://www.youtube.com/watch?v=${youtubeId}&t=${episode.startSeconds}s` : null,
     videoStatus: status,
     releaseStatus: animeExpiresAt && animeExpiresAt <= new Date() ? 'EXPIRED' : animeStatus,
     subtitleStatus: publishedId ? 'SUBTITLE_READY' : draftId ? 'SUBTITLE_PENDING' : 'SUBTITLE_NOT_AVAILABLE',
     canReadTranscript: published?.independentRead ?? false,
+    externalMedia, contentKind, learningPriority,
     seriesTitle: series?.title ?? null,
     seriesSlug: series?.slug ?? null,
     channelName: series?.channel?.name ?? channel?.name ?? null,

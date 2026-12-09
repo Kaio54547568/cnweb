@@ -8,7 +8,7 @@ import { listedEpisodes, readableEpisodes, transcriptEpisodes } from './access';
 import { Database, DatabaseModule } from '../database';
 import { ApiProblem } from '../http';
 import { Identity, IdentityModule } from '../identity/identity';
-import { episodeCardSelect, episodeMeta, officialChannelUrl, videoStatus, youtubeThumbnail } from './views';
+import { episodeCardSelect, episodeMeta, nativeKinds, officialChannelUrl, videoStatus, youtubeThumbnail } from './views';
 import { cueView, lineView } from '../subtitles/lines';
 import { isUuid } from '../subtitles/input';
 
@@ -103,7 +103,7 @@ class Catalog {
   }
 
   async search(query: unknown, page: unknown, series: unknown, level: unknown, genre: unknown, channelId: unknown,
-    narrative: unknown, maxMinutes: unknown, visibility: unknown, includeStatus: unknown) {
+    narrative: unknown, maxMinutes: unknown, visibility: unknown, includeStatus: unknown, learning: unknown, contentKind: unknown) {
     if ((query !== undefined && (typeof query !== 'string' || query.length > 100)) ||
         (page !== undefined && (typeof page !== 'string' || !/^[1-9]\d{0,2}$/.test(page))) ||
         (series !== undefined && (typeof series !== 'string' || series.length > 120 ||
@@ -115,13 +115,24 @@ class Catalog {
         (channelId !== undefined && !isUuid(channelId)) ||
         (narrative !== undefined && (typeof narrative !== 'string' || !Object.hasOwn(AnimeNarrative, narrative))) ||
         (maxMinutes !== undefined && (typeof maxMinutes !== 'string' || !/^[1-9]\d{0,2}$/.test(maxMinutes))) ||
-        (visibility !== undefined && (typeof visibility !== 'string' || !Object.hasOwn(EpisodeVisibility, visibility)))) {
+        (visibility !== undefined && (typeof visibility !== 'string' || !Object.hasOwn(EpisodeVisibility, visibility))) ||
+        (learning !== undefined && !['JA', 'VI', 'FURIGANA', 'SYNC'].some((value) => value === learning)) ||
+        (contentKind !== undefined && !['ANIME', ...nativeKinds].some((value) => value === contentKind))) {
       throw new ApiProblem(400, 'INVALID_FILTER', 'Invalid catalog filter');
     }
     const pageNumber = page === undefined ? 1 : Number(page);
     const term = typeof query === 'string' ? query.trim().replace(/[\\%_]/g, '\\$&') : '';
     const match = { contains: term, mode: Prisma.QueryMode.insensitive };
+    const native = typeof contentKind === 'string' && contentKind !== 'ANIME'
+      ? { equals: contentKind, mode: Prisma.QueryMode.insensitive } : undefined;
+    const subtitleLines: Prisma.SubtitleLineWhereInput = learning === 'VI' ? { translationVi: { not: '' } }
+      : learning === 'FURIGANA' ? { tokens: { not: Prisma.AnyNull } } : { text: { not: '' } };
     const filters: Prisma.EpisodeWhereInput[] = [
+          ...(learning ? [{ published: { is: { lines: { some: subtitleLines } } } }] : []),
+          ...(learning === 'SYNC' ? [readableEpisodes(true)] : []),
+          ...(contentKind === 'ANIME' ? [{ series: { is: { animeNarrative: { not: null },
+            OR: [{ genre: null }, { genre: { notIn: [...nativeKinds], mode: Prisma.QueryMode.insensitive } }] } } }] : []),
+          ...(native ? [{ OR: [{ series: { is: { genre: native } } }, { seriesId: null, genre: native }] }] : []),
           ...(typeof narrative === 'string' ? [{ series: { is: { animeNarrative: narrative as AnimeNarrative } } }] : []),
           ...(typeof maxMinutes === 'string' ? [{ durationMs: { lte: Number(maxMinutes) * 60000 } }] : []),
           ...(typeof visibility === 'string' ? [{ visibility: visibility as EpisodeVisibility }] : []),
@@ -152,16 +163,27 @@ class Catalog {
     const orderBy = typeof series === 'string' ? seriesOrder :
       [{ title: 'asc' }, { id: 'asc' }] satisfies Prisma.EpisodeOrderByWithRelationInput[];
     const rows = await this.db.$transaction(async (tx) => {
-      const read = (availability: Prisma.EpisodeWhereInput, offset: number, size: number) =>
-        tx.episode.findMany({ where: { AND: [...filters, availability] }, orderBy, skip: offset,
-          take: size, select: episodeCardSelect });
-      const playable = await read(first, skip, pageSize + 1);
-      if (includeStatus !== '1' || playable.length > pageSize) return playable;
-      const count = playable.length ? skip + playable.length
-        : await tx.episode.count({ where: { AND: [...filters, first] } });
-      const other = await read({ AND: [listedEpisodes(), { NOT: first }] }, Math.max(0, skip - count),
-        pageSize + 1 - playable.length);
-      return [...playable, ...other];
+      const groups: Prisma.EpisodeWhereInput[] = [
+        { AND: [first, { publishedId: { not: null } }] },
+        { AND: [first, { publishedId: null }] },
+      ];
+      if (includeStatus === '1') {
+        const publishedExternal = transcriptEpisodes(true);
+        groups.push({ AND: [publishedExternal, { NOT: first }] },
+          { AND: [listedEpisodes(), { NOT: { OR: [first, publishedExternal] } }] });
+      }
+      type CardRow = Prisma.EpisodeGetPayload<{ select: typeof episodeCardSelect }>;
+      const result: CardRow[] = [];
+      let offset = skip;
+      for (const group of groups) {
+        const where = { AND: [...filters, group] };
+        const pageRows: CardRow[] = await tx.episode.findMany({ where, orderBy, skip: offset,
+          take: pageSize + 1 - result.length, select: episodeCardSelect });
+        result.push(...pageRows);
+        if (result.length > pageSize) break;
+        offset = pageRows.length || !offset ? 0 : Math.max(0, offset - await tx.episode.count({ where }));
+      }
+      return result;
     }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
     const episodes = rows.slice(0, pageSize).map(episodeMeta);
     return { episodes, page: pageNumber, hasMore: rows.length > pageSize };
@@ -182,7 +204,8 @@ class Catalog {
     }
     const { published } = episode;
     const card = episodeMeta(episode);
-    return { ...card, youtubeId: card.videoStatus === 'VIDEO_PLAYABLE' ? episode.youtubeId : null,
+    return { ...card, youtubeId: card.videoStatus === 'VIDEO_PLAYABLE' && /^[\w-]{11}$/.test(episode.youtubeId)
+      ? episode.youtubeId : null,
       revisionId: published?.id ?? null, cues: published?.lines.map(cueView) ?? [] };
   }
 }
@@ -196,8 +219,9 @@ class CatalogController {
   search(@Query('q') query: unknown, @Query('page') page: unknown, @Query('series') series: unknown,
     @Query('level') level: unknown, @Query('genre') genre: unknown, @Query('channelId') channelId: unknown,
     @Query('narrative') narrative: unknown, @Query('maxMinutes') maxMinutes: unknown, @Query('visibility') visibility: unknown,
-    @Query('includeStatus') includeStatus: unknown) {
-    return this.catalog.search(query, page, series, level, genre, channelId, narrative, maxMinutes, visibility, includeStatus);
+    @Query('includeStatus') includeStatus: unknown, @Query('learning') learning: unknown, @Query('contentKind') contentKind: unknown) {
+    return this.catalog.search(query, page, series, level, genre, channelId, narrative, maxMinutes, visibility, includeStatus,
+      learning, contentKind);
   }
 
   @Get('filters')

@@ -8,7 +8,7 @@ import { ErrorState, GridSkeleton } from "./common";
 
 const LEVELS = ["ALL", "N5", "N4", "N3", "N2", "N1"] as const;
 const NARRATIVES = { SERIALIZED: "Cốt truyện liên tục", EPISODIC: "Tập độc lập", MIXED: "Kết hợp" };
-const EMPTY_FILTERS = { genre: "", channelId: "", narrative: "", maxMinutes: "", visibility: "" };
+const EMPTY_FILTERS = { genre: "", channelId: "", narrative: "", maxMinutes: "", visibility: "", learning: "", contentKind: "" };
 const RELEASE = {
   VIDEO_PLAYABLE: "Xem ngay trong cnweb",
   VIDEO_EXTERNAL_ONLY: "Chỉ xem trên YouTube",
@@ -92,6 +92,8 @@ export const LibraryScreen: React.FC<{ state: AppState; isMobile: boolean }> = (
     const matchQuery = !needle || [item.title, item.titleRomaji, item.titleEn, item.genre, item.channel?.name]
       .some((value) => value?.toLowerCase().includes(needle));
     return matchLevel && matchQuery && (!filters.genre || item.genre === filters.genre) &&
+      (!filters.contentKind || (filters.contentKind === 'ANIME' ? !!item.animeNarrative
+        : item.genre?.toUpperCase() === filters.contentKind)) &&
       (!playableOnly || item.episodeCount > 0) &&
       (!filters.channelId || item.channel?.id === filters.channelId) &&
       (!filters.narrative || item.animeNarrative === filters.narrative) &&
@@ -151,6 +153,8 @@ export const LibraryScreen: React.FC<{ state: AppState; isMobile: boolean }> = (
           ["narrative", "Loại cốt truyện", Object.entries(NARRATIVES)],
           ["maxMinutes", "Thời lượng tập", [["5", "Tối đa 5 phút"], ["15", "Tối đa 15 phút"], ["30", "Tối đa 30 phút"]]],
           ["visibility", "Quyền xem tập", [["SAMPLE", "Xem thử"], ["MEMBER", "Thành viên"]]],
+          ["learning", "Học liệu", [["JA", "Có phụ đề Nhật"], ["VI", "Có Nhật–Việt"], ["FURIGANA", "Có furigana"], ["SYNC", "Có thể học đồng bộ"]]],
+          ["contentKind", "Loại nội dung", [["ANIME", "Anime"], ["PODCAST", "Podcast"], ["VLOG", "Vlog"], ["DOCUMENTARY", "Tài liệu"], ["EDUCATION", "Giáo dục"]]],
         ] as const).map(([key, label, choices]) => (
           <label key={key} className="flex flex-col gap-1 text-sm text-muted">
             {label}
@@ -276,7 +280,9 @@ export const LibraryScreen: React.FC<{ state: AppState; isMobile: boolean }> = (
                     <p className="font-semibold">
                       {items[index].episodeNumber !== null && `Tập ${items[index].episodeNumber} · `}{episode.title}
                     </p>
-                    {items[index].videoStatus === "VIDEO_EXTERNAL_ONLY" && items[index].youtubeUrl
+                    {items[index].externalMedia
+                      ? <p className="text-muted">Video nguồn bên ngoài · Có học liệu</p>
+                      : items[index].videoStatus === "VIDEO_EXTERNAL_ONLY" && items[index].youtubeUrl
                       ? <a className="underline" href={items[index].youtubeUrl!} target="_blank" rel="noreferrer">Xem trên YouTube</a>
                       : <p className="text-muted">{items[index].videoStatus === "VIDEO_PENDING_VERIFICATION"
                         ? "Đang kiểm chứng khả năng phát" : items[index].releaseStatus === "EXPIRED"

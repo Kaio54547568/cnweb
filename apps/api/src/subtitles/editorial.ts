@@ -42,7 +42,8 @@ export class Editorial {
       skip: paginated ? (pageNumber - 1) * pageSize : 0,
       take: paginated ? pageSize + 1 : 100,
       select: { id: true, title: true, youtubeId: true, visibility: true, publishedId: true, seriesId: true, episodeNumber: true, channelId: true,
-        durationMs: true, level: true, genre: true, animeStatus: true, animeVerifiedUntil: true, seasonNumber: true },
+        durationMs: true, level: true, genre: true, animeStatus: true, animeVerifiedUntil: true, seasonNumber: true,
+        animeEvidence: true, transcriptIngest: { select: { status: true, attempts: true, lastError: true } } },
     });
     return paginated ? { episodes: rows.slice(0, pageSize), page: pageNumber, hasMore: rows.length > pageSize } : rows;
   }
