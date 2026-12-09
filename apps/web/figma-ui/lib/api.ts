@@ -92,6 +92,8 @@ export interface ApiEpisode {
   title: string;
   visibility: Visibility;
   episodeNumber: number | null;
+  seasonNumber: number;
+  sourceUrl: string | null;
   seriesTitle: string | null;
   seriesSlug: string | null;
   channelName: string | null;
@@ -106,10 +108,15 @@ export interface ApiSeries {
   id: string;
   slug: string;
   title: string;
+  titleRomaji: string | null;
+  titleEn: string | null;
+  animeNarrative: "SERIALIZED" | "EPISODIC" | "MIXED" | null;
+  animeJlpt: string[];
+  sourceUrl: string | null;
   language: string;
   level: string | null;
   genre: string | null;
-  channel: { name: string } | null;
+  channel: { id: string; name: string } | null;
   description: string | null;
   episodeCount: number;
   thumbnailUrl: string | null;

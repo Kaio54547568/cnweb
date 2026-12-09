@@ -3,23 +3,28 @@ import {
   Query, UnauthorizedException,
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
-import { EpisodeVisibility, JlptLevel, Prisma } from '@prisma/client';
-import { readableEpisodes } from './access';
+import { AnimeNarrative, EpisodeVisibility, JlptLevel, Prisma } from '@prisma/client';
+import { animeVerifiedAt, readableEpisodes } from './access';
 import { Database, DatabaseModule } from '../database';
 import { ApiProblem } from '../http';
 import { Identity, IdentityModule } from '../identity/identity';
-import { episodeCardSelect, episodeMeta, youtubeThumbnail } from './views';
+import { episodeCardSelect, episodeMeta, officialChannelUrl, youtubeThumbnail } from './views';
 import { cueView, lineView } from '../subtitles/lines';
 import { isUuid } from '../subtitles/input';
 
 const pageSize = 20;
 const seriesEpisodeLimit = 200;
 const seriesOrder = [
+  { seasonNumber: 'asc' },
   { episodeNumber: { sort: 'asc', nulls: 'last' } }, { title: 'asc' }, { id: 'asc' },
 ] satisfies Prisma.EpisodeOrderByWithRelationInput[];
+const catalogSeriesEpisodes = (): Prisma.EpisodeWhereInput => ({
+  OR: [readableEpisodes(true), { ...animeVerifiedAt(), animeStatus: { in: ['VERIFIED', 'PENDING_EDITORIAL'] } }],
+});
 const seriesSelect = {
   id: true, slug: true, title: true, description: true, language: true, level: true, genre: true,
-  channel: { select: { name: true } },
+  titleRomaji: true, titleEn: true, animeNarrative: true, animeJlpt: true,
+  channel: { select: { id: true, name: true } },
   _count: { select: { episodes: { where: readableEpisodes(true) } } },
 } satisfies Prisma.SeriesSelect;
 
@@ -29,15 +34,15 @@ class Catalog {
 
   async series() {
     const rows = await this.db.series.findMany({
-      where: { episodes: { some: readableEpisodes(true) } },
+      where: { episodes: { some: catalogSeriesEpisodes() } },
       orderBy: [{ title: 'asc' }, { slug: 'asc' }], take: 100,
       select: { ...seriesSelect,
-        // The featured episode is the first readable one in series order.
-        episodes: { where: readableEpisodes(true), take: 1, orderBy: seriesOrder,
-          select: { youtubeId: true } } },
+        episodes: { where: catalogSeriesEpisodes(), take: 1, orderBy: seriesOrder,
+          select: { youtubeId: true, animeEvidence: true } } },
     });
     return rows.map(({ _count, episodes, ...series }) => ({
       ...series, episodeCount: _count.episodes,
+      sourceUrl: officialChannelUrl(episodes[0]?.animeEvidence),
       thumbnailUrl: episodes[0] ? youtubeThumbnail(episodes[0].youtubeId) : null,
     }));
   }
@@ -45,7 +50,7 @@ class Catalog {
   async seriesDetail(slug: string) {
     const found = /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) && slug.length <= 120
       ? await this.db.series.findFirst({
-        where: { slug, episodes: { some: readableEpisodes(true) } },
+        where: { slug, episodes: { some: catalogSeriesEpisodes() } },
         select: { ...seriesSelect,
           episodes: { where: readableEpisodes(true), take: seriesEpisodeLimit, orderBy: seriesOrder,
             select: episodeCardSelect } },
@@ -53,6 +58,7 @@ class Catalog {
     if (!found) throw new NotFoundException();
     const { _count, episodes, ...series } = found;
     return { ...series, episodeCount: _count.episodes,
+      sourceUrl: officialChannelUrl(episodes[0]?.animeEvidence),
       thumbnailUrl: episodes[0] ? youtubeThumbnail(episodes[0].youtubeId) : null,
       episodes: episodes.map(episodeMeta) };
   }
@@ -60,9 +66,9 @@ class Catalog {
   async filters() {
     const [series, standalone, standaloneEpisodes] = await Promise.all([
       this.db.series.findMany({
-        where: { episodes: { some: readableEpisodes(true) } },
+        where: { episodes: { some: catalogSeriesEpisodes() } },
         orderBy: { id: 'asc' },
-        select: { level: true, genre: true, channel: { select: { id: true, name: true } } },
+        select: { level: true, animeJlpt: true, genre: true, channel: { select: { id: true, name: true } } },
       }),
       this.db.channel.findMany({
         where: { episodes: { some: { seriesId: null, ...readableEpisodes(true) } } },
@@ -82,13 +88,15 @@ class Catalog {
     for (const item of series) if (item.channel) channels.set(item.channel.id, item.channel);
     return {
       levels: Object.values(JlptLevel).filter((level) =>
-        [...series, ...standaloneEpisodes].some((item) => item.level === level)),
+        series.some((item) => item.level === level || item.animeJlpt.includes(level)) ||
+        standaloneEpisodes.some((item) => item.level === level)),
       genres: [...genres.values()].sort((left, right) => left.localeCompare(right, 'vi')),
       channels: [...channels.values()].sort((left, right) => left.name.localeCompare(right.name, 'vi')),
     };
   }
 
-  async search(query: unknown, page: unknown, series: unknown, level: unknown, genre: unknown, channelId: unknown) {
+  async search(query: unknown, page: unknown, series: unknown, level: unknown, genre: unknown, channelId: unknown,
+    narrative: unknown, maxMinutes: unknown, visibility: unknown) {
     if ((query !== undefined && (typeof query !== 'string' || query.length > 100)) ||
         (page !== undefined && (typeof page !== 'string' || !/^[1-9]\d{0,2}$/.test(page))) ||
         (series !== undefined && (typeof series !== 'string' || series.length > 120 ||
@@ -97,20 +105,27 @@ class Catalog {
     }
     if ((level !== undefined && (typeof level !== 'string' || !Object.hasOwn(JlptLevel, level))) ||
         (genre !== undefined && (typeof genre !== 'string' || !genre.trim() || genre.trim().length > 80 || /\0/.test(genre))) ||
-        (channelId !== undefined && !isUuid(channelId))) {
-      throw new ApiProblem(400, 'INVALID_FILTER', 'Use a level N5 to N1, a genre up to 80 characters, or a channel UUID');
+        (channelId !== undefined && !isUuid(channelId)) ||
+        (narrative !== undefined && (typeof narrative !== 'string' || !Object.hasOwn(AnimeNarrative, narrative))) ||
+        (maxMinutes !== undefined && (typeof maxMinutes !== 'string' || !/^[1-9]\d{0,2}$/.test(maxMinutes))) ||
+        (visibility !== undefined && (typeof visibility !== 'string' || !Object.hasOwn(EpisodeVisibility, visibility)))) {
+      throw new ApiProblem(400, 'INVALID_FILTER', 'Invalid catalog filter');
     }
     const pageNumber = page === undefined ? 1 : Number(page);
     const term = typeof query === 'string' ? query.trim().replace(/[\\%_]/g, '\\$&') : '';
     const match = { contains: term, mode: Prisma.QueryMode.insensitive };
     const rows = await this.db.episode.findMany({
       where: {
-        publishedId: { not: null },
         AND: [
+          readableEpisodes(true),
+          ...(typeof narrative === 'string' ? [{ series: { is: { animeNarrative: narrative as AnimeNarrative } } }] : []),
+          ...(typeof maxMinutes === 'string' ? [{ durationMs: { lte: Number(maxMinutes) * 60000 } }] : []),
+          ...(typeof visibility === 'string' ? [{ visibility: visibility as EpisodeVisibility }] : []),
           ...(typeof series === 'string' ? [{ series: { is: { slug: series } } }] : []),
           // Level and genre come from the series, or from the episode itself when it has no series.
           ...(typeof level === 'string' ? [{ OR: [
-            { series: { is: { level } } }, { seriesId: null, level },
+            { series: { is: { OR: [{ level }, { animeJlpt: { has: level as JlptLevel } }] } } },
+            { seriesId: null, level },
           ] }] : []),
           ...(typeof genre === 'string' ? [{ OR: [
             { series: { is: { genre: { equals: genre.trim(), mode: Prisma.QueryMode.insensitive } } } },
@@ -122,6 +137,7 @@ class Catalog {
           ] }] : []),
           ...(term ? [{ OR: [
             { title: match }, { series: { is: { title: match } } },
+            { series: { is: { titleRomaji: match } } }, { series: { is: { titleEn: match } } },
             { channel: { is: { name: match } } },
             { series: { is: { channel: { is: { name: match } } } } },
             { series: { is: { genre: match } } }, { genre: match },
@@ -129,7 +145,7 @@ class Catalog {
         ],
       },
       orderBy: typeof series === 'string'
-        ? [{ episodeNumber: { sort: 'asc', nulls: 'last' } }, { title: 'asc' }, { id: 'asc' }]
+        ? seriesOrder
         : [{ title: 'asc' }, { id: 'asc' }],
       skip: (pageNumber - 1) * pageSize,
       take: pageSize + 1,
@@ -148,7 +164,7 @@ class Catalog {
     });
     if (!episode?.published) {
       if (authorization === undefined && await this.db.episode.count({
-        where: { id, publishedId: { not: null }, visibility: EpisodeVisibility.MEMBER },
+        where: { id, ...readableEpisodes(true), visibility: EpisodeVisibility.MEMBER },
       })) throw new UnauthorizedException();
       throw new NotFoundException();
     }
@@ -165,8 +181,9 @@ class CatalogController {
 
   @Get()
   search(@Query('q') query: unknown, @Query('page') page: unknown, @Query('series') series: unknown,
-    @Query('level') level: unknown, @Query('genre') genre: unknown, @Query('channelId') channelId: unknown) {
-    return this.catalog.search(query, page, series, level, genre, channelId);
+    @Query('level') level: unknown, @Query('genre') genre: unknown, @Query('channelId') channelId: unknown,
+    @Query('narrative') narrative: unknown, @Query('maxMinutes') maxMinutes: unknown, @Query('visibility') visibility: unknown) {
+    return this.catalog.search(query, page, series, level, genre, channelId, narrative, maxMinutes, visibility);
   }
 
   @Get('filters')

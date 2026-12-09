@@ -4,6 +4,7 @@ const { createHmac, randomBytes, randomUUID } = require('node:crypto');
 const { setTimeout: delay } = require('node:timers/promises');
 const test = require('node:test');
 const { PrismaClient } = require('@prisma/client');
+const { Editorial } = require('../dist/subtitles/editorial');
 
 const key = randomBytes(32).toString('hex');
 const port = process.env.CATALOG_TEST_PORT ?? '3302';
@@ -228,6 +229,59 @@ test('catalog and learning expose card metadata', async () => {
     assert.equal((await request('/series/Bad_Slug')).status, 404);
     const emptySeries = await db.series.create({ data: { slug: 'empty-' + tag, title: 'Empty ' + tag } });
     assert.equal((await request('/series/' + emptySeries.slug)).status, 404);
+
+    const anime = await db.series.create({ data: {
+      slug: 'anime-' + tag, title: 'アニメ' + tag, titleRomaji: 'Anime ' + tag, titleEn: 'Animation ' + tag,
+      animeNarrative: 'SERIALIZED', level: 'N3', animeJlpt: ['N3', 'N2'], genre: 'Anime ' + tag,
+    } });
+    const future = new Date(Date.now() + 86400000);
+    const animeSecondSeason = await seedEpisode(db, {
+      title: 'S2', seriesId: anime.id, seasonNumber: 2, episodeNumber: 1, visibility: 'SAMPLE',
+      animeStatus: 'PUBLISHED', animeVerifiedUntil: future,
+    });
+    const animeFirstSeason = await seedEpisode(db, {
+      title: 'S1', seriesId: anime.id, episodeNumber: 1, visibility: 'SAMPLE',
+      animeStatus: 'PUBLISHED', animeVerifiedUntil: future,
+    });
+    const unverified = await seedEpisode(db, {
+      title: 'Unverified', seriesId: anime.id, episodeNumber: 2, visibility: 'SAMPLE',
+    });
+    const unavailable = await seedEpisode(db, {
+      title: 'Unavailable', seriesId: anime.id, episodeNumber: 3, visibility: 'SAMPLE',
+      animeStatus: 'UNAVAILABLE', animeVerifiedUntil: future,
+    });
+    const expired = await seedEpisode(db, {
+      title: 'Expired', seriesId: anime.id, episodeNumber: 4, visibility: 'SAMPLE',
+      animeStatus: 'PUBLISHED', animeVerifiedUntil: new Date(0),
+    });
+    const animeEpisodeIds = [animeFirstSeason.id, animeSecondSeason.id];
+    for (const title of [anime.title, anime.titleRomaji, anime.titleEn]) {
+      const params = new URLSearchParams({ q: title, series: anime.slug, level: 'N2', genre: anime.genre,
+        narrative: 'SERIALIZED' });
+      const result = await (await request('/episodes?' + params)).json();
+      assert.deepEqual(result.episodes.map((item) => item.id), animeEpisodeIds);
+    }
+    assert.equal((await request('/episodes/' + animeFirstSeason.id)).status, 200);
+    for (const hidden of [unverified, unavailable, expired]) {
+      assert.equal((await request('/episodes/' + hidden.id)).status, 404);
+    }
+    const animeDetail = await (await request('/series/' + anime.slug)).json();
+    assert.deepEqual(animeDetail.episodes.map((item) => item.id), animeEpisodeIds);
+    const editorial = new Editorial(db);
+    const publication = { draftId: unverified.draftId, reviewed: true };
+    await assert.rejects(editorial.publish(unverified.id, publication, randomUUID(), account.id),
+      { code: 'ANIME_VERIFICATION_REQUIRED' });
+    await db.episode.update({ where: { id: unverified.id }, data: {
+      animeStatus: 'PENDING_EDITORIAL', animeVerifiedUntil: future, publishedId: null,
+    } });
+    await assert.rejects(editorial.publish(unverified.id, publication, randomUUID(), account.id),
+      { code: 'ANIME_TRANSCRIPT_RIGHTS_REQUIRED' });
+    assert.equal((await request('/episodes/' + unverified.id)).status, 404);
+    await db.episode.update({ where: { id: unverified.id }, data: {
+      animeTranscriptRights: { draftId: unverified.draftId },
+    } });
+    await editorial.publish(unverified.id, publication, randomUUID(), account.id);
+    assert.equal((await request('/episodes/' + unverified.id)).status, 200);
 
 
     // Cue grammar notes and levels go through the JSON draft, publication and episode view.

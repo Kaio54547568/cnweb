@@ -3,10 +3,13 @@ import { Button, ContentCard, EmptyState, EpisodeRow, FilterChip } from "../comp
 import type { AppState } from "../components/appState";
 import { ApiEpisode, endpoints } from "../lib/api";
 import { useAsync, useDebounced } from "../lib/hooks";
-import { toEpisode, toSeries } from "../lib/mappers";
+import { checkpointEpisode, toEpisode, toSeries } from "../lib/mappers";
 import { ErrorState, GridSkeleton } from "./common";
 
 const LEVELS = ["ALL", "N5", "N4", "N3", "N2", "N1"] as const;
+const NARRATIVES = { SERIALIZED: "Cốt truyện liên tục", EPISODIC: "Tập độc lập", MIXED: "Kết hợp" };
+const EMPTY_FILTERS = { genre: "", channelId: "", narrative: "", maxMinutes: "", visibility: "" };
+const RELEASE = { playable: "Có tập học", pending: "Chờ biên tập" };
 
 export const LibraryScreen: React.FC<{ state: AppState; isMobile: boolean }> = ({ state, isMobile }) => {
   const query = useDebounced(state.searchQuery.trim(), 300);
@@ -14,10 +17,13 @@ export const LibraryScreen: React.FC<{ state: AppState; isMobile: boolean }> = (
   const seriesSlug = state.seriesFilter;
 
   const series = useAsync((signal) => endpoints.series(signal), []);
+  const options = useAsync((signal) => endpoints.filters(signal), []);
+  const [filters, setFilters] = useState(EMPTY_FILTERS);
+  const [release, setRelease] = useState("");
   const seriesMap = useMemo(() => new Map((series.data ?? []).map((item) => [item.slug, item])), [series.data]);
 
   /* ---- Danh sách tập: lọc ở server, phân trang "Tải thêm" ---- */
-  const paramsKey = JSON.stringify([query, level, seriesSlug]);
+  const paramsKey = JSON.stringify([query, level, seriesSlug, filters]);
   const [pageState, setPageState] = useState({ key: "", page: 1 });
   const page = pageState.key === paramsKey ? pageState.page : 1;
   const [items, setItems] = useState<ApiEpisode[]>([]);
@@ -34,6 +40,7 @@ export const LibraryScreen: React.FC<{ state: AppState; isMobile: boolean }> = (
     if (query) params.set("q", query);
     if (level !== "ALL") params.set("level", level);
     if (seriesSlug) params.set("series", seriesSlug);
+    Object.entries(filters).forEach(([key, value]) => { if (value) params.set(key, value); });
     endpoints
       .episodes(params, controller.signal)
       .then((result) => {
@@ -74,20 +81,26 @@ export const LibraryScreen: React.FC<{ state: AppState; isMobile: boolean }> = (
 
   const needle = query.toLowerCase();
   const filteredSeries = (series.data ?? []).filter((item) => {
-    const matchLevel = level === "ALL" || item.level === level;
-    const matchQuery =
-      !needle ||
-      item.title.toLowerCase().includes(needle) ||
-      (item.genre ?? "").toLowerCase().includes(needle) ||
-      (item.channel?.name ?? "").toLowerCase().includes(needle);
-    return matchLevel && matchQuery;
-  });
+    const matchLevel = level === "ALL" || item.level === level || item.animeJlpt.includes(level);
+    const matchQuery = !needle || [item.title, item.titleRomaji, item.titleEn, item.genre, item.channel?.name]
+      .some((value) => value?.toLowerCase().includes(needle));
+    return matchLevel && matchQuery && (!filters.genre || item.genre === filters.genre) &&
+      (!filters.channelId || item.channel?.id === filters.channelId) &&
+      (!filters.narrative || item.animeNarrative === filters.narrative) &&
+      (!release || (release === "playable" ? item.episodeCount > 0 : item.episodeCount === 0));
+  }).sort((left, right) => Number(Boolean(right.animeNarrative)) - Number(Boolean(left.animeNarrative)) ||
+    (left.animeNarrative && right.animeNarrative ? right.episodeCount - left.episodeCount : 0));
   const selectedSeries = seriesSlug ? seriesMap.get(seriesSlug) : undefined;
-  const hasFilter = level !== "ALL" || query !== "" || seriesSlug !== null;
+  const hasFilter = level !== "ALL" || query !== "" || seriesSlug !== null || !!release || Object.values(filters).some(Boolean);
+  const latest = selectedSeries?.animeNarrative ? state.checkpoints
+    .filter((cp) => cp.seriesSlug === seriesSlug && cp.positionMs > 0)
+    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0] : undefined;
   const clearFilters = () => {
     state.setLevelFilter("ALL");
     state.setSearchQuery("");
     state.setSeriesFilter(null);
+    setFilters(EMPTY_FILTERS);
+    setRelease("");
   };
   const containerPad = isMobile ? "p-4" : "p-6";
 
@@ -105,7 +118,7 @@ export const LibraryScreen: React.FC<{ state: AppState; isMobile: boolean }> = (
       <div className="flex items-center gap-2 flex-wrap">
         {LEVELS.map((lvl) => {
           const count =
-            lvl === "ALL" ? series.data?.length : series.data?.filter((item) => item.level === lvl).length;
+            lvl === "ALL" ? series.data?.length : series.data?.filter((item) => item.level === lvl || item.animeJlpt.includes(lvl)).length;
           return (
             <FilterChip
               key={lvl}
@@ -120,6 +133,33 @@ export const LibraryScreen: React.FC<{ state: AppState; isMobile: boolean }> = (
             Xóa bộ lọc
           </Button>
         )}
+      </div>
+
+      <div className="flex flex-wrap gap-3">
+        {([
+          ["genre", "Thể loại", (options.data?.genres ?? []).map((genre) => [genre, genre])],
+          ["channelId", "Kênh", (options.data?.channels ?? []).map(({ id, name }) => [id, name])],
+          ["narrative", "Loại cốt truyện", Object.entries(NARRATIVES)],
+          ["maxMinutes", "Thời lượng tập", [["5", "Tối đa 5 phút"], ["15", "Tối đa 15 phút"], ["30", "Tối đa 30 phút"]]],
+          ["visibility", "Quyền xem tập", [["SAMPLE", "Xem thử"], ["MEMBER", "Thành viên"]]],
+        ] as const).map(([key, label, choices]) => (
+          <label key={key} className="flex flex-col gap-1 text-sm text-muted">
+            {label}
+            <select className="rounded-md border border-current bg-transparent px-2 py-1 text-ink"
+              value={filters[key]} onChange={(event) => setFilters({ ...filters, [key]: event.target.value })}>
+              <option value="">Tất cả</option>
+              {choices.map(([value, name]) => <option key={value} value={value}>{name}</option>)}
+            </select>
+          </label>
+        ))}
+        <label className="flex flex-col gap-1 text-sm text-muted">
+          Xuất bản series
+          <select className="rounded-md border border-current bg-transparent px-2 py-1 text-ink"
+            value={release} onChange={(event) => setRelease(event.target.value)}>
+            <option value="">Tất cả</option>
+            {Object.entries(RELEASE).map(([value, name]) => <option key={value} value={value}>{name}</option>)}
+          </select>
+        </label>
       </div>
 
       {/* ---- Series ---- */}
@@ -141,11 +181,15 @@ export const LibraryScreen: React.FC<{ state: AppState; isMobile: boolean }> = (
         ) : (
           <div className={`grid gap-4 ${isMobile ? "grid-cols-1" : "grid-cols-1 md:grid-cols-2 xl:grid-cols-4"}`}>
             {filteredSeries.map((item) => (
-              <ContentCard
-                key={item.id}
-                series={toSeries(item)}
-                onWatch={(chosen) => state.setSeriesFilter(chosen.slug ?? null)}
-              />
+              <article key={item.id} className="flex flex-col gap-2">
+                <ContentCard series={toSeries(item)} onWatch={() => state.setSeriesFilter(item.slug)} />
+                {item.animeNarrative && (
+                  <div className="px-1 text-sm text-muted">
+                    <p>{[item.titleRomaji, item.titleEn].filter(Boolean).join(" · ")}</p>
+                    <p>{NARRATIVES[item.animeNarrative]}{item.episodeCount === 0 && " · Chờ biên tập phụ đề"}</p>
+                  </div>
+                )}
+              </article>
             ))}
           </div>
         )}
@@ -164,21 +208,38 @@ export const LibraryScreen: React.FC<{ state: AppState; isMobile: boolean }> = (
           )}
         </div>
 
+        {selectedSeries?.animeNarrative && (
+          <div className="flex flex-col items-start gap-2 text-sm text-muted">
+            <p>{selectedSeries.description}</p>
+            <p>{NARRATIVES[selectedSeries.animeNarrative]} · {selectedSeries.animeJlpt.join(" / ") || selectedSeries.level || "Đang đánh giá độ khó nghe"} · {selectedSeries.episodeCount > 0 ? "Có phụ đề Nhật–Việt" : "Chờ biên tập phụ đề"}</p>
+            {selectedSeries.sourceUrl && <a href={selectedSeries.sourceUrl} className="underline">Kênh YouTube chính thức</a>}
+            {latest && state.isLoggedIn && (
+              <Button size="sm" variant="secondary" onClick={() => state.openEpisode(checkpointEpisode(latest), { startAt: latest.positionMs / 1000 })}>
+                Tiếp tục {latest.title}
+              </Button>
+            )}
+          </div>
+        )}
+
         {error ? (
           <ErrorState error={error} onRetry={() => setTick((t) => t + 1)} />
         ) : loading && episodes.length === 0 ? (
           <GridSkeleton count={4} className="flex flex-col gap-2.5" itemClassName="h-20 w-full" />
         ) : episodes.length === 0 ? (
           <EmptyState
-            title="Không tìm thấy tập"
-            description="Thử đổi bộ lọc hoặc dùng từ khóa ngắn hơn."
+            title={selectedSeries?.animeNarrative && !selectedSeries.episodeCount ? "Chờ biên tập phụ đề" : "Không tìm thấy tập"}
+            description={selectedSeries?.animeNarrative && !selectedSeries.episodeCount
+              ? "Tập sẽ xuất hiện sau khi phụ đề Nhật–Việt được duyệt." : "Thử đổi bộ lọc hoặc dùng từ khóa ngắn hơn."}
             actionLabel={hasFilter ? "Xóa bộ lọc" : undefined}
             onAction={hasFilter ? clearFilters : undefined}
           />
         ) : (
           <div className="flex flex-col gap-2.5">
-            {episodes.map((episode) => (
-              <EpisodeRow
+            {episodes.map((episode, index) => (
+              <React.Fragment key={episode.id}>
+                {selectedSeries?.animeNarrative && (index === 0 || items[index - 1].seasonNumber !== items[index].seasonNumber) &&
+                  <h3 className="text-sm font-semibold text-ink">Mùa {items[index].seasonNumber}</h3>}
+                <EpisodeRow
                 key={episode.id}
                 episode={episode}
                 active={state.watch?.episode.id === episode.id}
@@ -187,7 +248,8 @@ export const LibraryScreen: React.FC<{ state: AppState; isMobile: boolean }> = (
                     startAt: chosen.lastWatchedSecond > 0 ? chosen.lastWatchedSecond : undefined,
                   })
                 }
-              />
+                />
+              </React.Fragment>
             ))}
             {hasMore && (
               <div className="pt-1">

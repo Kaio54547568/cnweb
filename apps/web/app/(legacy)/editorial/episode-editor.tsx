@@ -4,7 +4,8 @@ import { useState, type FormEvent } from 'react';
 
 type Episode = { id: string; title: string; visibility: 'SAMPLE' | 'MEMBER';
   publishedId: string | null; seriesId: string | null; episodeNumber: number | null; channelId: string | null;
-  durationMs?: number | null; level?: string | null; genre?: string | null };
+  durationMs?: number | null; level?: string | null; genre?: string | null;
+  animeStatus?: string | null; animeVerifiedUntil?: string | null; seasonNumber?: number };
 type EpisodePage = { episodes: Episode[]; page: number; hasMore: boolean };
 type Channel = { id: string; name: string };
 type Series = { id: string; title: string; slug: string; level: string | null; genre: string | null;
@@ -525,6 +526,12 @@ export function EpisodeEditor({ initialPage, initialSeries, initialChannels }: {
           <p>{current.publishedId ? 'Đã xuất bản.' : 'Chưa xuất bản.'}{' '}
             {current.publishedId && <a href={'/api/v1/preview?episode=' + episodeId}>Xem bản công khai</a>}
           </p>
+          {current.animeStatus && (
+            <p className="text-sm">
+              Mùa {current.seasonNumber ?? 1} · Kiểm chứng anime {current.animeStatus}
+              {current.animeVerifiedUntil && ` · Hiệu lực đến ${new Date(current.animeVerifiedUntil).toLocaleString('vi-VN')}`}
+            </p>
+          )}
           <p>
             <button type="button" onClick={() => { if (confirmDiscard()) void run(reloadDraft); }}>Tải lại bản nháp</button>{' '}
             <button type="button" disabled={!draft} onClick={downloadDraft}>Tải JSON bản đã lưu</button>{' '}

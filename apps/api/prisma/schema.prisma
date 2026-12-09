@@ -79,6 +79,23 @@ model Channel {
   @@map("channels")
 }
 
+enum AnimeNarrative {
+  SERIALIZED
+  EPISODIC
+  MIXED
+}
+
+enum AnimeStatus {
+  DISCOVERED
+  PENDING_VERIFICATION
+  VERIFIED
+  PENDING_EDITORIAL
+  PUBLISHED
+  EXPIRED
+  UNAVAILABLE
+  REJECTED
+}
+
 model Series {
   id          String    @id @default(uuid()) @db.Uuid
   slug        String    @unique
@@ -87,6 +104,10 @@ model Series {
   language    String    @default("ja")
   level       String?
   genre       String?
+  titleRomaji String? @map("title_romaji")
+  titleEn     String? @map("title_en")
+  animeNarrative AnimeNarrative? @map("anime_narrative")
+  animeJlpt JlptLevel[] @default([]) @map("anime_jlpt")
   channelId   String?   @map("channel_id") @db.Uuid
   channel     Channel?  @relation(fields: [channelId], references: [id])
   episodes    Episode[]
@@ -106,6 +127,12 @@ model Episode {
   channelId          String? @map("channel_id") @db.Uuid
   channel            Channel? @relation(fields: [channelId], references: [id])
   episodeNumber      Int? @map("episode_number")
+  seasonNumber       Int @default(1) @map("season_number")
+  animeStatus        AnimeStatus? @map("anime_status")
+  animeVerifiedUntil DateTime? @map("anime_verified_until")
+  animeExpiresAt     DateTime? @map("anime_expires_at")
+  animeEvidence      Json? @map("anime_evidence")
+  animeTranscriptRights Json? @map("anime_transcript_rights")
   durationMs         Int? @map("duration_ms")
   level              String?
   genre              String?
@@ -120,7 +147,7 @@ model Episode {
   speakers           Speaker[]
   subtitleCues       SubtitleCue[]
 
-  @@unique([seriesId, episodeNumber])
+  @@unique([seriesId, seasonNumber, episodeNumber])
   @@index([channelId])
   @@map("episodes")
 }
