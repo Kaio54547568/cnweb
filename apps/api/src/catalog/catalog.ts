@@ -45,7 +45,8 @@ class Catalog {
       const featured = episodesByStatus.find((episode) => episode.status === availability);
       return {
         ...series, episodeCount: _count.episodes, availability,
-        sourceUrl: officialChannelUrl(featured?.animeEvidence),
+        sourceUrl: officialChannelUrl(featured?.animeEvidence) ??
+          episodes.map((episode) => officialChannelUrl(episode.animeEvidence)).find(Boolean) ?? null,
         thumbnailUrl: featured && availability !== 'VIDEO_UNAVAILABLE' ? youtubeThumbnail(featured.youtubeId) : null,
       };
     });
@@ -120,10 +121,7 @@ class Catalog {
     const pageNumber = page === undefined ? 1 : Number(page);
     const term = typeof query === 'string' ? query.trim().replace(/[\\%_]/g, '\\$&') : '';
     const match = { contains: term, mode: Prisma.QueryMode.insensitive };
-    const rows = await this.db.episode.findMany({
-      where: {
-        AND: [
-          includeStatus === '1' ? listedEpisodes() : readableEpisodes(true),
+    const filters: Prisma.EpisodeWhereInput[] = [
           ...(typeof narrative === 'string' ? [{ series: { is: { animeNarrative: narrative as AnimeNarrative } } }] : []),
           ...(typeof maxMinutes === 'string' ? [{ durationMs: { lte: Number(maxMinutes) * 60000 } }] : []),
           ...(typeof visibility === 'string' ? [{ visibility: visibility as EpisodeVisibility }] : []),
@@ -148,15 +146,23 @@ class Catalog {
             { series: { is: { channel: { is: { name: match } } } } },
             { series: { is: { genre: match } } }, { genre: match },
           ] }] : []),
-        ],
-      },
-      orderBy: typeof series === 'string'
-        ? seriesOrder
-        : [{ title: 'asc' }, { id: 'asc' }],
-      skip: (pageNumber - 1) * pageSize,
-      take: pageSize + 1,
-      select: episodeCardSelect,
-    });
+    ];
+    const first = readableEpisodes(true);
+    const skip = (pageNumber - 1) * pageSize;
+    const orderBy = typeof series === 'string' ? seriesOrder :
+      [{ title: 'asc' }, { id: 'asc' }] satisfies Prisma.EpisodeOrderByWithRelationInput[];
+    const rows = await this.db.$transaction(async (tx) => {
+      const read = (availability: Prisma.EpisodeWhereInput, offset: number, size: number) =>
+        tx.episode.findMany({ where: { AND: [...filters, availability] }, orderBy, skip: offset,
+          take: size, select: episodeCardSelect });
+      const playable = await read(first, skip, pageSize + 1);
+      if (includeStatus !== '1' || playable.length > pageSize) return playable;
+      const count = playable.length ? skip + playable.length
+        : await tx.episode.count({ where: { AND: [...filters, first] } });
+      const other = await read({ AND: [listedEpisodes(), { NOT: first }] }, Math.max(0, skip - count),
+        pageSize + 1 - playable.length);
+      return [...playable, ...other];
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
     const episodes = rows.slice(0, pageSize).map(episodeMeta);
     return { episodes, page: pageNumber, hasMore: rows.length > pageSize };
   }

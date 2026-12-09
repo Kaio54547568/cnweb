@@ -31,6 +31,37 @@ Nguồn video là kênh phát sóng tiếng Nhật Mezamashi TV. Kiểm tra IFra
 - **Space Sagittarius** công bố ba mốc đầu tập `00:00`, `24:52` và `49:45`. Hai tập đầu có khoảng hoàn chỉnh `[0,1492)` và `[1492,2985)`. Tập 3 có mốc đầu `2985` nhưng chưa có mốc cuối đủ bằng chứng. IFrame trả thông báo giới hạn theo quốc gia, nên cả ba mục đều ẩn nút phát tại Việt Nam. [Video](https://www.youtube.com/watch?v=3rA2G1pTOpI) · [Nippon Animation](https://www.nippon-animation.co.jp/news/information/20066/)
 - **Detective Conan tập 1** trả thông báo giới hạn quốc gia. **Atashin’chi bản gộp 1–5** trả thông báo video riêng tư. Các bản khác có trong danh sách nguồn để kiểm tra tiếp. [Detective Conan](https://www.youtube.com/watch?v=RtJCQk-dSnQ) · [Atashin’chi](https://www.youtube.com/watch?v=4NB_z3N9ZrA)
 
+## Conan — rà soát ngày 09/12/2026
+
+**0 tập Conan xác nhận phát được từ Việt Nam trong đợt rà này.** Đã rà 75 video xuất hiện trên trang Video trong phiên duyệt từ Việt Nam, xem danh sách playlist công khai, mở playlist kỷ niệm và tìm theo nhãn mùa trong phạm vi kênh. Playlist kỷ niệm hiển thị hai PV và báo ẩn 17 video không xem được. Các video giới thiệu, nhạc chủ đề và phỏng vấn đã được loại. Yomiuri TV dẫn tới kênh **【アニメ】名探偵コナン公式** và ghi rõ lịch phát lại có giới hạn. [Thông tin phát của Yomiuri TV](https://www.ytv.co.jp/conan/streaming/index.html) · [Kênh chính thức](https://www.youtube.com/@conan_anime) · [Playlist kỷ niệm](https://www.youtube.com/playlist?list=PLf6BNbjt3DQU)
+
+| Tập / URL | Kênh YouTube | Phát hành trên YouTube | Hết hạn (JST) | Nhúng từ Việt Nam | Trạng thái |
+| --- | --- | --- | --- | --- | --- |
+| [1 · ジェットコースター殺人事件](https://www.youtube.com/watch?v=RtJCQk-dSnQ) | 【アニメ】名探偵コナン公式 | 13/01/2020 | Chưa thấy công bố | Đã thử, chặn vùng | UNAVAILABLE |
+| [3 · アイドル密室殺人事件](https://www.youtube.com/watch?v=y4dRWQKJrYs) | 【アニメ】名探偵コナン公式 | 15/01/2020 | Chưa thấy công bố | Đã thử, chặn vùng | UNAVAILABLE |
+| [6 · バレンタイン殺人事件](https://www.youtube.com/watch?v=DO3SispKNPU) | 【アニメ】名探偵コナン公式 | 18/01/2020 | Chưa thấy công bố | Đã thử, chặn vùng | UNAVAILABLE |
+| [118 · 浪花の連続殺人事件](https://www.youtube.com/watch?v=dImKfq4RsEE) | 【アニメ】名探偵コナン公式 | Lịch tuyển chọn từ 26/09/2026 | 03/10/2026 19:59 | Đã thử, video riêng tư | EXPIRED |
+| [129 · 黒の組織から来た女　大学教授殺人事件](https://www.youtube.com/watch?v=RAtd-PsXeLk) | 【アニメ】名探偵コナン公式 | 20/05/2020 | Chưa thấy công bố | Đã thử, chặn vùng | UNAVAILABLE |
+| [174 · 二十年目の殺意　シンフォニー号連続殺人事件](https://www.youtube.com/watch?v=g_k3mx_fHFY) | 【アニメ】名探偵コナン公式 | 04/07/2020 | Chưa thấy công bố | Đã thử, chặn vùng | UNAVAILABLE |
+| [179 · 喫茶店トラック乱入事件](https://www.youtube.com/watch?v=pD5ZzIAeKmc) | 【アニメ】名探偵コナン公式 | 09/07/2020 | 18/10/2026 19:00 | Đã thử, video riêng tư | EXPIRED |
+| [182 · 大捜索九つのドア](https://www.youtube.com/watch?v=tGGIWKkkPns) | 【アニメ】名探偵コナン公式 | 12/07/2020 | 24/10/2026 19:00 | Đã thử, video riêng tư | EXPIRED |
+
+Hàng 1 ghi kết quả IFrame ở đợt thử trước cùng ngày. Ngày đăng lấy theo video được lập chỉ mục; mốc hết hạn lấy từ thông báo của nhà phát hành. Ba tập ưu tiên là các video bản đầy đủ theo tiêu đề đánh số và mô tả của kênh lúc công khai. Lỗi phát ngăn việc đối chiếu nội dung từ đầu đến cuối trong phiên này. Tập 118 nằm trong báo cáo vì bản tuyển chọn không ghi nhãn mùa, dù Yomiuri TV xác nhận số tập gốc. Chưa có khóa YouTube Data API để rà toàn bộ kho công khai xuyên vùng hoặc kiểm tra cờ nhúng độc lập với kết quả IFrame tại Việt Nam.
+
+Catalog dùng số tập gốc trong tiêu đề nguồn, ví dụ **mùa 5 theo kênh, tập 182**, và xếp nhóm phát được trước trên toàn bộ kết quả phân trang. Số tập gốc và mùa do nhà phát hành công bố độc lập với khả năng phát YouTube và trạng thái phụ đề. Khi chọn **Xem được ngay**, kết quả chỉ gồm video đang đủ điều kiện. **Tất cả tập đã tìm thấy** vẫn hiện hồ sơ hết hạn hoặc không khả dụng.
+
+### Tìm đợt phát mới hoặc bản thay thế
+
+```sh
+pnpm --filter @cnweb/api anime:catalog scan @conan_anime
+pnpm --filter @cnweb/api anime:catalog scan @conan_anime "アイドル密室殺人事件"
+pnpm --filter @cnweb/api anime:catalog expire
+```
+
+`scan` dùng chung cho mọi kênh. Lệnh đọc playlist tải lên và playlist công khai, phân trang trong giới hạn 30 trang mỗi lần, khử trùng theo video ID, lọc người đăng và nội dung quảng bá rõ ràng, rồi đưa ứng viên mới lên trước. Kết quả là ứng viên cần biên tập đối chiếu, gồm ngày đăng, tín hiệu nhúng, tín hiệu giới hạn vùng và dòng mô tả lịch phát. Dùng `discover` với token nếu cần duyệt sâu hơn. `expire` và `revalidate` cập nhật EXPIRED theo mốc đã lưu, còn API ẩn nút phát ngay khi qua mốc kể cả trước khi tác vụ chạy.
+
+Nếu tìm được bản thay thế đã kiểm chứng của đúng tập, `anime:catalog replace <episodeId> <evidence.json>` đổi nguồn trên cùng UUID cho tập mất khả dụng chưa có transcript, giữ tiến độ và bằng chứng nguồn cũ. Tập đã có bản nháp hoặc transcript cần đối chiếu mốc phụ đề trước khi đổi nguồn. Chưa tìm được bản thay thế Conan đủ điều kiện ở lần rà này.
+
 ## Kiến trúc và vận hành
 
 BFF hiện có của Next.js gọi NestJS. Prisma giữ nguyên UUID và quan hệ với transcript, bookmark, SRS và checkpoint. Các tập có thể dùng chung YouTube ID. Trình xem chuyển đổi giữa thời gian video và thời gian trong tập, nên phụ đề và tiến độ vẫn tính từ đầu tập. Khi đã biết mốc kết thúc, IFrame nhận giới hạn đó và trình xem có thêm kiểm tra để dừng hình.
@@ -59,7 +90,7 @@ Các video bị chặn vùng không được gắn nút xem trên YouTube ở Vi
 
 ### Kiểm thử
 
-- 13 kiểm thử Node đạt trên PostgreSQL 18 và Redis, gồm dữ liệu playback trước khi có transcript, quyền xuất bản phụ đề, link chỉ xem trên YouTube, khoảng segment và checkpoint tương đối.
+- 14 kiểm thử Node đạt trên PostgreSQL 18 và Redis, gồm discovery nhiều trang, ưu tiên tập phát được, hết hạn giữ checkpoint, playback trước khi có transcript và quyền xuất bản phụ đề.
 - Kiểm tra riêng trình phát bằng bản gộp Chiikawa với khoảng thử 20–27 giây. IFrame bắt đầu ở giây 20 và trình xem dừng ở 7 giây tương đối. Khoảng thử này không được lưu như mốc của một tập.
-- Prisma validate, deploy và diff đều đạt. Lần seed đầu tạo 23 mục video (21 URL). Lần hai tạo thêm 0.
+- 14 migration triển khai thành công trên PostgreSQL mới. Seed hiện tạo 26 mục video (24 URL). Lần hai tạo thêm 0.
 - NestJS và Next.js build thành công. `pnpm lint` và `pnpm test` thoát thành công, workspace chưa có script con cùng tên.

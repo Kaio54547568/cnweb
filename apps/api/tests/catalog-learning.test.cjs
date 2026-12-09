@@ -5,6 +5,7 @@ const { setTimeout: delay } = require('node:timers/promises');
 const test = require('node:test');
 const { PrismaClient } = require('@prisma/client');
 const { Editorial } = require('../dist/subtitles/editorial');
+const { expireAnime } = require('../dist/anime-catalog');
 
 const key = randomBytes(32).toString('hex');
 const port = process.env.CATALOG_TEST_PORT ?? '3302';
@@ -316,6 +317,22 @@ test('catalog and learning expose card metadata', async () => {
       where: { accountId_episodeId: { accountId: account.id, episodeId: segment.id } },
     });
     assert.equal(savedSegment.positionMs, 13000);
+    const pendingEarlier = await seedEpisode(db, {
+      title: 'Pending earlier episode', seriesId: anime.id, episodeNumber: 7, seasonNumber: 1,
+      animeStatus: 'PENDING_VERIFICATION', animeEvidence: { reason: 'region_unverified' },
+    }, false);
+    const all = await (await request('/episodes?includeStatus=1&series=' + anime.slug)).json();
+    const allIds = all.episodes.map(({ id }) => id);
+    assert.ok(allIds.indexOf(animeSecondSeason.id) < allIds.indexOf(pendingEarlier.id));
+    const onlyPlayable = await (await request('/episodes?includeStatus=0&series=' + anime.slug)).json();
+    assert.ok(onlyPlayable.episodes.every(({ videoStatus }) => videoStatus === 'VIDEO_PLAYABLE'));
+    assert.ok(onlyPlayable.episodes.some(({ id }) => id === animeSecondSeason.id));
+    await db.episode.update({ where: { id: segment.id }, data: { animeExpiresAt: new Date(0) } });
+    assert.equal((await request('/episodes/' + segment.id)).status, 404);
+    await expireAnime(db);
+    const afterExpiry = await db.episode.findUnique({ where: { id: segment.id }, include: { checkpoints: true } });
+    assert.equal(afterExpiry.animeStatus, 'EXPIRED');
+    assert.equal(afterExpiry.checkpoints[0].positionMs, 13000);
 
 
     // Cue grammar notes and levels go through the JSON draft, publication and episode view.

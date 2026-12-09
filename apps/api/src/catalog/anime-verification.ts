@@ -19,7 +19,8 @@ export interface EpisodeEvidence {
 
 interface Video {
   id: string;
-  snippet?: { channelId?: string; publishedAt?: string; defaultAudioLanguage?: string; liveBroadcastContent?: string };
+  snippet?: { channelId?: string; title?: string; description?: string; publishedAt?: string;
+    defaultAudioLanguage?: string; liveBroadcastContent?: string };
   status?: { privacyStatus?: string; embeddable?: boolean };
   contentDetails?: { duration?: string; regionRestriction?: { allowed?: string[]; blocked?: string[] } };
 }
@@ -113,6 +114,14 @@ export async function fetchVideo(youtubeId: string, key: string): Promise<Video 
 
 export async function discoverUploads(handle: string, key: string, pageToken?: string) {
   if (/^[\w-]{10,80}$/.test(handle)) return discoverPlaylist(handle, key, pageToken);
+  const { channel, uploads } = await officialChannel(handle, key);
+  const playlists = await channelPlaylists(channel.id, key, pageToken);
+  return { channelId: channel.id, title: channel.snippet?.title, uploads, nextPageToken: playlists.nextPageToken,
+    playlists: (playlists.items as { id: string; snippet?: { title?: string } }[])
+      .map(({ id, snippet }) => ({ id, title: snippet?.title })) };
+}
+
+async function officialChannel(handle: string, key: string) {
   if (!/^@[\p{L}\p{N}_.-]{3,30}$/u.test(handle)) throw new Error('Supply a YouTube @handle or playlist ID');
   const channels = await youtubeList('channels', { part: 'snippet,contentDetails', forHandle: handle }, key);
   const [channel] = channels.items as {
@@ -120,11 +129,12 @@ export async function discoverUploads(handle: string, key: string, pageToken?: s
   }[];
   const uploads = channel?.contentDetails?.relatedPlaylists?.uploads;
   if (!uploads) throw new Error('Channel or uploads playlist not found');
-  const playlists = await youtubeList('playlists', { part: 'snippet', channelId: channel.id, maxResults: '50',
+  return { channel, uploads };
+}
+
+function channelPlaylists(channelId: string, key: string, pageToken?: string) {
+  return youtubeList('playlists', { part: 'snippet,status', channelId, maxResults: '50',
     ...(pageToken && { pageToken }) }, key);
-  return { channelId: channel.id, title: channel.snippet?.title, uploads, nextPageToken: playlists.nextPageToken,
-    playlists: (playlists.items as { id: string; snippet?: { title?: string } }[])
-      .map(({ id, snippet }) => ({ id, title: snippet?.title })) };
 }
 
 async function discoverPlaylist(playlistId: string, key: string, pageToken?: string) {
@@ -137,4 +147,65 @@ async function discoverPlaylist(playlistId: string, key: string, pageToken?: str
     const id = snippet?.resourceId?.videoId;
     return id && /^[\w-]{11}$/.test(id) ? [{ sourceUrl: `https://www.youtube.com/watch?v=${id}`, title: snippet?.title }] : [];
   }) };
+}
+
+export function episodeCandidate(video: Video, channelId: string, needle = '') {
+  const snippet = video.snippet;
+  if (!snippet?.title || snippet.channelId !== channelId || snippet.liveBroadcastContent !== 'none' ||
+      video.status?.privacyStatus !== 'public' || !/^[\w-]{11}$/.test(video.id)) return null;
+  const title = snippet.title.normalize('NFKC');
+  if (/(?:予告|特報|PV\b|ノンクレジット|主題歌|#shorts|trailer|teaser|recap|behind.the.scenes|インタビュー)/i.test(title) ||
+      !title.toLowerCase().includes(needle.normalize('NFKC').toLowerCase())) return null;
+  const length = durationSeconds(video.contentDetails?.duration);
+  if (!length || !/(?:第\s*\d+\s*(?:[〜～~–-]\s*\d+\s*)?話|\b(?:episode|ep\.?)\s*\d+|全\s*\d+\s*話|本編|一挙配信)/i.test(title)) return null;
+  const region = video.contentDetails?.regionRestriction;
+  const regionBlocked = region?.blocked?.includes('VN') || (region?.allowed && !region.allowed.includes('VN'));
+  return { title: snippet.title, sourceUrl: `https://www.youtube.com/watch?v=${video.id}`, publishedAt: snippet.publishedAt,
+    durationSeconds: length, embedAllowed: video.status.embeddable ?? null, vietnamBlocked: Boolean(regionBlocked),
+    releaseNotes: (snippet.description ?? '').split(/\r?\n/).filter((line) => /配信期間|公開期間|available until/i.test(line)).slice(0, 5),
+    status: 'DISCOVERED' };
+}
+
+export async function scanChannel(handle: string, key: string, needle = '') {
+  const { channel, uploads } = await officialChannel(handle, key);
+  const playlists = [uploads];
+  let pages = 0;
+  let pageToken: string | undefined;
+  const maxPages = 30;
+  do {
+    const page = await channelPlaylists(channel.id, key, pageToken);
+    pages++;
+    for (const row of page.items as { id: string; status?: { privacyStatus?: string } }[]) {
+      if (row.status?.privacyStatus === 'public' && !playlists.includes(row.id)) playlists.push(row.id);
+    }
+    pageToken = page.nextPageToken;
+  } while (pageToken && pages < maxPages);
+  let truncated = Boolean(pageToken);
+
+  const videos = new Set<string>();
+  const candidates: NonNullable<ReturnType<typeof episodeCandidate>>[] = [];
+  const checkedPlaylists: string[] = [];
+  for (const playlistId of playlists) {
+    if (pages >= maxPages) { truncated = true; break; }
+    checkedPlaylists.push(playlistId);
+    pageToken = undefined;
+    do {
+      const page = await discoverPlaylist(playlistId, key, pageToken);
+      pages++;
+      const newIds = page.candidates.map(({ sourceUrl }) => new URL(sourceUrl).searchParams.get('v')!)
+        .filter((id) => !videos.has(id));
+      for (const id of newIds) videos.add(id);
+      if (newIds.length) {
+        const { items } = await youtubeList('videos', { part: 'snippet,status,contentDetails', id: newIds.join(',') }, key);
+        for (const video of items as Video[]) {
+          const result = episodeCandidate(video, channel.id, needle);
+          if (result) candidates.push(result);
+        }
+      }
+      pageToken = page.nextPageToken;
+    } while (pageToken && pages < maxPages);
+    if (pageToken) truncated = true;
+  }
+  return { channelId: channel.id, channel: channel.snippet?.title, checkedPlaylists, videosChecked: videos.size,
+    truncated, candidates: candidates.sort((a, b) => (b.publishedAt ?? '').localeCompare(a.publishedAt ?? '')) };
 }

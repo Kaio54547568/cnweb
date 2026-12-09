@@ -123,7 +123,10 @@
     "review": {
       "result": "region_blocked",
       "checkedAt": "2026-12-09T14:52:37Z"
-    }
+    },
+    "channelId": "UCvPA5InlbO2NCV8uFNMVBew",
+    "publisherSource": "https://www.ytv.co.jp/conan/streaming/index.html",
+    "publishedAt": "2020-01-13"
   },
   {
     "slug": "detective-conan",
@@ -131,7 +134,14 @@
     "titleJa": "アイドル密室殺人事件",
     "seasonNumber": 1,
     "episodeNumber": 3,
-    "contentType": "full_episode"
+    "contentType": "full_episode",
+    "channelId": "UCvPA5InlbO2NCV8uFNMVBew",
+    "publisherSource": "https://www.ytv.co.jp/conan/streaming/index.html",
+    "publishedAt": "2020-01-15",
+    "review": {
+      "result": "region_blocked",
+      "checkedAt": "2026-12-09T15:35:06Z"
+    }
   },
   {
     "slug": "detective-conan",
@@ -139,7 +149,15 @@
     "titleJa": "大捜索九つのドア",
     "seasonNumber": 5,
     "episodeNumber": 182,
-    "contentType": "full_episode"
+    "contentType": "full_episode",
+    "channelId": "UCvPA5InlbO2NCV8uFNMVBew",
+    "publisherSource": "https://www.ytv.co.jp/conan/streaming/index.html",
+    "publishedAt": "2020-07-12",
+    "expiresAt": "2026-10-24T19:00:00+09:00",
+    "review": {
+      "result": "private",
+      "checkedAt": "2026-12-09T15:35:06Z"
+    }
   },
   {
     "slug": "chiikawa",
@@ -263,7 +281,14 @@
     "titleJa": "バレンタイン殺人事件",
     "seasonNumber": 1,
     "episodeNumber": 6,
-    "contentType": "full_episode"
+    "contentType": "full_episode",
+    "channelId": "UCvPA5InlbO2NCV8uFNMVBew",
+    "publisherSource": "https://www.ytv.co.jp/conan/streaming/index.html",
+    "publishedAt": "2020-01-18",
+    "review": {
+      "result": "region_blocked",
+      "checkedAt": "2026-12-09T15:35:06Z"
+    }
   },
   {
     "slug": "chiikawa",
@@ -274,5 +299,51 @@
     "contentType": "compilation",
     "expiresAt": "2026-10-30T07:59:00+09:00",
     "publisherSource": "https://www.fujitv.co.jp/sns/"
+  },
+  {
+    "slug": "detective-conan",
+    "sourceUrl": "https://www.youtube.com/watch?v=RAtd-PsXeLk",
+    "titleJa": "黒の組織から来た女　大学教授殺人事件",
+    "seasonNumber": 4,
+    "episodeNumber": 129,
+    "contentType": "full_episode",
+    "channelId": "UCvPA5InlbO2NCV8uFNMVBew",
+    "publisherSource": "https://www.ytv.co.jp/conan/streaming/index.html",
+    "publishedAt": "2020-05-20",
+    "review": {
+      "result": "region_blocked",
+      "checkedAt": "2026-12-09T15:35:06Z"
+    }
+  },
+  {
+    "slug": "detective-conan",
+    "sourceUrl": "https://www.youtube.com/watch?v=g_k3mx_fHFY",
+    "titleJa": "二十年目の殺意　シンフォニー号連続殺人事件",
+    "seasonNumber": 5,
+    "episodeNumber": 174,
+    "contentType": "full_episode",
+    "channelId": "UCvPA5InlbO2NCV8uFNMVBew",
+    "publisherSource": "https://www.ytv.co.jp/conan/streaming/index.html",
+    "publishedAt": "2020-07-04",
+    "review": {
+      "result": "region_blocked",
+      "checkedAt": "2026-12-09T15:35:06Z"
+    }
+  },
+  {
+    "slug": "detective-conan",
+    "sourceUrl": "https://www.youtube.com/watch?v=pD5ZzIAeKmc",
+    "titleJa": "喫茶店トラック乱入事件",
+    "seasonNumber": 5,
+    "episodeNumber": 179,
+    "contentType": "full_episode",
+    "channelId": "UCvPA5InlbO2NCV8uFNMVBew",
+    "publisherSource": "https://www.ytv.co.jp/conan/streaming/index.html",
+    "publishedAt": "2020-07-09",
+    "expiresAt": "2026-10-18T19:00:00+09:00",
+    "review": {
+      "result": "private",
+      "checkedAt": "2026-12-09T15:35:06Z"
+    }
   }
 ]

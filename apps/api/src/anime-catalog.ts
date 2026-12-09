@@ -1,7 +1,7 @@
 import { AnimeNarrative, AnimeStatus, JlptLevel, Prisma, PrismaClient } from '@prisma/client';
 import { readFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
-import { assessVideo, discoverUploads, EpisodeEvidence, fetchVideo, httpsSource, validateEvidence } from './catalog/anime-verification';
+import { assessVideo, discoverUploads, EpisodeEvidence, fetchVideo, httpsSource, scanChannel, validateEvidence } from './catalog/anime-verification';
 import { isUuid } from './subtitles/input';
 
 interface Candidate {
@@ -25,6 +25,8 @@ interface VideoSource {
   endSeconds?: number;
   expiresAt?: string;
   publisherSource?: string;
+  publishedAt?: string;
+  channelId?: string;
   contentType: EpisodeEvidence['contentType'];
   review?: {
     result: 'played' | 'region_blocked' | 'private';
@@ -68,7 +70,7 @@ async function importVideoSources(db: PrismaClient, sources: VideoSource[]) {
     const checkedAt = Date.parse(review.checkedAt);
     const expires = source.expiresAt ? Date.parse(source.expiresAt) : Infinity;
     const validUntil = Math.min(checkedAt + 7 * 86400000, expires);
-    if (checkedAt > Date.now() || !(validUntil > Date.now())) continue;
+    if (!Number.isFinite(checkedAt) || checkedAt > Date.now() || (review.result === 'played' && !(validUntil > Date.now()))) continue;
     let evidence: EpisodeEvidence | undefined;
     if (review.result === 'played') {
       evidence = {
@@ -86,7 +88,8 @@ async function importVideoSources(db: PrismaClient, sources: VideoSource[]) {
       where: { id, youtubeId, animeStatus: AnimeStatus.PENDING_VERIFICATION,
         animeEvidence: { path: ['reason'], equals: 'region_unverified' } },
       data: {
-        animeStatus: evidence ? AnimeStatus.VERIFIED : AnimeStatus.UNAVAILABLE,
+        animeStatus: evidence ? AnimeStatus.VERIFIED : expires <= Date.now() ? AnimeStatus.EXPIRED : AnimeStatus.UNAVAILABLE,
+        ...(source.expiresAt && { animeExpiresAt: new Date(source.expiresAt) }),
         animeVerifiedUntil: evidence ? new Date(validUntil) : null,
         durationMs: evidence ? (evidence.contentType === 'segment'
           ? evidence.endSeconds! - evidence.startSeconds! : evidence.durationSeconds) * 1000 : undefined,
@@ -97,6 +100,14 @@ async function importVideoSources(db: PrismaClient, sources: VideoSource[]) {
     reviewsApplied += updated.count;
   }
   return { imported: count, skipped: sources.length - count, reviewsApplied };
+}
+
+export async function expireAnime(db: PrismaClient, now = new Date()) {
+  const expired = await db.episode.updateMany({
+    where: { animeExpiresAt: { lte: now }, animeStatus: { not: AnimeStatus.EXPIRED } },
+    data: { animeStatus: AnimeStatus.EXPIRED, animeVerifiedUntil: null },
+  });
+  return { expired: expired.count };
 }
 
 export async function importCandidates(db: PrismaClient, entries: Candidate[]) {
@@ -118,7 +129,7 @@ export async function importCandidates(db: PrismaClient, entries: Candidate[]) {
 }
 
 async function applyVerification(db: PrismaClient, episodeId: string, evidence: EpisodeEvidence, key: string,
-  priorEvidence?: Prisma.JsonValue) {
+  options: { priorEvidence?: Prisma.JsonValue; replacement?: boolean } = {}) {
   validateEvidence(evidence);
   const expired = evidence.expiresAt && Date.parse(evidence.expiresAt) <= Date.now();
   const video = expired ? undefined : await fetchVideo(evidence.youtubeId, key);
@@ -128,15 +139,25 @@ async function applyVerification(db: PrismaClient, episodeId: string, evidence: 
     await tx.$queryRaw`SELECT id FROM episodes WHERE id = ${episodeId}::uuid FOR NO KEY UPDATE`;
     const row = await tx.episode.findUniqueOrThrow({
       where: { id: episodeId },
-      select: { youtubeId: true, animeStatus: true, animeEvidence: true, publishedId: true,
+      select: { youtubeId: true, animeStatus: true, animeEvidence: true, publishedId: true, draftId: true,
+        episodeNumber: true, seasonNumber: true, animeExpiresAt: true,
         startSeconds: true, endSeconds: true,
         series: { select: { animeNarrative: true } } },
     });
-    if (row.youtubeId !== evidence.youtubeId || !row.series?.animeNarrative) {
+    if (!row.series?.animeNarrative || (!options.replacement && row.youtubeId !== evidence.youtubeId)) {
       throw new Error('The CMS episode must match the anime series and YouTube ID under review');
     }
-    if (priorEvidence !== undefined && JSON.stringify(priorEvidence) !== JSON.stringify(row.animeEvidence)) {
+    if (options.priorEvidence !== undefined && JSON.stringify(options.priorEvidence) !== JSON.stringify(row.animeEvidence)) {
       throw new Error('Evidence changed during revalidation. Repeat the check.');
+    }
+    if (options.replacement) {
+      const blocked = row.animeStatus === AnimeStatus.UNAVAILABLE || row.animeStatus === AnimeStatus.EXPIRED ||
+        Boolean(row.animeExpiresAt && row.animeExpiresAt <= checkedAt);
+      if (!blocked || result.status !== AnimeStatus.VERIFIED || row.youtubeId === evidence.youtubeId ||
+          row.seasonNumber !== evidence.seasonNumber || row.episodeNumber !== evidence.episodeNumber ||
+          row.draftId || row.publishedId) {
+        throw new Error('Replacement requires an unavailable episode without a transcript and a verified video for the same episode');
+      }
     }
     if (row.publishedId && (row.startSeconds !== (evidence.startSeconds ?? 0) ||
         row.endSeconds !== (evidence.endSeconds ?? null))) {
@@ -152,7 +173,9 @@ async function applyVerification(db: PrismaClient, episodeId: string, evidence: 
         animeVerifiedUntil: result.validUntil ?? null,
         animeExpiresAt: evidence.expiresAt ? new Date(evidence.expiresAt) : null,
         animeEvidence: JSON.parse(JSON.stringify({ evidence, checkedAt: checkedAt.toISOString(), reason: result.reason,
-          publishedAt: result.publishedAt ?? null })),
+          publishedAt: result.publishedAt ?? null,
+          ...(options.replacement && { previousVideo: { youtubeId: row.youtubeId, evidence: row.animeEvidence } }) })),
+        ...(options.replacement && { youtubeId: evidence.youtubeId }),
         ...(result.duration && {
           durationMs: result.duration * 1000,
           seasonNumber: evidence.seasonNumber,
@@ -188,17 +211,23 @@ async function recordRights(db: PrismaClient, episodeId: string, file: string) {
 
 async function main() {
   const [action, episodeId, file] = process.argv.slice(2);
-  if (action === 'discover' && episodeId) {
+  if ((action === 'discover' || action === 'scan') && episodeId) {
     const key = process.env.YOUTUBE_API_KEY;
     if (!key) throw new Error('Set YOUTUBE_API_KEY in the process environment');
-    console.log(JSON.stringify(await discoverUploads(episodeId, key, file), null, 2));
+    const result = action === 'scan' ? await scanChannel(episodeId, key, file) : await discoverUploads(episodeId, key, file);
+    console.log(JSON.stringify(result, null, 2));
     return;
   }
   const db = new PrismaClient();
   try {
+    if (action === 'expire' || action === 'revalidate') {
+      console.log(await expireAnime(db));
+      if (action === 'expire') return;
+    }
     if (action === 'import') {
       console.log(await importCandidates(db, JSON.parse(await readFile('prisma/anime-catalog.json', 'utf8'))));
       console.log({ episodes: await importVideoSources(db, JSON.parse(await readFile('prisma/anime-video-sources.json', 'utf8'))) });
+      console.log(await expireAnime(db));
     } else if (action === 'report') {
       console.log(JSON.stringify(await db.series.findMany({
         where: { animeNarrative: { not: null } },
@@ -210,11 +239,12 @@ async function main() {
       }), null, 2));
     } else if (action === 'rights' && isUuid(episodeId) && file) {
       console.log(await recordRights(db, episodeId, file));
-    } else if (action === 'revalidate' || (action === 'verify' && isUuid(episodeId) && file)) {
+    } else if (action === 'revalidate' || (['verify', 'replace'].includes(action) && isUuid(episodeId) && file)) {
       const key = process.env.YOUTUBE_API_KEY;
       if (!key) throw new Error('Set YOUTUBE_API_KEY in the process environment');
-      if (action === 'verify') {
-        console.log(await applyVerification(db, episodeId, JSON.parse(await readFile(file, 'utf8')), key));
+      if (action !== 'revalidate') {
+        console.log(await applyVerification(db, episodeId, JSON.parse(await readFile(file, 'utf8')), key,
+          { replacement: action === 'replace' }));
         return;
       }
       const rows = await db.episode.findMany({
@@ -224,14 +254,14 @@ async function main() {
       for (const row of rows) {
         try {
           const { evidence } = row.animeEvidence as unknown as { evidence: EpisodeEvidence };
-          console.log(await applyVerification(db, row.id, evidence, key, row.animeEvidence ?? undefined));
+          console.log(await applyVerification(db, row.id, evidence, key, { priorEvidence: row.animeEvidence ?? undefined }));
         } catch {
           console.error(`Revalidation failed for episode ${row.id}`);
           process.exitCode = 1;
         }
       }
     } else {
-      throw new Error('Use import, report, discover <@handle>, verify <episodeId> <evidence.json>, rights <episodeId> <rights.json>, or revalidate');
+      throw new Error('Use import, report, scan <@handle> [episode title], discover <@handle>, verify, replace, rights, expire, or revalidate');
     }
   } finally {
     await db.$disconnect();

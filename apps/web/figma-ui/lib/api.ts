@@ -98,6 +98,7 @@ export interface ApiEpisode {
   startSeconds: number;
   endSeconds: number | null;
   videoStatus: "VIDEO_PLAYABLE" | "VIDEO_EXTERNAL_ONLY" | "VIDEO_PENDING_VERIFICATION" | "VIDEO_UNAVAILABLE";
+  releaseStatus?: string | null;
   subtitleStatus: "SUBTITLE_READY" | "SUBTITLE_PENDING" | "SUBTITLE_NOT_AVAILABLE";
   seriesTitle: string | null;
   seriesSlug: string | null;

@@ -3,7 +3,7 @@ import { AnimeStatus, EpisodeVisibility, Prisma } from '@prisma/client';
 export function animeVerifiedAt(now = new Date()): Prisma.EpisodeWhereInput {
   return {
     animeStatus: { in: [AnimeStatus.VERIFIED, AnimeStatus.PENDING_EDITORIAL, AnimeStatus.PUBLISHED] },
-    animeVerifiedUntil: { gt: now },
+    animeVerifiedUntil: { not: null, gt: now },
     OR: [{ animeExpiresAt: null }, { animeExpiresAt: { gt: now } }],
   };
 }

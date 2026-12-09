@@ -3,7 +3,8 @@ import type { Prisma } from '@prisma/client';
 export const youtubeThumbnail = (youtubeId: string) => `https://i.ytimg.com/vi/${youtubeId}/hqdefault.jpg`;
 
 export function officialChannelUrl(value: Prisma.JsonValue | undefined) {
-  const channelId = (value as { evidence?: { channelId?: unknown } } | null)?.evidence?.channelId;
+  const review = value as { evidence?: { channelId?: unknown }; candidate?: { channelId?: unknown } } | null;
+  const channelId = review?.evidence?.channelId ?? review?.candidate?.channelId;
   return typeof channelId === 'string' && /^UC[\w-]{22}$/.test(channelId)
     ? `https://www.youtube.com/channel/${channelId}`
     : null;
@@ -42,6 +43,7 @@ export function episodeMeta({ youtubeId, series, channel, level, genre, animeEvi
     youtubeUrl: animeStatus && (status === 'VIDEO_PLAYABLE' || status === 'VIDEO_EXTERNAL_ONLY')
       ? `https://www.youtube.com/watch?v=${youtubeId}&t=${episode.startSeconds}s` : null,
     videoStatus: status,
+    releaseStatus: animeExpiresAt && animeExpiresAt <= new Date() ? 'EXPIRED' : animeStatus,
     subtitleStatus: publishedId ? 'SUBTITLE_READY' : draftId ? 'SUBTITLE_PENDING' : 'SUBTITLE_NOT_AVAILABLE',
     seriesTitle: series?.title ?? null,
     seriesSlug: series?.slug ?? null,

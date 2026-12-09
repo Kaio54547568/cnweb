@@ -25,10 +25,11 @@ export const LibraryScreen: React.FC<{ state: AppState; isMobile: boolean }> = (
   const options = useAsync((signal) => endpoints.filters(signal), []);
   const [filters, setFilters] = useState(EMPTY_FILTERS);
   const [release, setRelease] = useState("");
+  const [playableOnly, setPlayableOnly] = useState(false);
   const seriesMap = useMemo(() => new Map((series.data ?? []).map((item) => [item.slug, item])), [series.data]);
 
   /* ---- Danh sách tập: lọc ở server, phân trang "Tải thêm" ---- */
-  const paramsKey = JSON.stringify([query, level, seriesSlug, filters]);
+  const paramsKey = JSON.stringify([query, level, seriesSlug, filters, playableOnly]);
   const [pageState, setPageState] = useState({ key: "", page: 1 });
   const page = pageState.key === paramsKey ? pageState.page : 1;
   const [items, setItems] = useState<ApiEpisode[]>([]);
@@ -41,7 +42,7 @@ export const LibraryScreen: React.FC<{ state: AppState; isMobile: boolean }> = (
     const controller = new AbortController();
     setLoading(true);
     setError(null);
-    const params = new URLSearchParams({ page: String(page), includeStatus: "1" });
+    const params = new URLSearchParams({ page: String(page), includeStatus: playableOnly ? "0" : "1" });
     if (query) params.set("q", query);
     if (level !== "ALL") params.set("level", level);
     if (seriesSlug) params.set("series", seriesSlug);
@@ -49,6 +50,7 @@ export const LibraryScreen: React.FC<{ state: AppState; isMobile: boolean }> = (
     endpoints
       .episodes(params, controller.signal)
       .then((result) => {
+        if (controller.signal.aborted) return;
         setItems((previous) => (page === 1 ? result.episodes : [...previous, ...result.episodes]));
         setHasMore(result.hasMore);
         setLoading(false);
@@ -96,7 +98,7 @@ export const LibraryScreen: React.FC<{ state: AppState; isMobile: boolean }> = (
   }).sort((left, right) => Number(Boolean(right.animeNarrative)) - Number(Boolean(left.animeNarrative)) ||
     (left.animeNarrative && right.animeNarrative ? right.episodeCount - left.episodeCount : 0));
   const selectedSeries = seriesSlug ? seriesMap.get(seriesSlug) : undefined;
-  const hasFilter = level !== "ALL" || query !== "" || seriesSlug !== null || !!release || Object.values(filters).some(Boolean);
+  const hasFilter = level !== "ALL" || query !== "" || seriesSlug !== null || !!release || playableOnly || Object.values(filters).some(Boolean);
   const latest = selectedSeries?.animeNarrative ? state.checkpoints
     .filter((cp) => cp.seriesSlug === seriesSlug && cp.positionMs > 0)
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0] : undefined;
@@ -106,6 +108,7 @@ export const LibraryScreen: React.FC<{ state: AppState; isMobile: boolean }> = (
     state.setSeriesFilter(null);
     setFilters(EMPTY_FILTERS);
     setRelease("");
+    setPlayableOnly(false);
   };
   const containerPad = isMobile ? "p-4" : "p-6";
 
@@ -214,6 +217,11 @@ export const LibraryScreen: React.FC<{ state: AppState; isMobile: boolean }> = (
           )}
         </div>
 
+        <div className="flex flex-wrap gap-2" aria-label="Lọc khả năng phát">
+          <FilterChip label="Xem được ngay" selected={playableOnly} onClick={() => setPlayableOnly(true)} />
+          <FilterChip label="Tất cả tập đã tìm thấy" selected={!playableOnly} onClick={() => setPlayableOnly(false)} />
+        </div>
+
         {selectedSeries?.animeNarrative && (
           <div className="flex flex-col items-start gap-2 text-sm text-muted">
             <p>{selectedSeries.description}</p>
@@ -225,6 +233,13 @@ export const LibraryScreen: React.FC<{ state: AppState; isMobile: boolean }> = (
               </Button>
             )}
           </div>
+        )}
+
+        {selectedSeries?.animeNarrative && selectedSeries.episodeCount === 0 && (
+          <p role="status" className="text-sm text-muted">
+            {selectedSeries.slug === "detective-conan" ? "Hiện chưa có tập Conan nào được xác nhận phát trong cnweb."
+              : "Hiện chưa có tập nào của bộ này được xác nhận phát trong cnweb."}
+          </p>
         )}
 
         {error ? (
@@ -243,7 +258,7 @@ export const LibraryScreen: React.FC<{ state: AppState; isMobile: boolean }> = (
             {episodes.map((episode, index) => (
               <React.Fragment key={episode.id}>
                 {selectedSeries?.animeNarrative && (index === 0 || items[index - 1].seasonNumber !== items[index].seasonNumber) &&
-                  <h3 className="text-sm font-semibold text-ink">Mùa {items[index].seasonNumber}</h3>}
+                  <h3 className="text-sm font-semibold text-ink">Mùa {items[index].seasonNumber} theo nguồn</h3>}
                 {items[index].videoStatus === "VIDEO_PLAYABLE" ? (
                   <>
                     <EpisodeRow episode={episode} active={state.watch?.episode.id === episode.id}
@@ -257,11 +272,14 @@ export const LibraryScreen: React.FC<{ state: AppState; isMobile: boolean }> = (
                   </>
                 ) : (
                   <div className="rounded-lg border border-line p-3 text-sm">
-                    <p className="font-semibold">{episode.title}</p>
+                    <p className="font-semibold">
+                      {items[index].episodeNumber !== null && `Tập ${items[index].episodeNumber} · `}{episode.title}
+                    </p>
                     {items[index].videoStatus === "VIDEO_EXTERNAL_ONLY" && items[index].youtubeUrl
                       ? <a className="underline" href={items[index].youtubeUrl!} target="_blank" rel="noreferrer">Xem trên YouTube</a>
                       : <p className="text-muted">{items[index].videoStatus === "VIDEO_PENDING_VERIFICATION"
-                        ? "Đang kiểm chứng khả năng phát" : "Video hiện không khả dụng"}</p>}
+                        ? "Đang kiểm chứng khả năng phát" : items[index].releaseStatus === "EXPIRED"
+                          ? "Đã hết hạn phát hành" : "Video hiện không khả dụng"}</p>}
                   </div>
                 )}
               </React.Fragment>

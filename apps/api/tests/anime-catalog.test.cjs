@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const { importCandidates } = require('../dist/anime-catalog');
-const { assessVideo, validateEvidence } = require('../dist/catalog/anime-verification');
+const { assessVideo, scanChannel, validateEvidence } = require('../dist/catalog/anime-verification');
 const manifest = require('../prisma/anime-catalog.json');
 
 const evidence = {
@@ -73,4 +73,33 @@ test('segments accept only verified bounds inside the source video and use relat
   assert.throws(() => validateEvidence({ ...segment, endSeconds: 92 }));
   assert.throws(() => validateEvidence({ ...segment, endSeconds: undefined }));
   validateEvidence({ ...evidence, contentType: 'compilation', episodeNumber: null });
+});
+
+test('channel scan follows upload and public playlist pages and filters videos by source and content', async (t) => {
+  const ids = { trailer: 'Trailer0000', late: 'LaterEp0001', other: 'OtherEp0001', shortEpisode: 'ShortEp0001' };
+  function entry(id) { return { snippet: { resourceId: { videoId: id } } }; }
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    const p = url.searchParams;
+    const path = url.pathname.split('/').at(-1);
+    if (path === 'channels') return Response.json({ items: [{ id: evidence.channelId,
+      contentDetails: { relatedPlaylists: { uploads: 'uploads' } } }] });
+    if (path === 'playlists') return Response.json({ items: [{ id: 'public', status: { privacyStatus: 'public' } }] });
+    if (path === 'playlistItems') {
+      if (p.get('playlistId') === 'public') return Response.json({ items: [entry(ids.late), entry(ids.shortEpisode)] });
+      if (p.get('pageToken')) return Response.json({ items: [entry(ids.late), entry(ids.other)] });
+      return Response.json({ items: [entry(ids.trailer)], nextPageToken: 'more' });
+    }
+    const titles = { [ids.trailer]: '第200話 予告', [ids.other]: 'Episode 99',
+      [ids.late]: '公式 第２００話', [ids.shortEpisode]: '第1話' };
+    return Response.json({ items: p.get('id').split(',').map((id) => ({
+      ...video, id, snippet: { ...video.snippet, title: titles[id], channelId: id === ids.other ? 'other' : evidence.channelId,
+        description: '配信期間：2026年12月19日まで' },
+    })) });
+  });
+  const scan = await scanChannel('@example', 'mock-key');
+  assert.deepEqual(scan.checkedPlaylists, ['uploads', 'public']);
+  assert.equal(scan.videosChecked, 4);
+  assert.equal(scan.truncated, false);
+  assert.deepEqual(scan.candidates.map(({ title }) => title), ['公式 第２００話', '第1話']);
+  assert.ok(scan.candidates.every(({ status, releaseNotes }) => status === 'DISCOVERED' && releaseNotes.length === 1));
 });
