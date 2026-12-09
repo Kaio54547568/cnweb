@@ -60,5 +60,6 @@ Các video bị chặn vùng không được gắn nút xem trên YouTube ở Vi
 ### Kiểm thử
 
 - 13 kiểm thử Node đạt trên PostgreSQL 18 và Redis, gồm dữ liệu playback trước khi có transcript, quyền xuất bản phụ đề, link chỉ xem trên YouTube, khoảng segment và checkpoint tương đối.
+- Kiểm tra riêng trình phát bằng bản gộp Chiikawa với khoảng thử 20–27 giây. IFrame bắt đầu ở giây 20 và trình xem dừng ở 7 giây tương đối. Khoảng thử này không được lưu như mốc của một tập.
 - Prisma validate, deploy và diff đều đạt. Lần seed đầu tạo 23 mục video (21 URL). Lần hai tạo thêm 0.
 - NestJS và Next.js build thành công. `pnpm lint` và `pnpm test` thoát thành công, workspace chưa có script con cùng tên.
