@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 const { importCandidates } = require('../dist/anime-catalog');
-const { assessVideo, scanChannel, validateEvidence } = require('../dist/catalog/anime-verification');
+const { assessVideo, episodeCandidate, scanChannel, validateEvidence } = require('../dist/catalog/anime-verification');
 const manifest = require('../prisma/anime-catalog.json');
 
 const evidence = {
@@ -102,4 +102,7 @@ test('channel scan follows upload and public playlist pages and filters videos b
   assert.equal(scan.truncated, false);
   assert.deepEqual(scan.candidates.map(({ title }) => title), ['公式 第２００話', '第1話']);
   assert.ok(scan.candidates.every(({ status, releaseNotes }) => status === 'DISCOVERED' && releaseNotes.length === 1));
+  assert.ok(episodeCandidate({
+    ...video, snippet: { ...video.snippet, title: '【期間限定配信】宇宙船サジタリウス ＜1～3話＞' },
+  }, evidence.channelId));
 });

@@ -157,7 +157,7 @@ export function episodeCandidate(video: Video, channelId: string, needle = '') {
   if (/(?:予告|特報|PV\b|ノンクレジット|主題歌|#shorts|trailer|teaser|recap|behind.the.scenes|インタビュー)/i.test(title) ||
       !title.toLowerCase().includes(needle.normalize('NFKC').toLowerCase())) return null;
   const length = durationSeconds(video.contentDetails?.duration);
-  if (!length || !/(?:第\s*\d+\s*(?:[〜～~–-]\s*\d+\s*)?話|\b(?:episode|ep\.?)\s*\d+|全\s*\d+\s*話|本編|一挙配信)/i.test(title)) return null;
+  if (!length || !/(?:第\s*\d+\s*話|\d+\s*[〜～~–-]\s*\d+\s*話|\b(?:episode|ep\.?)\s*\d+|全\s*\d+\s*話|本編|一挙配信)/i.test(title)) return null;
   const region = video.contentDetails?.regionRestriction;
   const regionBlocked = region?.blocked?.includes('VN') || (region?.allowed && !region.allowed.includes('VN'));
   return { title: snippet.title, sourceUrl: `https://www.youtube.com/watch?v=${video.id}`, publishedAt: snippet.publishedAt,
