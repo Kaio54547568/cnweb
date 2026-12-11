@@ -1,11 +1,13 @@
 @import url("https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;600;700;800&family=Quicksand:wght@500;600;700&display=swap");
 @import "tailwindcss";
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 /* CSS của skill phải nằm trong layer, nếu không sẽ đè mọi utility của Tailwind. */
 @import "../design/css/base.css" layer(base);
 @import "../design/css/typescale.css" layer(components);
 @import "../design/css/components.css" layer(components);
 @import "./kaio-page.css" layer(components);
 @import "./watch-tv.css" layer(components);
+@import "./puku.css" layer(components);
 
 /* ---------------------------------------------------------------------------
  * Design tokens — mặc định là chế độ tối, [data-theme="light"] là chế độ sáng.
@@ -38,6 +40,25 @@
   --state-success: #1f7a3a;
   --state-success-tint: #d7f2dc;
 
+  --ambient-base: #ebdfd1;
+  --glass-surface: rgb(255 253 251 / 62%);
+  --glass-elevated: rgb(255 252 248 / 80%);
+  --glass-chrome: rgb(255 251 246 / 84%);
+  --glass-button: rgb(255 253 251 / 62%);
+  --glass-border: rgb(127 95 75 / 23%);
+  --glass-sheen: linear-gradient(165deg, rgb(255 255 255 / 66%), rgb(255 255 255 / 8%) 44%, transparent 72%);
+  --glass-control-sheen: linear-gradient(175deg, rgb(255 255 255 / 28%), transparent 58%, rgb(101 60 40 / 7%));
+  --glass-rim: inset 0 1px 0 rgb(255 255 255 / 94%), inset 0 -1px 0 rgb(109 72 56 / 10%);
+  --glass-shadow: 0 10px 22px -13px rgb(68 40 27 / 34%), 0 2px 5px rgb(68 40 27 / 8%);
+  --glass-control-shadow: 0 2px 4px rgb(67 39 27 / 10%);
+  --glass-selected-border: color-mix(in srgb, var(--brand-primary) 48%, transparent);
+  --glass-selected-rim: inset 0 1px 0 #fff, inset 0 -1px 0 rgb(255 255 255 / 50%), 0 2px 7px rgb(188 70 46 / 22%);
+  --glass-hover: rgb(255 255 255 / 45%);
+  --ambient-bg:
+    radial-gradient(ellipse at 4% 0%, rgb(225 77 52 / 49%), transparent 57%),
+    radial-gradient(ellipse at 97% 13%, rgb(68 152 225 / 48%), transparent 59%),
+    radial-gradient(ellipse at 55% 104%, rgb(228 151 49 / 42%), transparent 61%);
+
   /* Spacing Scale: 4/8/12/16/24/32/48 */
   --space-4: 4px;
   --space-8: 8px;
@@ -58,6 +79,24 @@
   --bg-surface: var(--md-sys-color-surface-container);
   --state-success: #8fd9a0;
   --state-success-tint: #17361f;
+
+  --ambient-base: #191619;
+  --glass-surface: rgb(43 35 39 / 67%);
+  --glass-elevated: rgb(58 46 49 / 84%);
+  --glass-chrome: rgb(32 26 29 / 88%);
+  --glass-button: rgb(50 41 45 / 72%);
+  --glass-border: rgb(255 242 235 / 15%);
+  --glass-sheen: linear-gradient(165deg, rgb(255 231 225 / 12%), rgb(255 231 225 / 3%) 44%, transparent 72%);
+  --glass-control-sheen: linear-gradient(175deg, rgb(255 236 231 / 19%), transparent 55%, rgb(0 0 0 / 13%));
+  --glass-rim: inset 0 1px 0 rgb(255 235 229 / 25%), inset 0 -1px 0 rgb(0 0 0 / 30%);
+  --glass-shadow: 0 12px 24px -12px rgb(0 0 0 / 65%), 0 2px 5px rgb(0 0 0 / 25%);
+  --glass-control-shadow: 0 2px 4px rgb(0 0 0 / 25%);
+  --glass-selected-rim: inset 0 1px 0 rgb(255 218 201 / 75%), inset 0 -1px 0 rgb(255 162 133 / 24%), 0 2px 8px rgb(255 110 82 / 24%);
+  --glass-hover: rgb(255 238 230 / 28%);
+  --ambient-bg:
+    radial-gradient(64rem 42rem at 8% -6%, rgba(220, 62, 42, 0.22), transparent 60%),
+    radial-gradient(56rem 38rem at 94% 6%, rgba(56, 139, 224, 0.2), transparent 58%),
+    radial-gradient(52rem 36rem at 52% 106%, rgba(196, 120, 68, 0.15), transparent 60%);
 }
 
 @theme inline {
@@ -89,13 +128,23 @@
 
 @layer base {
   body {
-    background-color: var(--bg-canvas);
+    background-color: var(--ambient-base);
+    isolation: isolate;
     color: var(--text-primary);
     font-family: var(--font-sans);
     font-optical-sizing: auto;
     text-rendering: optimizeLegibility;
     -webkit-font-smoothing: antialiased;
     margin: 0;
+  }
+
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background-image: var(--ambient-bg);
   }
 
   .font-jp {
@@ -110,6 +159,59 @@
   }
 
 
+}
+
+@layer components {
+  /* The canvas already provides a soft backdrop. Repeating surfaces only paint their own glass. */
+  .kotoba-glass {
+    background-color: var(--glass-surface);
+    background-image: var(--glass-sheen);
+    border: 1px solid var(--glass-border);
+    --tw-shadow: var(--glass-rim), var(--glass-shadow);
+    box-shadow: var(--tw-shadow);
+  }
+
+  .kotoba-glass-elevated { background-color: var(--glass-elevated); }
+  .kotoba-glass-chrome { background-color: var(--glass-chrome); }
+
+  .kotoba-glass-control {
+    background-color: var(--glass-button);
+    background-image: var(--glass-control-sheen);
+    --tw-shadow: var(--glass-rim), var(--glass-control-shadow);
+    box-shadow: var(--tw-shadow);
+  }
+
+  .kotoba-glass-button {
+    position: relative;
+    border: 1px solid var(--glass-border);
+    transition: transform 140ms ease-out, border-color 140ms ease-out;
+  }
+
+  .kotoba-glass-button::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    box-shadow: inset 0 0 0 1px var(--glass-hover);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 140ms ease-out;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .kotoba-glass-button:where(:not(:disabled, [aria-disabled="true"])):hover::before { opacity: 1; }
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .kotoba-glass-button:where(:not(:disabled, [aria-disabled="true"])):active { transform: scale(.975); }
+  }
+
+  .kotoba-glass-selected,
+  .kotoba-glass-button:where([aria-pressed="true"], [aria-current]:not([aria-current="false"]), [aria-expanded="true"], [aria-checked="true"]) {
+    border-color: var(--glass-selected-border);
+    --tw-shadow: var(--glass-selected-rim);
+    box-shadow: var(--tw-shadow);
+  }
 }
 
 /* Ruby / Furigana styling for comfortable bilingual reading */

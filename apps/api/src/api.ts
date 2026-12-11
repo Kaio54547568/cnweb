@@ -17,6 +17,7 @@ import { CatalogModule } from './catalog/catalog';
 import { AccountClosureModule } from './identity/account-closure';
 import { DictionaryModule } from './dictionary/dictionary';
 import { StudyModule } from './study/study';
+import { PukuModule } from './puku/puku';
 
 @Controller('health')
 class HealthController {
@@ -67,7 +68,7 @@ class SmokeController {
 }
 
 @Module({
-  imports: [DatabaseModule, EditorialModule, CatalogModule, DictionaryModule, AccountClosureModule, StudyModule],
+  imports: [DatabaseModule, EditorialModule, CatalogModule, DictionaryModule, AccountClosureModule, StudyModule, PukuModule],
   controllers: [HealthController, SmokeController],
   providers: [SmokeProducer],
 })

@@ -45,7 +45,7 @@ python3 -m venv .venv
 PYTHON_BIN="$PWD/.venv/bin/python" pnpm run start:worker
 ```
 
-Khi triển khai bằng Docker, build `docker build --target api -t cnweb-api .` hoặc `docker build --target worker -t cnweb-worker .`. Target worker đóng gói Python, SudachiPy và từ điển. Target `build` có Prisma CLI và schema để chạy migration riêng.
+Khi triển khai bằng Docker, chạy từ root monorepo: `docker build -f apps/api/Dockerfile --target api -t cnweb-api .` hoặc `docker build -f apps/api/Dockerfile --target worker -t cnweb-worker .`. Target worker đóng gói Python, SudachiPy và từ điển. Target `build` có Prisma CLI và schema để chạy migration riêng.
 
 - `GET /api/v1/health/live` kiểm tra tiến trình API.
 - `GET /api/v1/health/ready` kiểm tra kết nối PostgreSQL. Redis gián đoạn được ghi log riêng để luồng đọc có thể tiếp tục.
@@ -121,6 +121,13 @@ Port từ HackKanji ([ADR 0003](../../docs/adr/0003-gop-hackkanji-va-transcript-
 | `POST /exams/:id/attempts`, `GET /attempts/:id` | Nộp `{answers, durationSeconds, timedOut}`, server chấm và trả đáp án, giải thích |
 
 Lưu vị trí xem (`PUT /learning/checkpoints/:id`), ôn thẻ và nộp đề đều cộng vào `study_days` của ngày hiện tại. Kiểm tra: `pnpm run test:study` (logic, không cần DB) và `pnpm run test:study-api` (cần PostgreSQL và Redis như `test:api`).
+
+## Trợ lý Puku
+
+Puku trả lời các câu hỏi thao tác phổ biến từ hướng dẫn có sẵn. Để bật giải thích
+từ vựng và phụ đề bằng Gemini, đặt `GEMINI_API_KEY` trong môi trường của API.
+`GEMINI_MODEL` mặc định là `gemini-3.5-flash-lite`. Các lượt gọi Gemini yêu cầu
+đăng nhập và dùng Redis để giới hạn số lượt theo tài khoản.
 
 ## Migration và staging
 

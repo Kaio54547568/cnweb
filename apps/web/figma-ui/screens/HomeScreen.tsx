@@ -1,5 +1,7 @@
 import React, { useMemo } from "react";
 import { ArrowRight, Flame, Play } from "lucide-react";
+import { GlassButton } from "@/components/liquid-glass";
+import { GlassPanel } from "../components/GlassPanel";
 import {
   Button,
   ContentCard,
@@ -88,24 +90,33 @@ export const HomeScreen: React.FC<{ state: AppState; isMobile: boolean }> = ({ s
         </div>
       </div>
 
-      <button
-        type="button"
+      <div
+        role="presentation"
         onClick={() => state.openEpisode(focus, { startAt: resumeSeconds > 0 ? resumeSeconds : undefined })}
-        aria-label={`Xem tập ${focus.title}`}
         className="group relative block aspect-video w-full overflow-hidden rounded-[16px] border border-line bg-canvas cursor-pointer"
       >
         <Thumb src={thumbnail} />
-        <span className="absolute inset-0 flex items-center justify-center bg-black/20 group-hover:bg-black/35 transition-colors">
-          <span className="w-14 h-14 rounded-full bg-brand text-on-brand flex items-center justify-center">
-            <Play className="w-6 h-6 fill-current ml-0.5" />
-          </span>
-        </span>
+        <div className="absolute inset-0 flex items-center justify-center bg-black/15 group-hover:bg-black/25 transition-colors">
+          <GlassButton
+            material="clear"
+            size="xl"
+            tint={0.12}
+            aria-label={`Xem tập ${focus.title}`}
+            onClick={(e) => {
+              e.stopPropagation();
+              state.openEpisode(focus, { startAt: resumeSeconds > 0 ? resumeSeconds : undefined });
+            }}
+            icon={<Play className="fill-current ml-0.5" />}
+            iconPosition="start"
+            className="w-16 !px-0"
+          />
+        </div>
         {focus.duration && (
           <span className="absolute bottom-3 right-3 px-2 py-0.5 rounded-[8px] bg-black/70 text-white text-xs font-mono">
             {focus.duration}
           </span>
         )}
-      </button>
+      </div>
     </section>
   ) : recent.loading ? (
     <GridSkeleton count={1} className="grid grid-cols-1" itemClassName="h-56 w-full" />
@@ -123,10 +134,19 @@ export const HomeScreen: React.FC<{ state: AppState; isMobile: boolean }> = ({ s
       {hero}
 
       {state.isLoggedIn && dashboard.data && (
-        <button
-          type="button"
+        <GlassPanel
+          variant="surface"
+          radius={16}
+          className="p-4 items-center justify-between gap-3 transition-transform duration-200 hover:-translate-y-0.5 cursor-pointer"
           onClick={() => state.navigate("Progress")}
-          className="p-4 rounded-[12px] bg-surface border border-line flex items-center justify-between gap-3 text-left cursor-pointer hover:border-brand/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+          role="button"
+          tabIndex={0}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              state.navigate("Progress");
+            }
+          }}
         >
           <span className="flex items-center gap-3">
             <span className="w-10 h-10 rounded-full bg-brand-tint text-on-brand-tint flex items-center justify-center">
@@ -145,18 +165,22 @@ export const HomeScreen: React.FC<{ state: AppState; isMobile: boolean }> = ({ s
             </span>
           </span>
           <ArrowRight className="w-4 h-4 text-muted" />
-        </button>
+        </GlassPanel>
       )}
 
       {!state.isLoggedIn && state.authStatus !== "loading" && (
-        <div className="p-4 rounded-[12px] bg-surface border border-line flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <GlassPanel
+          variant="surface"
+          radius={16}
+          className="p-4 flex-col sm:flex-row sm:items-center justify-between gap-3"
+        >
           <p className="text-sm text-muted">
             Đăng nhập bằng Google để lưu từ vựng, câu phụ đề và tiến độ xem, học tiếp trên mọi thiết bị.
           </p>
           <Button variant="tonal" size="md" onClick={state.login}>
             Đăng nhập bằng Google
           </Button>
-        </div>
+        </GlassPanel>
       )}
 
       <section className="flex flex-col gap-4" aria-labelledby="series-title">
@@ -164,16 +188,17 @@ export const HomeScreen: React.FC<{ state: AppState; isMobile: boolean }> = ({ s
           <h2 id="series-title" className="md-title-large md-em text-ink">
             Khám phá series
           </h2>
-          <button
-            type="button"
+          <Button
+            variant="ghost"
+            size="sm"
+            iconRight={<ArrowRight className="w-4 h-4" />}
             onClick={() => {
               state.setSeriesFilter(null);
               state.navigate("Library");
             }}
-            className="inline-flex items-center gap-1 text-sm font-medium text-muted hover:text-fg cursor-pointer"
           >
-            Xem tất cả <ArrowRight className="w-4 h-4" />
-          </button>
+            Xem tất cả
+          </Button>
         </div>
         {series.loading ? (
           <GridSkeleton />
@@ -213,6 +238,9 @@ export const HomeScreen: React.FC<{ state: AppState; isMobile: boolean }> = ({ s
           </div>
         </section>
       )}
+      <footer className="py-4 text-sm text-muted-fg">
+        <a href="/privacy" className="underline">Quyền riêng tư</a>
+      </footer>
     </div>
   );
 };

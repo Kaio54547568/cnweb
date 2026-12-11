@@ -4,23 +4,25 @@ RUN apt-get update && apt-get install -y --no-install-recommends openssl \
 WORKDIR /app
 
 FROM base AS build
-COPY package*.json ./
-COPY prisma ./prisma
-RUN npm ci --no-audit --no-fund
-COPY tsconfig.json ./
-COPY src ./src
-RUN npm run build
+RUN corepack enable pnpm
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+COPY apps/api/package.json ./apps/api/
+COPY apps/api/prisma ./apps/api/prisma
+RUN pnpm --filter @cnweb/api... install --frozen-lockfile
+COPY apps/api/tsconfig.json ./apps/api/
+COPY packages/shared/puku.d.ts ./packages/shared/
+COPY apps/api/src ./apps/api/src
+RUN pnpm --filter @cnweb/api build
 
-FROM base AS api
+FROM base AS runtime
 COPY --from=build /app/node_modules ./node_modules
-COPY --from=build /app/dist ./dist
-COPY viewer ./viewer
-USER node
-CMD ["node", "dist/api.js"]
+COPY --from=build /app/apps/api/node_modules ./apps/api/node_modules
+COPY --from=build /app/apps/api/dist ./apps/api/dist
+COPY apps/api/viewer ./apps/api/viewer
+WORKDIR /app/apps/api
 
-FROM api AS worker
-USER root
-COPY nlp ./nlp
+FROM runtime AS worker
+COPY apps/api/nlp ./nlp
 RUN apt-get update && apt-get install -y --no-install-recommends python3-venv \
     && rm -rf /var/lib/apt/lists/* \
     && python3 -m venv /opt/sudachi \
@@ -28,3 +30,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends python3-venv \
 ENV PYTHON_BIN=/opt/sudachi/bin/python
 USER node
 CMD ["node", "dist/worker.js"]
+
+FROM runtime AS api
+USER node
+CMD ["node", "dist/api.js"]

@@ -1,6 +1,14 @@
 import React, { useEffect, useState } from "react";
 import { ArrowLeft } from "lucide-react";
-import { Dialog } from "../components/DesignSystem";
+import { GlassButton } from "@/components/liquid-glass";
+import { GlassPanel } from "../components/GlassPanel";
+import {
+  GlassDialog,
+  GlassDialogContent,
+  GlassDialogDescription,
+  GlassDialogFooter,
+  GlassDialogTitle,
+} from "@/components/liquid-glass/glass-dialog";
 
 /* Mảnh giao diện dùng chung cho Ôn tập, Luyện thi và Tiến độ (port từ HackKanji, theo token Kaio). */
 
@@ -15,9 +23,9 @@ export const Panel: React.FC<{ children: React.ReactNode; className?: string; id
   className = "",
   id,
 }) => (
-  <section id={id} className={`rounded-[16px] bg-surface border border-line ${className}`}>
+  <GlassPanel id={id} variant="surface" radius={18} className={className}>
     {children}
-  </section>
+  </GlassPanel>
 );
 
 export const PageHeading: React.FC<{ title: string; subtitle?: string; actions?: React.ReactNode }> = ({
@@ -43,7 +51,7 @@ export const StatTile: React.FC<{ label: string; value: React.ReactNode; icon?: 
   value,
   icon,
 }) => (
-  <div className="flex items-center gap-3 rounded-[12px] bg-elevated/60 p-3.5 min-w-0">
+  <div className="kotoba-glass kotoba-glass-elevated flex items-center gap-3 rounded-[14px] p-3.5 min-w-0">
     {icon && (
       <div className="w-10 h-10 shrink-0 rounded-[12px] bg-brand-tint text-on-brand-tint flex items-center justify-center">
         {icon}
@@ -57,14 +65,16 @@ export const StatTile: React.FC<{ label: string; value: React.ReactNode; icon?: 
 );
 
 export const BackButton: React.FC<{ label: string; onClick: () => void }> = ({ label, onClick }) => (
-  <button
-    type="button"
+  <GlassButton
+    material="tinted"
+    size="md"
     onClick={onClick}
-    className="self-start inline-flex min-h-12 items-center gap-2 text-sm text-muted hover:text-brand-ink cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus rounded-[8px]"
+    icon={<ArrowLeft />}
+    iconPosition="start"
+    className="self-start bg-surface text-fg"
   >
-    <ArrowLeft className="w-4 h-4" />
     {label}
-  </button>
+  </GlassButton>
 );
 
 export const LevelBadge: React.FC<{ level: string | null | undefined }> = ({ level }) =>
@@ -74,7 +84,7 @@ export const LevelBadge: React.FC<{ level: string | null | undefined }> = ({ lev
     </span>
   ) : null;
 
-/** Hộp thoại có lớp phủ; Esc hoặc bấm nền để đóng. */
+/** Hộp thoại Liquid Glass nổi giữa màn hình; Esc hoặc bấm nền để đóng. */
 export const Modal: React.FC<{
   title: string;
   description?: string;
@@ -82,24 +92,20 @@ export const Modal: React.FC<{
   children?: React.ReactNode;
   footer?: React.ReactNode;
 }> = ({ title, description, onClose, children, footer }) => {
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
   return (
-    <div
-      className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onClose();
+    <GlassDialog
+      open
+      onOpenChange={(open) => {
+        if (!open) onClose();
       }}
     >
-      <Dialog title={title} description={description} onClose={onClose} footer={footer}>
-        {children}
-      </Dialog>
-    </div>
+      <GlassDialogContent className="w-[min(28rem,calc(100vw-2rem))] text-fg">
+        <GlassDialogTitle>{title}</GlassDialogTitle>
+        {description && <GlassDialogDescription>{description}</GlassDialogDescription>}
+        {children && <div className="min-h-0 overflow-y-auto">{children}</div>}
+        {footer && <GlassDialogFooter>{footer}</GlassDialogFooter>}
+      </GlassDialogContent>
+    </GlassDialog>
   );
 };
 

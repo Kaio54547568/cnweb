@@ -1,0 +1,150 @@
+.puku-dock {
+  position: fixed;
+  z-index: 70;
+  right: max(16px, env(safe-area-inset-right));
+  bottom: max(18px, env(safe-area-inset-bottom));
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 10px;
+}
+
+.puku-launcher, .puku-avatar {
+  display: grid;
+  place-items: center;
+  flex: none;
+  border: 1px solid rgb(181 184 205 / .46);
+  border-radius: 50%;
+  background:
+    radial-gradient(ellipse at 30% 0%, rgb(255 255 255 / .24), transparent 56%),
+    rgb(18 21 30 / .12);
+  backdrop-filter: blur(2px) saturate(1.12);
+  box-shadow:
+    inset 0 1px 2px rgb(255 255 255 / .52),
+    inset 0 -1px 3px rgb(166 177 219 / .28),
+    0 3px 10px rgb(0 0 0 / .18);
+}
+.puku-launcher {
+  width: 64px;
+  height: 64px;
+  cursor: pointer;
+}
+.puku-avatar { width: 40px; height: 40px; }
+.puku-face { display: flex; align-items: center; gap: 8px; }
+.puku-face i {
+  width: 7px;
+  height: 17px;
+  border-radius: 99px;
+  background: #121217;
+  box-shadow: 0 0 0 1px rgb(255 255 255 / .25);
+}
+.puku-avatar .puku-face { gap: 5px; }
+.puku-avatar .puku-face i { width: 4px; height: 10px; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .puku-launcher { animation: puku-float 4.6s ease-in-out infinite; }
+  .puku-launcher:is(:hover, :active, :focus-visible, [aria-expanded="true"]) {
+    animation-play-state: paused;
+  }
+  .puku-launcher:not([data-glass-ready]) { transition: scale 180ms ease-out; }
+  .puku-launcher:not([data-glass-ready]):hover { scale: 1.04; }
+  .puku-launcher:not([data-glass-ready]):active { scale: 1.08; }
+  .puku-face i { animation: puku-blink 5s ease-in-out infinite; }
+}
+
+@keyframes puku-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-5px); }
+}
+
+@keyframes puku-blink {
+  0%, 94%, 100% { transform: scaleY(1); }
+  96%, 97% { transform: scaleY(.16); }
+}
+
+[data-theme="dark"] :is(.puku-launcher, .puku-avatar) {
+  border-color: rgb(220 232 255 / .62);
+  background:
+    radial-gradient(ellipse at 30% 0%, rgb(220 232 255 / .3), transparent 60%),
+    rgb(111 122 146 / .24);
+}
+[data-theme="dark"] .puku-face i {
+  box-shadow: 0 0 0 1px rgb(220 232 255 / .58);
+}
+
+.puku-window { width: min(390px, calc(100vw - 32px)); }
+.puku-panel {
+  flex-direction: column;
+  max-height: min(575px, calc(100dvh - 108px));
+  color: var(--text-primary);
+  overflow: hidden;
+}
+.puku-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border-bottom: 1px solid var(--glass-border);
+  padding: 12px 14px;
+}
+.puku-header h2 { flex: 1; font-size: 17px; font-weight: 700; }
+.puku-header small { display: block; font-size: 12px; color: var(--text-secondary); font-weight: 400; }
+.puku-icon, .puku-send {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  flex: none;
+  border-radius: 50%;
+  border: 1px solid var(--glass-border);
+  cursor: pointer;
+}
+.puku-icon:hover { background: var(--glass-button); }
+.puku-log { min-height: 0; overflow-y: auto; padding: 13px; display: grid; gap: 9px; overscroll-behavior: contain; }
+.puku-message {
+  border: 1px solid var(--glass-border);
+  max-width: 93%;
+  padding: 8px 11px;
+  border-radius: 15px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  justify-self: start;
+  background: var(--glass-button);
+  font-size: 14px;
+  line-height: 1.5;
+}
+.puku-user { justify-self: end; background: var(--glass-elevated); }
+.puku-answer { white-space: normal; }
+.puku-answer > * + * { margin-top: .5em; }
+.puku-answer :is(h3, strong) { font-weight: 700; }
+.puku-answer :is(ul, ol) { padding-inline-start: 1.35em; }
+.puku-answer ul { list-style: disc; }
+.puku-answer ol { list-style: decimal; }
+.puku-answer li + li { margin-top: .2em; }
+.puku-error { padding: 3px; font-size: 13px; color: var(--text-secondary); }
+.puku-suggestions { display: flex; gap: 6px; flex-wrap: wrap; }
+.puku-suggestions button {
+  border: 1px solid var(--glass-border);
+  border-radius: 100px;
+  padding: 5px 9px;
+  font-size: 12px;
+  background: var(--glass-button);
+  cursor: pointer;
+}
+.puku-composer { padding: 10px 12px 12px; border-top: 1px solid var(--glass-border); }
+.puku-context { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--text-secondary); margin-bottom: 5px; }
+.puku-access { font-size: 12px; color: var(--text-secondary); margin-bottom: 6px; }
+.puku-access button { text-decoration: underline; cursor: pointer; }
+.puku-form { display: flex; align-items: center; gap: 8px; }
+.puku-form textarea {
+  width: 100%;
+  resize: none;
+  border-radius: 13px;
+  border: 1px solid var(--glass-border);
+  background: var(--glass-button);
+  color: inherit;
+  padding: 7px 10px;
+  font-size: 16px;
+}
+.puku-send { background: #e5edff; color: #151827; }
+.puku-send:disabled { opacity: .45; cursor: default; }
+.puku-dock :is(button, textarea):focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }

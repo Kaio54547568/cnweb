@@ -1,4 +1,16 @@
 import React from "react";
+import { GlassButton, GlassTabs, type GlassOptics } from "@/components/liquid-glass";
+
+/** Viền kính phát sáng ổn định cho nút đang được chọn (không tắt đột ngột sau khi bấm). */
+const SELECTED_GLASS_OPTICS: GlassOptics = {
+  rim: 1.45,
+  rimWidth: 1.25,
+  fresnel: 1.35,
+  borderColor: "#ffffff",
+  borderAlpha: 0.42,
+};
+import { Switch as GlassSwitch } from "@/components/liquid-glass/controls/Switch";
+import { GlassPanel } from "./GlassPanel";
 import {
   Play,
   Heart,
@@ -97,10 +109,11 @@ export const RubyText: React.FC<{
 export const Brand: React.FC<{
   size?: "sm" | "md" | "lg";
   showSubtitle?: boolean;
+  compact?: boolean;
   onClick?: () => void;
-}> = ({ size = "md", showSubtitle = false, onClick }) => {
+}> = ({ size = "md", showSubtitle = false, compact = false, onClick }) => {
   const boxSize =
-    size === "sm" ? "w-7 h-7 text-xs" : size === "lg" ? "w-10 h-10 text-base" : "w-8 h-8 text-sm";
+    size === "sm" ? "w-8 h-8" : size === "lg" ? "w-11 h-11" : "w-9 h-9";
   const titleSize = size === "sm" ? "text-base" : size === "lg" ? "text-xl" : "text-lg";
 
   return (
@@ -108,21 +121,24 @@ export const Brand: React.FC<{
       type="button"
       onClick={onClick}
       aria-label="Trang chủ Kotoba — Học tiếng Nhật qua video"
-      className="inline-flex min-h-12 items-center gap-3 text-left group focus:outline-none focus-visible:ring-2 focus-visible:ring-focus rounded-[8px]"
+      className="inline-flex min-h-10 items-center gap-2.5 text-left group focus:outline-none focus-visible:ring-2 focus-visible:ring-focus rounded-[10px] cursor-pointer"
     >
-      <div
-        className={`${boxSize} rounded-[12px] bg-brand group-hover:bg-brand-hover transition-colors flex items-center justify-center font-jp font-bold text-on-brand shrink-0`}
-      >
-        言
-      </div>
-      <div className="flex flex-col">
-        <div className="flex items-center gap-1.5">
-          <span className={`${titleSize} font-bold tracking-tight text-fg`}>Kotoba</span>
+      <img
+        src="/kotoba-icon.png"
+        alt=""
+        aria-hidden="true"
+        className={`${boxSize} shrink-0 drop-shadow-[0_3px_8px_rgba(217,56,30,0.32)] transition-transform duration-200 group-hover:scale-105`}
+      />
+      {!compact && (
+        <div className="flex flex-col">
+          <div className="flex items-center gap-1.5">
+            <span className={`${titleSize} font-bold tracking-tight text-fg`}>Kotoba</span>
+          </div>
+          {showSubtitle && (
+            <span className="text-xs text-muted">Học tiếng Nhật qua ngữ cảnh video</span>
+          )}
         </div>
-        {showSubtitle && (
-          <span className="text-xs text-muted">Học tiếng Nhật qua ngữ cảnh video</span>
-        )}
-      </div>
+      )}
     </button>
   );
 };
@@ -172,6 +188,34 @@ export const Button: React.FC<{
   const isDisabled = disabled || forceState === "disabled";
   const isLoading = loading || forceState === "loading";
 
+  if (forceState === "default") {
+    const glassVariant: Record<ButtonVariant, string> = {
+      primary: "bg-brand text-on-brand",
+      tonal: "bg-tonal text-on-tonal",
+      secondary: "bg-surface text-fg",
+      ghost: "bg-surface text-fg",
+      destructive: "bg-danger-tint text-on-danger-tint",
+    };
+    const glassIcon = isLoading ? <Loader2 className="animate-spin" /> : iconLeft ?? iconRight;
+    const glassIconPos: "start" | "end" = isLoading || iconLeft ? "start" : "end";
+    return (
+      <GlassButton
+        type={type}
+        material="tinted"
+        size={size}
+        disabled={isDisabled || isLoading}
+        onClick={onClick ? (event) => onClick(event as React.MouseEvent<HTMLButtonElement>) : undefined}
+        aria-label={ariaLabel}
+        icon={glassIcon}
+        iconPosition={glassIconPos}
+        className={`${glassVariant[variant]} ${fullWidth ? "w-full" : ""} ${className}`}
+      >
+        {children}
+        {!isLoading && iconLeft && iconRight ? <span className="ml-1 inline-flex">{iconRight}</span> : null}
+      </GlassButton>
+    );
+  }
+
   const sizeStyles = {
     // Nút thấp hơn 48px được nới vùng bấm bằng ::after.
     sm: "relative h-10 px-4 text-sm gap-1.5 rounded-full after:absolute after:inset-x-0 after:-inset-y-1",
@@ -213,7 +257,7 @@ export const Button: React.FC<{
       disabled={isDisabled || isLoading}
       onClick={onClick}
       aria-label={ariaLabel}
-      className={`inline-flex shrink-0 items-center justify-center whitespace-nowrap font-semibold transition-transform active:scale-[0.97] motion-reduce:active:scale-100 select-none cursor-pointer ${sizeStyles} ${variantStyles[variant]} ${focusRing} ${
+      className={`kotoba-glass-control kotoba-glass-button inline-flex shrink-0 items-center justify-center whitespace-nowrap font-semibold select-none cursor-pointer ${sizeStyles} ${variantStyles[variant]} ${focusRing} ${forceState === "selected" ? "kotoba-glass-selected" : ""} ${
         isDisabled ? "opacity-40 pointer-events-none cursor-not-allowed" : ""
       } ${fullWidth ? "w-full" : ""} ${className}`}
     >
@@ -240,7 +284,7 @@ export const IconButton: React.FC<{
   icon,
   ariaLabel,
   onClick,
-  active = false,
+  active,
   variant = "surface",
   forceState = "default",
   showAnnotation = false,
@@ -248,6 +292,32 @@ export const IconButton: React.FC<{
 }) => {
   const isDisabled = forceState === "disabled";
   const isSelected = active || forceState === "selected";
+
+  if (forceState === "default" && !showAnnotation) {
+    const glassTone = isSelected
+      ? "bg-brand-tint text-on-brand-tint"
+      : variant === "brand"
+        ? "bg-brand text-on-brand"
+        : variant === "elevated"
+          ? "bg-elevated text-fg"
+          : "bg-surface text-fg";
+    return (
+      <GlassButton
+        material="tinted"
+        optics={isSelected ? SELECTED_GLASS_OPTICS : undefined}
+        size={size === "sm" ? "md" : "lg"}
+        disabled={isDisabled}
+        onClick={onClick ? (event) => onClick(event as React.MouseEvent<HTMLButtonElement>) : undefined}
+        aria-label={ariaLabel}
+        aria-pressed={active}
+        title={ariaLabel}
+        icon={icon}
+        iconPosition="start"
+        className={`${size === "sm" ? "w-10 !px-0" : "w-12 !px-0"} ${glassTone}`}
+      />
+    );
+  }
+
   const dimensions = size === "sm" ? "relative w-10 h-10 after:absolute after:-inset-1" : "w-12 h-12";
 
   const baseColor = isSelected
@@ -274,8 +344,9 @@ export const IconButton: React.FC<{
         disabled={isDisabled}
         onClick={onClick}
         aria-label={ariaLabel}
+        aria-pressed={forceState === "selected" ? true : active}
         title={ariaLabel}
-        className={`${dimensions} rounded-full border inline-flex items-center justify-center transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus ${baseColor} ${forcedRing} ${
+        className={`kotoba-glass-control kotoba-glass-button ${dimensions} rounded-full border inline-flex items-center justify-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus ${baseColor} ${forcedRing} ${
           isDisabled ? "opacity-40 pointer-events-none" : ""
         }`}
       >
@@ -297,21 +368,81 @@ export const SidebarItem: React.FC<{
   icon: React.ReactNode;
   label: string;
   selected?: boolean;
+  collapsed?: boolean;
   badgeCount?: number;
   forceState?: InteractiveVisualState;
   onClick?: () => void;
-}> = ({ icon, label, selected = false, badgeCount, forceState = "default", onClick }) => {
+}> = ({ icon, label, selected = false, collapsed = false, badgeCount, forceState = "default", onClick }) => {
   const isSelected = selected || forceState === "selected";
   const isHover = forceState === "hover";
   const isFocus = forceState === "focus";
   const isDisabled = forceState === "disabled";
+
+  if (forceState === "default") {
+    if (collapsed) {
+      return (
+        <div className="relative flex justify-center">
+          <GlassButton
+            material="tinted"
+            optics={isSelected ? SELECTED_GLASS_OPTICS : undefined}
+            size="lg"
+            pull={false}
+            disabled={isDisabled}
+            onClick={onClick}
+            aria-label={label}
+            aria-current={isSelected ? "page" : undefined}
+            title={label}
+            icon={icon}
+            iconPosition="start"
+            className={`w-12 !px-0 ${
+              isSelected ? "bg-brand-tint text-on-brand-tint" : "bg-surface text-fg"
+            }`}
+          />
+          {typeof badgeCount === "number" && badgeCount > 0 && (
+            <span className="pointer-events-none absolute -top-1 right-1 px-1.5 py-0.5 text-[10px] leading-none rounded-full bg-brand text-on-brand font-bold">
+              {badgeCount}
+            </span>
+          )}
+        </div>
+      );
+    }
+    return (
+      <GlassButton
+        material="tinted"
+        optics={isSelected ? SELECTED_GLASS_OPTICS : undefined}
+        size="lg"
+        pull={false}
+        disabled={isDisabled}
+        onClick={onClick}
+        aria-current={isSelected ? "page" : undefined}
+        className={`w-full !justify-between !px-4 text-sm ${
+          isSelected ? "bg-brand-tint text-on-brand-tint font-semibold" : "bg-surface text-fg font-medium"
+        }`}
+      >
+        <span className="flex items-center gap-3">
+          <span className={isSelected ? "text-brand-ink" : "text-muted"}>{icon}</span>
+          <span>{label}</span>
+        </span>
+        {typeof badgeCount === "number" && badgeCount > 0 && (
+          <span
+            className={`px-2 py-0.5 text-xs rounded-[8px] font-semibold ${
+              isSelected ? "bg-brand text-on-brand" : "bg-elevated text-muted border border-line"
+            }`}
+          >
+            {badgeCount}
+          </span>
+        )}
+      </GlassButton>
+    );
+  }
 
   return (
     <button
       type="button"
       disabled={isDisabled}
       onClick={onClick}
-      className={`w-full h-12 px-4 rounded-full flex items-center justify-between text-sm font-medium transition-colors cursor-pointer ${
+      aria-current={isSelected ? "page" : undefined}
+      className={`kotoba-glass-control kotoba-glass-button w-full h-12 px-4 rounded-full flex items-center justify-between text-sm font-medium cursor-pointer ${
         isSelected
           ? "bg-brand-tint text-on-brand-tint font-semibold border border-transparent"
           : isHover
@@ -427,17 +558,19 @@ export const SearchField: React.FC<{
 }) => {
   const isFocus = forceState === "focus";
   const isDisabled = forceState === "disabled";
+  const inputRef = React.useRef<HTMLInputElement>(null);
 
   return (
     <div
-      className={`relative flex items-center h-12 w-full rounded-full bg-surface border transition-colors ${
+      className={`kotoba-glass-control relative flex items-center h-12 w-full rounded-full border border-[var(--glass-border)] ${
         isFocus
           ? "border-focus ring-2 ring-focus"
-          : "border-line hover:border-muted/60 focus-within:border-focus focus-within:ring-2 focus-within:ring-focus"
+          : "focus-within:border-focus focus-within:ring-2 focus-within:ring-focus"
       } ${isDisabled ? "opacity-45 pointer-events-none" : ""} ${className}`}
     >
       <Search className="w-4 h-4 text-muted ml-4 shrink-0" aria-hidden="true" />
       <input
+        ref={inputRef}
         type="text"
         value={value}
         disabled={isDisabled}
@@ -445,20 +578,21 @@ export const SearchField: React.FC<{
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
         aria-label="Tìm series hoặc chủ đề"
-        className="w-full h-full bg-transparent px-3 text-sm text-fg placeholder:text-muted focus:outline-none"
+        className="w-full min-w-0 h-full bg-transparent px-3 text-base text-fg placeholder:text-muted focus:outline-none"
       />
-      {value && (
-        <button
-          type="button"
+      {value && !isDisabled && (
+        <GlassButton
+          material="tinted"
+          size="sm"
           onClick={() => {
             onChange("");
             onClear?.();
+            inputRef.current?.focus();
           }}
           aria-label="Xóa từ khóa tìm kiếm"
-          className="mr-1 w-12 h-12 shrink-0 inline-flex items-center justify-center rounded-full text-muted hover:text-fg hover:bg-elevated cursor-pointer"
-        >
-          <X className="w-3.5 h-3.5" />
-        </button>
+          className="mr-2 w-8 !px-0 bg-surface text-muted hover:text-fg"
+          icon={<X />}
+        />
       )}
     </div>
   );
@@ -509,12 +643,25 @@ export const FilterChip: React.FC<{
   const isFocus = forceState === "focus";
   const isHover = forceState === "hover";
 
+  if (forceState === "default") {
+    return (
+      <GlassButton
+        size="md"
+        onClick={onClick}
+        aria-pressed={isSelected}
+        className={isSelected ? "bg-tonal text-on-tonal" : "text-fg"}
+      >
+        {label}
+      </GlassButton>
+    );
+  }
+
   return (
     <button
       type="button"
       onClick={onClick}
       aria-pressed={isSelected}
-      className={`relative after:absolute after:inset-x-0 after:-inset-y-1 h-10 px-4 rounded-[8px] text-sm font-medium transition-colors cursor-pointer inline-flex items-center gap-1.5 border ${
+      className={`kotoba-glass-control kotoba-glass-button relative after:absolute after:inset-x-0 after:-inset-y-1 h-10 px-4 rounded-[8px] text-sm font-medium cursor-pointer inline-flex items-center gap-1.5 border ${
         isSelected
           ? "bg-tonal text-on-tonal border-transparent"
           : isHover
@@ -599,39 +746,25 @@ export const Tab: React.FC<{
   onChange: (id: string) => void;
 }> = ({ tabs, activeId, onChange }) => {
   return (
-    <div
-      role="tablist"
-      className="inline-flex items-center p-1 rounded-full bg-surface border border-line gap-1 max-w-full overflow-x-auto"
-    >
-      {tabs.map((t) => {
-        const isSelected = t.id === activeId;
-        return (
-          <button
-            key={t.id}
-            role="tab"
-            aria-selected={isSelected}
-            type="button"
-            onClick={() => onChange(t.id)}
-            className={`h-12 px-4 rounded-full text-sm font-medium transition-colors inline-flex items-center gap-2 cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus ${
-              isSelected
-                ? "bg-tonal text-on-tonal font-semibold"
-                : "text-muted hover:text-fg hover:bg-elevated"
-            }`}
-          >
+    <GlassTabs
+      aria-label="Chuyển mục"
+      size="lg"
+      value={activeId}
+      onValueChange={onChange}
+      highlightClassName="bg-tonal text-on-tonal"
+      className="max-w-full bg-surface/90 border border-line"
+      options={tabs.map((t) => ({
+        value: t.id,
+        label: (
+          <span className="inline-flex items-center gap-2">
             <span>{t.label}</span>
             {typeof t.count === "number" && (
-              <span
-                className={`px-2 rounded-full text-xs ${
-                  isSelected ? "bg-surface text-fg" : "bg-elevated text-muted"
-                }`}
-              >
-                {t.count}
-              </span>
+              <span className="px-2 rounded-full text-xs bg-surface/80 text-fg">{t.count}</span>
             )}
-          </button>
-        );
-      })}
-    </div>
+          </span>
+        ),
+      }))}
+    />
   );
 };
 
@@ -663,26 +796,9 @@ export const Toggle: React.FC<{
   checked: boolean;
   onChange: (value: boolean) => void;
 }> = ({ label, checked, onChange }) => (
-  <button
-    type="button"
-    role="switch"
-    aria-checked={checked}
-    onClick={() => onChange(!checked)}
-    className="inline-flex items-center gap-2 h-12 rounded-[8px] text-sm text-fg cursor-pointer select-none"
-  >
-    <span
-      className={`relative w-9 h-5 rounded-full transition-colors ${
-        checked ? "bg-brand" : "bg-[var(--md-sys-color-outline)]"
-      }`}
-    >
-      <span
-        className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-[var(--md-sys-color-surface-container-lowest)] transition-transform ${
-          checked ? "translate-x-4" : ""
-        }`}
-      />
-    </span>
-    <span>{label}</span>
-  </button>
+  <div className="inline-flex items-center min-h-12">
+    <GlassSwitch checked={checked} onChange={onChange} label={label} size="sm" color="#D9381E" />
+  </div>
 );
 
 export const Header: React.FC<{
@@ -714,7 +830,7 @@ export const Header: React.FC<{
 
   if (isMobile) {
     return (
-      <header className="h-14 px-4 bg-canvas/95 backdrop-blur border-b border-line flex items-center justify-between gap-2 shrink-0 sticky top-0 z-30">
+      <header className="kotoba-glass kotoba-glass-chrome h-14 px-4 border-x-0 border-t-0 flex items-center justify-between gap-2 shrink-0 sticky top-0 z-30">
         <Brand size="sm" onClick={onNavigateHome} />
         <div className="flex items-center gap-2">
           <IconButton
@@ -726,16 +842,17 @@ export const Header: React.FC<{
           />
           {theme && onToggleTheme && <ThemeToggle size="sm" theme={theme} onToggle={onToggleTheme} />}
           {isLoggedIn ? (
-            <button
-              type="button"
+            <GlassButton
+              material="tinted"
+              size="md"
               onClick={onOpenAuth}
               aria-label={`Tài khoản ${userName}`}
-              className="relative after:absolute after:-inset-1 h-10 w-10 rounded-full bg-brand-tint text-xs font-bold flex items-center justify-center text-on-brand-tint cursor-pointer"
+              className="w-10 !px-0 bg-brand-tint text-on-brand-tint text-xs font-bold"
             >
               {initials}
-            </button>
+            </GlassButton>
           ) : (
-            <Button size="sm" variant="tonal" onClick={onOpenAuth}>
+            <Button size="md" variant="tonal" onClick={onOpenAuth}>
               Đăng nhập
             </Button>
           )}
@@ -745,28 +862,31 @@ export const Header: React.FC<{
   }
 
   return (
-    <header className="h-[72px] px-6 bg-canvas/95 backdrop-blur border-b border-line flex items-center justify-between gap-6 shrink-0 sticky top-0 z-30">
+    <header className="kotoba-glass kotoba-glass-chrome h-[72px] px-6 border-x-0 border-t-0 flex items-center justify-between gap-6 shrink-0 sticky top-0 z-30">
       <div className="w-full max-w-[460px]">
         <SearchField value={searchQuery} onChange={onSearchChange} />
       </div>
       <div className="flex items-center gap-3">
         {theme && onToggleTheme && <ThemeToggle theme={theme} onToggle={onToggleTheme} />}
         {isLoggedIn ? (
-          <button
-            type="button"
+          <GlassButton
+            material="tinted"
+            size="lg"
             onClick={onOpenAuth}
             aria-label={`Tài khoản ${userName}`}
-            className="h-12 pl-2 pr-4 rounded-full bg-surface hover:bg-elevated border border-line flex items-center gap-2.5 text-sm font-medium text-fg transition-colors cursor-pointer"
+            className="!pl-2 !pr-4 text-fg font-medium"
           >
-            <span className="w-8 h-8 rounded-full bg-brand-tint text-xs font-bold flex items-center justify-center text-on-brand-tint">
-              {initials}
+            <span className="inline-flex items-center gap-2.5">
+              <span className="w-8 h-8 rounded-full bg-brand-tint text-xs font-bold flex items-center justify-center text-on-brand-tint">
+                {initials}
+              </span>
+              <span>{userName}</span>
             </span>
-            <span>{userName}</span>
-          </button>
+          </GlassButton>
         ) : (
           <Button
             variant="tonal"
-            size="md"
+            size="lg"
             onClick={onOpenAuth}
             iconLeft={<User className="w-4 h-4" />}
           >
@@ -802,36 +922,31 @@ export const MobileNavigation: React.FC<{
   return (
     <nav
       aria-label="Điều hướng chính trên di động"
-      className={`h-16 px-3 bg-canvas/95 backdrop-blur border-t border-line grid ${items.length === 3 ? "grid-cols-3 gap-2" : "grid-cols-5 gap-1"} items-center shrink-0 sticky bottom-0 z-30`}
+      className="kotoba-glass kotoba-glass-chrome px-2 py-2 border-x-0 border-b-0 flex items-center justify-center shrink-0 sticky bottom-0 z-30"
     >
-      {items.map((item) => {
-        const isSelected = activeTab === item.id;
-        return (
-          <button
-            key={item.id}
-            type="button"
-            onClick={() => onSelectTab(item.id)}
-            aria-current={isSelected ? "page" : undefined}
-            className={`h-14 rounded-[16px] flex flex-col items-center justify-center gap-1 text-xs transition-colors cursor-pointer relative focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus ${
-              isSelected ? "text-fg font-bold" : "text-muted font-medium hover:text-fg"
-            }`}
-          >
-            <span
-              className={`h-7 ${items.length === 3 ? "w-16" : "w-12"} rounded-full flex items-center justify-center ${
-                isSelected ? "bg-tonal text-on-tonal" : ""
-              }`}
-            >
+      <GlassTabs
+        aria-label="Điều hướng chính trên di động"
+        size="lg"
+        value={activeTab}
+        onValueChange={onSelectTab}
+        highlightClassName="bg-tonal text-on-tonal"
+        className="w-full max-w-md justify-between bg-surface/90 border border-line"
+        options={items.map((item) => ({
+          value: item.id,
+          "aria-label": item.label,
+          label: (
+            <span className="relative inline-flex flex-col items-center gap-0.5 leading-none py-0.5">
               {item.icon}
+              <span className="text-[11px]">{item.label}</span>
+              {item.id === "notebook" && savedCount > 0 && (
+                <span className="absolute -top-1 -right-2 px-1 rounded-full bg-brand text-[10px] font-bold text-on-brand">
+                  {savedCount}
+                </span>
+              )}
             </span>
-            <span>{item.label}</span>
-            {item.id === "notebook" && savedCount > 0 && (
-              <span className="absolute top-0 left-1/2 ml-3 px-1.5 rounded-full bg-brand text-xs font-bold text-on-brand">
-                {savedCount}
-              </span>
-            )}
-          </button>
-        );
-      })}
+          ),
+        }))}
+      />
     </nav>
   );
 };
@@ -864,7 +979,11 @@ export const ContentCard: React.FC<{
 }> = ({ series, saved = false, onToggleSave, onWatch, showAnnotation = false }) => {
   const started = series.progressPercent > 0;
   return (
-    <article className="group rounded-[16px] bg-surface border border-line hover:border-muted/60 overflow-hidden flex flex-col transition-colors">
+    <GlassPanel
+      variant="surface"
+      radius={18}
+      className="group overflow-hidden flex-col transition-transform duration-200 hover:-translate-y-0.5"
+    >
       <button
         type="button"
         onClick={() => onWatch(series)}
@@ -873,17 +992,17 @@ export const ContentCard: React.FC<{
       >
         <Thumb src={series.thumbnail} />
         {series.level && (
-          <span className="absolute top-2.5 left-2.5 px-2 py-0.5 rounded-[8px] bg-black/65 text-white text-xs font-semibold">
+          <span className="absolute top-2.5 left-2.5 px-2 py-0.5 rounded-[8px] bg-black/65 border border-white/25 text-white text-xs font-semibold">
             {series.level}
           </span>
         )}
         {series.episodeCount !== undefined && (
-          <span className="absolute bottom-2.5 right-2.5 px-2 py-0.5 rounded-[8px] bg-black/65 text-white text-xs">
+          <span className="absolute bottom-2.5 right-2.5 px-2 py-0.5 rounded-[8px] bg-black/65 border border-white/25 text-white text-xs">
             {series.episodeCount} tập
           </span>
         )}
-        <span className="absolute inset-0 flex items-center justify-center bg-black/30 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity">
-          <span className="w-11 h-11 rounded-full bg-brand text-on-brand flex items-center justify-center">
+        <span className="absolute inset-0 flex items-center justify-center bg-black/25 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity">
+          <span className="kotoba-glass-control w-11 h-11 rounded-full bg-black/40 border border-white/40 text-white flex items-center justify-center">
             {series.episodeCount === 0 ? <span aria-hidden="true">i</span> : <Play className="w-5 h-5 fill-current ml-0.5" />}
           </span>
         </span>
@@ -922,7 +1041,7 @@ export const ContentCard: React.FC<{
           )}
         </div>
       </div>
-    </article>
+    </GlassPanel>
   );
 };
 
@@ -950,9 +1069,11 @@ export const EpisodeRow: React.FC<{
     Math.floor(episode.lastWatchedSecond % 60),
   ).padStart(2, "0")}`;
   return (
-    <div
-      className={`p-3 rounded-[16px] border transition-colors flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
-        active ? "bg-elevated border-brand ring-1 ring-brand" : "bg-surface hover:bg-elevated border-line"
+    <GlassPanel
+      variant={active ? "elevated" : "surface"}
+      radius={18}
+      className={`p-3 transition-colors flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+        active ? "ring-1 ring-brand" : ""
       }`}
     >
       <div className="flex items-center gap-3 min-w-0">
@@ -1016,7 +1137,7 @@ export const EpisodeRow: React.FC<{
           />
         )}
       </div>
-    </div>
+    </GlassPanel>
   );
 };
 
@@ -1060,8 +1181,8 @@ export const TranscriptRow: React.FC<{
           onSeek(item.seconds);
         }
       }}
-      className={`p-3.5 rounded-[16px] border transition-colors cursor-pointer ${
-        active ? "bg-elevated border-brand ring-1 ring-brand" : "bg-surface hover:bg-elevated border-line"
+      className={`kotoba-glass p-3.5 rounded-[16px] cursor-pointer ${
+        active ? "kotoba-glass-elevated border-brand ring-1 ring-brand" : "hover:bg-[var(--glass-elevated)]"
       }`}
     >
       <div className="flex items-center justify-between gap-3">
@@ -1178,7 +1299,7 @@ export const SavedWordCard: React.FC<{
   showAnnotation?: boolean;
 }> = ({ entry, onRemove, onJumpToEpisode, showAnnotation = false }) => {
   return (
-    <div className="p-4 rounded-[16px] bg-surface border border-line flex flex-col justify-between gap-3">
+    <GlassPanel variant="surface" radius={18} className="p-4 flex-col justify-between gap-3">
       <div className="flex items-start justify-between gap-2">
         <div>
           {(entry.level || entry.pos) && (
@@ -1221,16 +1342,12 @@ export const SavedWordCard: React.FC<{
           )}
         </span>
         {onJumpToEpisode && (
-          <button
-            type="button"
-            onClick={onJumpToEpisode}
-            className="min-h-12 shrink-0 text-brand-ink hover:underline font-semibold cursor-pointer"
-          >
+          <Button size="sm" variant="ghost" onClick={onJumpToEpisode}>
             Mở video →
-          </button>
+          </Button>
         )}
       </div>
-    </div>
+    </GlassPanel>
   );
 };
 
@@ -1251,7 +1368,7 @@ export const SavedSentenceCard: React.FC<{
   showAnnotation = false,
 }) => {
   return (
-    <div className="p-4 rounded-[16px] bg-surface border border-line flex flex-col gap-3">
+    <GlassPanel variant="surface" radius={18} className="p-4 flex-col gap-3">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           {sentence.level && <Badge tone="level">{sentence.level}</Badge>}
@@ -1287,11 +1404,11 @@ export const SavedSentenceCard: React.FC<{
       </div>
 
       {sentence.grammarNote && (
-        <div className="text-xs text-muted bg-canvas p-2.5 rounded-[8px] border border-line/60">
+        <div className="text-xs text-muted bg-canvas/60 p-2.5 rounded-[10px] border border-[var(--glass-border)]">
           {sentence.grammarNote}
         </div>
       )}
-    </div>
+    </GlassPanel>
   );
 };
 
@@ -1424,7 +1541,11 @@ export const EmptyState: React.FC<{
   onAction?: () => void;
 }> = ({ title, description, actionLabel, onAction }) => {
   return (
-    <div className="p-8 rounded-[16px] bg-surface border border-line flex flex-col items-center justify-center text-center gap-3">
+    <GlassPanel
+      variant="surface"
+      radius={20}
+      className="p-8 flex-col items-center justify-center text-center gap-3"
+    >
       <div className="w-12 h-12 rounded-[12px] bg-brand-tint flex items-center justify-center text-on-brand-tint">
         <BookOpen className="w-6 h-6" />
       </div>
@@ -1437,6 +1558,6 @@ export const EmptyState: React.FC<{
           </Button>
         </div>
       )}
-    </div>
+    </GlassPanel>
   );
 };

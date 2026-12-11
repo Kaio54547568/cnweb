@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { ArrowLeft } from "lucide-react";
+import { GlassButton } from "@/components/liquid-glass";
+import { GlassPanel } from "../components/GlassPanel";
 import { Brand, Button, TextField, Toggle, getInitials } from "../components/DesignSystem";
 import type { AppState } from "../components/appState";
 
@@ -41,15 +43,17 @@ export const AuthScreen: React.FC<{ state: AppState }> = ({ state }) => {
 
   return (
     <div className="p-6 flex-1 flex items-center justify-center">
-      <div className="kaio-float w-full max-w-md rounded-[28px] border border-line p-6 flex flex-col gap-5">
-        <button
-          type="button"
+      <GlassPanel variant="elevated" radius={28} className="w-full max-w-md p-6 flex flex-col gap-5">
+        <GlassButton
+          material="tinted"
+          size="md"
           onClick={() => state.navigate("Home")}
-          className="inline-flex min-h-12 items-center gap-1.5 text-sm text-muted hover:text-fg self-start cursor-pointer transition-colors"
+          icon={<ArrowLeft />}
+          iconPosition="start"
+          className="self-start bg-surface text-fg"
         >
-          <ArrowLeft className="w-4 h-4" />
-          <span>Trang chủ</span>
-        </button>
+          Trang chủ
+        </GlassButton>
 
         {state.isLoggedIn ? (
           <>
@@ -102,12 +106,14 @@ export const AuthScreen: React.FC<{ state: AppState }> = ({ state }) => {
                 Mở Sổ tay
               </Button>
               {profile?.role === "EDITOR" && (
-                <a
-                  href="/editorial"
-                  className="inline-flex items-center justify-center h-12 rounded-full border border-line text-sm text-fg hover:bg-elevated transition-colors"
+                <GlassButton
+                  asChild
+                  material="tinted"
+                  size="lg"
+                  className="w-full bg-surface text-fg border border-line"
                 >
-                  Mở trang biên tập
-                </a>
+                  <a href="/editorial">Mở trang biên tập</a>
+                </GlassButton>
               )}
               <Button variant="ghost" size="md" fullWidth onClick={state.logout}>
                 Đăng xuất
@@ -130,13 +136,9 @@ export const AuthScreen: React.FC<{ state: AppState }> = ({ state }) => {
                   </div>
                 </>
               ) : (
-                <button
-                  type="button"
-                  onClick={() => setConfirmDelete(true)}
-                  className="min-h-12 text-sm text-muted hover:text-danger self-start cursor-pointer"
-                >
+                <Button variant="ghost" size="sm" onClick={() => setConfirmDelete(true)} className="self-start text-danger">
                   Xóa tài khoản…
-                </button>
+                </Button>
               )}
             </div>
           </>
@@ -164,7 +166,7 @@ export const AuthScreen: React.FC<{ state: AppState }> = ({ state }) => {
             </p>
           </div>
         )}
-      </div>
+      </GlassPanel>
     </div>
   );
 };

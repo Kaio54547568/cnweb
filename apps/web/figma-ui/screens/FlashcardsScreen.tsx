@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { GlassButton } from "@/components/liquid-glass";
 import {
   ArrowRight, BookOpen, Brain, CheckCircle2, Clock3, Layers3, Pencil, Plus, RotateCw, Target, Trash2, Volume2,
 } from "lucide-react";
@@ -149,7 +150,7 @@ const Library: React.FC<{ state: AppState; wrapper: string; isMobile: boolean; g
                   key={deck.id}
                   type="button"
                   onClick={() => go({ kind: "deck", id: deck.id })}
-                  className="text-left p-5 rounded-[16px] bg-surface border border-line hover:border-brand/50 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus flex flex-col gap-2"
+                  className="kotoba-glass kotoba-glass-button text-left p-5 rounded-[18px] hover:border-brand/50 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus flex flex-col gap-2"
                 >
                   <div className="flex items-start justify-between gap-2">
                     <span className="w-11 h-11 rounded-[12px] bg-brand-tint text-on-brand-tint flex items-center justify-center">
@@ -183,7 +184,7 @@ const Library: React.FC<{ state: AppState; wrapper: string; isMobile: boolean; g
               key={deck.id}
               type="button"
               onClick={() => go({ kind: "starter", deck })}
-              className="text-left p-5 rounded-[16px] bg-surface border border-line hover:border-brand/50 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus flex flex-col gap-2"
+              className="kotoba-glass kotoba-glass-button text-left p-5 rounded-[18px] hover:border-brand/50 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus flex flex-col gap-2"
             >
               <div className="flex items-center justify-between gap-2">
                 <h3 className="font-semibold text-fg">{deck.title}</h3>
@@ -694,8 +695,9 @@ const ReviewSession: React.FC<{ cards: ApiCard[]; state: AppState; wrapper: stri
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if ((event.target as HTMLElement).closest("input, textarea, select, [role='dialog']")) return;
-      if (event.code === "Space" && (event.target as HTMLElement).tagName !== "BUTTON") {
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
+      if (event.target instanceof Element && event.target.closest("input, textarea, select, [role='dialog']")) return;
+      if (event.code === "Space" && (!(event.target instanceof Element) || event.target.tagName !== "BUTTON")) {
         event.preventDefault();
         if (card) setFlipped((f) => !f);
       }
@@ -746,7 +748,7 @@ const ReviewSession: React.FC<{ cards: ApiCard[]; state: AppState; wrapper: stri
         onClick={() => setFlipped((f) => !f)}
         aria-pressed={flipped}
         aria-label="Lật thẻ"
-        className="w-full min-h-[320px] rounded-[28px] border border-line bg-surface p-8 flex flex-col items-center justify-center gap-5 text-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+        className="kotoba-glass kotoba-glass-elevated kotoba-glass-button w-full min-h-[320px] rounded-[28px] p-8 flex flex-col items-center justify-center gap-5 text-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
       >
         <span lang="ja" className="font-jp text-4xl sm:text-6xl font-semibold text-fg break-words">
           {card.word}
@@ -779,17 +781,20 @@ const ReviewSession: React.FC<{ cards: ApiCard[]; state: AppState; wrapper: stri
       {flipped ? (
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
           {ratings.map((rating, i) => (
-            <button
+            <GlassButton
               key={rating.id}
-              type="button"
+              material="tinted"
+              size="lg"
               disabled={busy}
               onClick={() => void rate(rating.id)}
-              className={`min-h-20 rounded-[12px] border p-3 text-sm font-bold cursor-pointer transition hover:-translate-y-0.5 disabled:opacity-60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus ${rating.className}`}
+              className={`w-full !h-auto min-h-20 rounded-[12px] border p-3 text-sm font-bold flex-col gap-0.5 ${rating.className}`}
             >
-              <span className="mr-2 text-xs opacity-60">{i + 1}</span>
-              {rating.label}
+              <span>
+                <span className="mr-2 text-xs opacity-60">{i + 1}</span>
+                {rating.label}
+              </span>
               <span className="block mt-1 text-xs font-normal">{intervalLabel(rating.id)}</span>
-            </button>
+            </GlassButton>
           ))}
         </div>
       ) : (
