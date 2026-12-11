@@ -150,12 +150,15 @@ export class Editorial {
         where: { id: draftId }, select: { nlpStatus: true, provenance: true, lines: lineView },
       });
       const rights = episode.animeTranscriptRights as { draftId?: string } | null;
-      if ((anime || draft.provenance) && rights?.draftId !== draftId) {
+      const provenance = draft.provenance as { language?: string; localOnly?: boolean } | null;
+      const localJapanese = process.env.CNWEB_SUBTITLED_DEMO === '1' &&
+        provenance?.language === 'ja' && provenance.localOnly === true;
+      if ((anime || draft.provenance) && rights?.draftId !== draftId && !localJapanese) {
         throw new ApiProblem(422, 'ANIME_TRANSCRIPT_RIGHTS_REQUIRED', 'Record transcript and translation rights for this draft');
       }
       const cues = draft.lines.map(cueView);
       if (!cues.length) throw new ApiProblem(422, 'EMPTY_TRANSCRIPT', 'Import a transcript before publishing');
-      if (cues.some((cue) => !cue.translation)) {
+      if (!localJapanese && cues.some((cue) => !cue.translation)) {
         throw new ApiProblem(422, 'TRANSLATION_REQUIRED', 'Every cue needs a reviewed translation');
       }
       if (episode.published?.sourceDraftId === draftId &&

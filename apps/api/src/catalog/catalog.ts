@@ -4,7 +4,7 @@ import {
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { AnimeNarrative, EpisodeVisibility, JlptLevel, Prisma } from '@prisma/client';
-import { listedEpisodes, readableEpisodes, transcriptEpisodes } from './access';
+import { animeVerifiedAt, listedEpisodes, readableEpisodes, transcriptEpisodes } from './access';
 import { Database, DatabaseModule } from '../database';
 import { ApiProblem } from '../http';
 import { Identity, IdentityModule } from '../identity/identity';
@@ -18,13 +18,17 @@ const seriesOrder = [
   { seasonNumber: 'asc' },
   { episodeNumber: { sort: 'asc', nulls: 'last' } }, { title: 'asc' }, { id: 'asc' },
 ] satisfies Prisma.EpisodeOrderByWithRelationInput[];
-const catalogSeriesEpisodes = listedEpisodes;
+const demoMode = () => process.env.CNWEB_SUBTITLED_DEMO === '1';
+const demoEpisodes = (): Prisma.EpisodeWhereInput => ({
+  AND: [animeVerifiedAt(), { published: { is: { lines: { some: { text: { not: '' } } } } } }],
+});
+const catalogSeriesEpisodes = () => demoMode() ? demoEpisodes() : listedEpisodes();
 const availabilityPriority = ['VIDEO_PLAYABLE', 'VIDEO_EXTERNAL_ONLY', 'VIDEO_PENDING_VERIFICATION', 'VIDEO_UNAVAILABLE'] as const;
 const seriesSelect = {
   id: true, slug: true, title: true, description: true, language: true, level: true, genre: true,
-  titleRomaji: true, titleEn: true, animeNarrative: true, animeJlpt: true,
+  titleRomaji: true, titleEn: true, animeNarrative: true, animeJlpt: true, youtubePlaylistId: true,
   channel: { select: { id: true, name: true } },
-  _count: { select: { episodes: { where: readableEpisodes(true) } } },
+  _count: { select: { episodes: { where: demoMode() ? demoEpisodes() : readableEpisodes(true) } } },
 } satisfies Prisma.SeriesSelect;
 
 @Injectable()
@@ -33,7 +37,7 @@ class Catalog {
 
   async series() {
     const rows = await this.db.series.findMany({
-      where: { episodes: { some: catalogSeriesEpisodes() } },
+      where: { OR: [{ episodes: { some: catalogSeriesEpisodes() } }, { youtubePlaylistId: { not: null } }] },
       orderBy: [{ title: 'asc' }, { slug: 'asc' }], take: 100,
       select: { ...seriesSelect,
         episodes: { where: catalogSeriesEpisodes(), take: seriesEpisodeLimit, orderBy: seriesOrder,
@@ -55,9 +59,9 @@ class Catalog {
   async seriesDetail(slug: string) {
     const found = /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) && slug.length <= 120
       ? await this.db.series.findFirst({
-        where: { slug, episodes: { some: catalogSeriesEpisodes() } },
+        where: { slug, OR: [{ episodes: { some: catalogSeriesEpisodes() } }, { youtubePlaylistId: { not: null } }] },
         select: { ...seriesSelect,
-          episodes: { where: listedEpisodes(), take: seriesEpisodeLimit, orderBy: seriesOrder,
+          episodes: { where: catalogSeriesEpisodes(), take: seriesEpisodeLimit, orderBy: seriesOrder,
             select: episodeCardSelect } },
       }) : null;
     if (!found) throw new NotFoundException();
@@ -128,6 +132,7 @@ class Catalog {
     const subtitleLines: Prisma.SubtitleLineWhereInput = learning === 'VI' ? { translationVi: { not: '' } }
       : learning === 'FURIGANA' ? { tokens: { not: Prisma.AnyNull } } : { text: { not: '' } };
     const filters: Prisma.EpisodeWhereInput[] = [
+          ...(demoMode() ? [demoEpisodes()] : []),
           ...(learning ? [{ published: { is: { lines: { some: subtitleLines } } } }] : []),
           ...(learning === 'SYNC' ? [readableEpisodes(true)] : []),
           ...(contentKind === 'ANIME' ? [{ series: { is: { animeNarrative: { not: null },
@@ -193,7 +198,8 @@ class Catalog {
     // Filter access before selecting content. Catalog metadata is a separate, public read.
     if (authorization !== undefined) await this.identity.requireActor(authorization);
     const episode = await this.db.episode.findFirst({
-      where: { id, OR: [readableEpisodes(authorization !== undefined), transcriptEpisodes(authorization !== undefined)] },
+      where: { id, AND: demoMode() ? [demoEpisodes()] : undefined,
+        OR: [readableEpisodes(authorization !== undefined), transcriptEpisodes(authorization !== undefined)] },
       select: { ...episodeCardSelect, published: { select: { id: true, independentRead: true, lines: lineView } } },
     });
     if (!episode) {

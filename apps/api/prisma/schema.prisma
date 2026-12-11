@@ -107,6 +107,7 @@ model Series {
   genre       String?
   titleRomaji String? @map("title_romaji")
   titleEn     String? @map("title_en")
+  youtubePlaylistId String? @map("youtube_playlist_id")
   animeNarrative AnimeNarrative? @map("anime_narrative")
   animeJlpt JlptLevel[] @default([]) @map("anime_jlpt")
   channelId   String?   @map("channel_id") @db.Uuid

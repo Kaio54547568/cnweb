@@ -1093,10 +1093,9 @@ export const EpisodeRow: React.FC<{
         <div className="min-w-0 flex-1">
           <p className="text-xs text-muted">
             {[
-              episode.number > 0 ? `Tập ${episode.number}` : "Tập lẻ",
+              episode.number > 0 ? `Tập ${episode.number}` : episode.seriesTitle ? undefined : "Tập lẻ",
               episode.level,
               episode.seriesTitle,
-              episode.visibility === "SAMPLE" ? "Xem thử" : undefined,
             ]
               .filter(Boolean)
               .join(" · ")}

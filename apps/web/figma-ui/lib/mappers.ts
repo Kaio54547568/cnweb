@@ -61,7 +61,7 @@ export function toSeries(item: ApiSeries): SeriesItem {
     title: item.title,
     jpTitle: [],
     level: toLevel(item.level),
-    episodeCount: item.episodeCount,
+    episodeCount: item.youtubePlaylistId && item.episodeCount === 0 ? undefined : item.episodeCount,
     category: item.genre ?? "",
     channelName: item.channel?.name ?? "",
     thumbnail: item.thumbnailUrl ?? "",

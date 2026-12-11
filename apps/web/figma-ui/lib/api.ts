@@ -114,6 +114,7 @@ export interface ApiEpisode {
 }
 
 export interface ApiSeries {
+  youtubePlaylistId?: string | null;
   id: string;
   slug: string;
   title: string;
