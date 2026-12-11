@@ -45,7 +45,7 @@ python3 -m venv .venv
 PYTHON_BIN="$PWD/.venv/bin/python" pnpm run start:worker
 ```
 
-Khi triển khai bằng Docker, build `docker build --target api -t cnweb-api .` hoặc `docker build --target worker -t cnweb-worker .`. Target worker đóng gói Python, SudachiPy và từ điển. Target `build` có Prisma CLI và schema để chạy migration riêng.
+Khi triển khai bằng Docker, chạy từ root monorepo: `docker build -f apps/api/Dockerfile --target api -t cnweb-api .` hoặc `docker build -f apps/api/Dockerfile --target worker -t cnweb-worker .`. Target worker đóng gói Python, SudachiPy và từ điển. Target `build` có Prisma CLI và schema để chạy migration riêng.
 
 - `GET /api/v1/health/live` kiểm tra tiến trình API.
 - `GET /api/v1/health/ready` kiểm tra kết nối PostgreSQL. Redis gián đoạn được ghi log riêng để luồng đọc có thể tiếp tục.

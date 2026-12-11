@@ -1,5 +1,17 @@
 import React, { useEffect, useState } from "react";
-import { BarChart3, BookOpen, ClipboardCheck, Home, Layers3, Library, Play } from "lucide-react";
+import {
+  BarChart3,
+  BookOpen,
+  ClipboardCheck,
+  Home,
+  Layers3,
+  Library,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Play,
+} from "lucide-react";
+import { GlassButton } from "@/components/liquid-glass";
+import { GlassPanel } from "./GlassPanel";
 import {
   Brand,
   Button,
@@ -22,61 +34,95 @@ import { checkpointEpisode, formatTime } from "../lib/mappers";
 export type { ScreenId } from "./appState";
 
 /* ============================================================================
- * SIDEBAR DESKTOP 240px — Trang chủ, Kho nội dung, Sổ tay, Ôn tập, Luyện thi, Tiến độ
+ * SIDEBAR DESKTOP — có nút thu gọn ngay bên phải logo (252px ↔ 88px)
  * Thẻ "Đang học dở" chỉ hiện ở các màn không tự có nút Xem tiếp (Home, Watch)
  * ========================================================================== */
-const DesktopSidebar: React.FC<{ screen: ScreenId; state: AppState }> = ({ screen, state }) => {
+const SIDEBAR_STORAGE_KEY = "kotoba-sidebar-collapsed";
+
+const DesktopSidebar: React.FC<{
+  screen: ScreenId;
+  state: AppState;
+  collapsed: boolean;
+  onToggleCollapse: () => void;
+}> = ({ screen, state, collapsed, onToggleCollapse }) => {
   const resume = state.checkpoints[0];
-  const showResume = Boolean(resume) && screen !== "Home" && screen !== "Watch";
+  const showResume = !collapsed && Boolean(resume) && screen !== "Home" && screen !== "Watch";
   return (
     <aside
       aria-label="Điều hướng chính"
-      className="w-[240px] shrink-0 bg-canvas border-r border-line flex flex-col justify-between p-4 select-none sticky top-0 h-screen overflow-y-auto"
+      className={`${
+        collapsed ? "w-[88px] px-3" : "w-[252px] px-4"
+      } kotoba-glass kotoba-glass-chrome shrink-0 border-y-0 border-l-0 flex flex-col justify-between py-4 select-none sticky top-0 h-screen overflow-y-auto`}
     >
       <div className="flex flex-col gap-6">
-        <div className="px-2 pt-1">
-          <Brand size="md" onClick={() => state.navigate("Home")} />
+        <div
+          className={`flex items-center pt-1 ${
+            collapsed ? "justify-center gap-1.5" : "justify-between gap-2 px-1"
+          }`}
+        >
+          <Brand size={collapsed ? "sm" : "md"} compact={collapsed} onClick={() => state.navigate("Home")} />
+          <GlassButton
+            material="tinted"
+            size="sm"
+            pull={false}
+            onClick={onToggleCollapse}
+            aria-label={collapsed ? "Mở rộng thanh bên" : "Thu gọn thanh bên"}
+            title={collapsed ? "Mở rộng thanh bên" : "Thu gọn thanh bên"}
+            icon={collapsed ? <PanelLeftOpen /> : <PanelLeftClose />}
+            iconPosition="start"
+            className="w-8 !px-0 shrink-0 bg-surface text-fg"
+          />
         </div>
 
-        <nav className="flex flex-col gap-1" aria-label="Menu chính">
+        <nav className="flex flex-col gap-2" aria-label="Menu chính">
           <SidebarItem
             icon={<Home className="w-4 h-4" />}
             label="Trang chủ"
+            collapsed={collapsed}
             selected={screen === "Home"}
             onClick={() => state.navigate("Home")}
           />
           <SidebarItem
             icon={<Library className="w-4 h-4" />}
             label="Kho nội dung"
+            collapsed={collapsed}
             selected={screen === "Library" || screen === "Watch"}
             onClick={() => state.navigate("Library")}
           />
           <SidebarItem
             icon={<BookOpen className="w-4 h-4" />}
             label="Sổ tay"
+            collapsed={collapsed}
             selected={screen === "Notebook"}
             badgeCount={state.summary ? state.summary.words + state.summary.cues : 0}
             onClick={() => state.navigate("Notebook")}
           />
         </nav>
 
-        <nav className="flex flex-col gap-1" aria-label="Luyện tập">
-          <div className="px-3 text-xs font-semibold text-muted">Luyện tập</div>
+        <nav className="flex flex-col gap-2" aria-label="Luyện tập">
+          {collapsed ? (
+            <div className="mx-2 my-1 border-t border-[var(--glass-border)]" aria-hidden="true" />
+          ) : (
+            <div className="px-3 text-xs font-semibold text-muted">Luyện tập</div>
+          )}
           <SidebarItem
             icon={<Layers3 className="w-4 h-4" />}
             label="Ôn tập"
+            collapsed={collapsed}
             selected={screen === "Review"}
             onClick={() => state.navigate("Review")}
           />
           <SidebarItem
             icon={<ClipboardCheck className="w-4 h-4" />}
             label="Luyện thi JLPT"
+            collapsed={collapsed}
             selected={screen === "Exams"}
             onClick={() => state.navigate("Exams")}
           />
           <SidebarItem
             icon={<BarChart3 className="w-4 h-4" />}
             label="Tiến độ"
+            collapsed={collapsed}
             selected={screen === "Progress"}
             onClick={() => state.navigate("Progress")}
           />
@@ -84,7 +130,7 @@ const DesktopSidebar: React.FC<{ screen: ScreenId; state: AppState }> = ({ scree
       </div>
 
       {showResume && resume && (
-        <div className="p-3 rounded-[16px] bg-surface border border-line flex flex-col gap-2.5">
+        <GlassPanel variant="surface" radius={16} className="p-3 flex-col gap-2.5">
           <div className="text-xs text-muted">Đang học dở</div>
           <div className="text-sm font-semibold text-fg truncate">{resume.title}</div>
           <Button
@@ -100,7 +146,7 @@ const DesktopSidebar: React.FC<{ screen: ScreenId; state: AppState }> = ({ scree
           >
             Xem tiếp từ {formatTime(resume.positionMs / 1000)}
           </Button>
-        </div>
+        </GlassPanel>
       )}
     </aside>
   );
@@ -112,11 +158,34 @@ const DesktopSidebar: React.FC<{ screen: ScreenId; state: AppState }> = ({ scree
 export const ScreenViewport: React.FC<{ screen: ScreenId; state: AppState }> = ({ screen, state }) => {
   const [isMobile, setIsMobile] = useState(() => typeof window !== "undefined" && window.innerWidth < 768);
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
 
   useEffect(() => {
-    const onResize = () => setIsMobile(window.innerWidth < 768);
-    window.addEventListener("resize", onResize);
-    return () => window.removeEventListener("resize", onResize);
+    try {
+      setSidebarCollapsed(window.localStorage.getItem(SIDEBAR_STORAGE_KEY) === "1");
+    } catch {
+      // Bỏ qua khi trình duyệt chặn localStorage
+    }
+  }, []);
+
+  const toggleSidebar = () => {
+    setSidebarCollapsed((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem(SIDEBAR_STORAGE_KEY, next ? "1" : "0");
+      } catch {
+        // Bỏ qua khi trình duyệt chặn localStorage
+      }
+      return next;
+    });
+  };
+
+  useEffect(() => {
+    const breakpoint = window.matchMedia("(width < 768px)");
+    const sync = () => setIsMobile(breakpoint.matches);
+    sync();
+    breakpoint.addEventListener("change", sync);
+    return () => breakpoint.removeEventListener("change", sync);
   }, []);
 
   /* Tìm kiếm: gõ ở bất kỳ màn nào cũng đưa tới Kho nội dung để thấy kết quả */
@@ -148,7 +217,7 @@ export const ScreenViewport: React.FC<{ screen: ScreenId; state: AppState }> = (
 
   if (isMobile) {
     return (
-      <div className="flex-1 flex flex-col justify-between bg-canvas relative">
+      <div className="flex-1 flex flex-col justify-between bg-transparent relative">
         <Header
           isMobile
           searchQuery={state.searchQuery}
@@ -170,13 +239,13 @@ export const ScreenViewport: React.FC<{ screen: ScreenId; state: AppState }> = (
               onChange={handleSearchChange}
               placeholder="Tìm tập, series hoặc kênh…"
             />
-            <button
-              type="button"
+            <Button
+              size="md"
+              variant="ghost"
               onClick={() => setMobileSearchOpen(false)}
-              className="min-h-12 shrink-0 text-sm font-semibold text-brand-ink px-2 cursor-pointer"
             >
               Đóng
-            </button>
+            </Button>
           </div>
         )}
 
@@ -207,10 +276,15 @@ export const ScreenViewport: React.FC<{ screen: ScreenId; state: AppState }> = (
     );
   }
 
-  // Desktop: Sidebar 240px + Header 72px + nội dung
+  // Desktop: Sidebar (thu gọn được) + Header 72px + nội dung
   return (
-    <div className="flex-1 flex bg-canvas w-full">
-      <DesktopSidebar screen={screen} state={state} />
+    <div className="flex-1 flex bg-transparent w-full">
+      <DesktopSidebar
+        screen={screen}
+        state={state}
+        collapsed={sidebarCollapsed}
+        onToggleCollapse={toggleSidebar}
+      />
       <div className="flex-1 flex flex-col min-w-0">
         <Header
           searchQuery={state.searchQuery}
