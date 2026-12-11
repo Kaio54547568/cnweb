@@ -226,6 +226,9 @@ test('CMS import routes require an editor and create a reviewable draft', async 
     const approval = await send('/editorial/episodes/' + episode.id + '/approval', editor.id, 'POST', { draftId: draft.id });
     assert.equal(approval.status, 422, 'imported cues have no translation yet');
 
+    const needed = (await (await send(path, editor.id)).json()).rights;
+    assert.deepEqual([needed.required, needed.current, needed.record], [true, false, null],
+      'an imported draft needs rights recorded for exactly that draft');
     const body = { draftId: draft.id, transcriptSource: 'https://example.com/t', translationSource: 'https://example.com/v',
       permissionSource: rights };
     assert.equal((await send(path + '/transcript-rights', learner.id, 'PUT', body)).status, 403);
@@ -233,6 +236,8 @@ test('CMS import routes require an editor and create a reviewable draft', async 
     const saved = await send(path + '/transcript-rights', editor.id, 'PUT', body);
     assert.equal(saved.status, 200);
     assert.equal((await saved.json()).rights, 'approved');
+    const recordedView = (await (await send(path, editor.id)).json()).rights;
+    assert.deepEqual([recordedView.required, recordedView.current, recordedView.record.reviewer], [true, true, editor.id]);
     assert.equal((await db.episode.findUniqueOrThrow({ where: { id: episode.id } })).animeTranscriptRights.reviewer, editor.id);
   } catch (error) {
     console.error(output.join(''));

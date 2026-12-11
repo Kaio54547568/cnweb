@@ -6,6 +6,7 @@ import { mkdtemp, readFile, realpath, rm, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, extname, join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
+import { legacyEpisode } from '../catalog/access';
 import { httpsSource } from '../catalog/anime-verification';
 import { Database } from '../database';
 import { ApiProblem } from '../http';
@@ -162,6 +163,23 @@ export class TranscriptIngestService {
       lastError: row.lastError, discovery: row.discovery, requestedById: row.requestedById, updatedAt: row.updatedAt,
       job: job && { sourceType: job.sourceType, sourceUrl: job.sourceUrl, rightsUrl: job.rightsUrl, format: job.format,
         timeline: job.timeline, trackId: job.trackId ?? null },
+    };
+  }
+
+  /** The transcript rights recorded for the episode, shown next to the import so the editor sees what is missing. */
+  async rightsFor(episodeId: string) {
+    const episode = await this.db.episode.findUnique({ where: { id: episodeId },
+      select: { animeTranscriptRights: true, draftId: true, draft: { select: { provenance: true } } } });
+    if (!episode) throw new ApiProblem(404, 'NOT_FOUND', 'Episode not found');
+    // Same rule as publishing: anime episodes and drafts imported from a source need rights recorded for that draft.
+    const anime = !await this.db.episode.count({ where: { id: episodeId, ...legacyEpisode() } });
+    const rights = episode.animeTranscriptRights as Record<string, unknown> | null;
+    return {
+      required: anime || episode.draft?.provenance != null,
+      current: !!rights && !!episode.draftId && rights.draftId === episode.draftId,
+      record: rights && { draftId: rights.draftId, transcriptSource: rights.transcriptSource,
+        translationSource: rights.translationSource, permissionSource: rights.permissionSource,
+        reviewer: rights.reviewer, approvedAt: rights.approvedAt },
     };
   }
 

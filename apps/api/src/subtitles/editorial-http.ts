@@ -154,7 +154,8 @@ class ImportsController {
 
   @Get(':episodeId')
   async status(@Param('episodeId', ParseUUIDPipe) episodeId: string) {
-    return { import: await this.ingest.summary(episodeId) };
+    const [summary, rights] = await Promise.all([this.ingest.summary(episodeId), this.ingest.rightsFor(episodeId)]);
+    return { import: summary, rights };
   }
 
   /** Checks YouTube again for caption tracks, for example after the video owner added captions. */
