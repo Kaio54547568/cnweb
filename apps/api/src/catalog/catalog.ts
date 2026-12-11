@@ -10,10 +10,12 @@ import { ApiProblem } from '../http';
 import { Identity, IdentityModule } from '../identity/identity';
 import { episodeCardSelect, episodeMeta, nativeKinds, officialChannelUrl, videoStatus, youtubeThumbnail } from './views';
 import { cueView, lineView } from '../subtitles/lines';
+import type { Cue } from '../subtitles/input';
 import { isUuid } from '../subtitles/input';
 
 const pageSize = 20;
 const seriesEpisodeLimit = 200;
+const revisionCueCacheLimit = 250;
 const seriesOrder = [
   { seasonNumber: 'asc' },
   { episodeNumber: { sort: 'asc', nulls: 'last' } }, { title: 'asc' }, { id: 'asc' },
@@ -22,6 +24,7 @@ const demoMode = () => process.env.CNWEB_SUBTITLED_DEMO === '1';
 const demoEpisodes = (): Prisma.EpisodeWhereInput => ({
   AND: [animeVerifiedAt(), { published: { is: { lines: { some: { text: { not: '' } } } } } }],
 });
+const playableSeriesEpisodes = () => demoMode() ? demoEpisodes() : readableEpisodes(true);
 const catalogSeriesEpisodes = () => demoMode() ? demoEpisodes() : listedEpisodes();
 const availabilityPriority = ['VIDEO_PLAYABLE', 'VIDEO_EXTERNAL_ONLY', 'VIDEO_PENDING_VERIFICATION', 'VIDEO_UNAVAILABLE'] as const;
 const seriesSelect = {
@@ -33,24 +36,46 @@ const seriesSelect = {
 
 @Injectable()
 class Catalog {
+  /** SubtitleRevision rows are immutable once published; cache mapped cues by revisionId. */
+  private readonly revisionCues = new Map<string, Cue[]>();
+
   constructor(private readonly db: Database, private readonly identity: Identity) {}
 
+  private async cuesForRevision(revisionId: string): Promise<Cue[]> {
+    const cached = this.revisionCues.get(revisionId);
+    if (cached) {
+      this.revisionCues.delete(revisionId);
+      this.revisionCues.set(revisionId, cached);
+      return cached;
+    }
+    const lines = await this.db.subtitleLine.findMany({
+      where: { revisionId },
+      ...lineView,
+    });
+    const cues = lines.map(cueView);
+    if (this.revisionCues.size >= revisionCueCacheLimit) {
+      const oldest = this.revisionCues.keys().next().value;
+      if (oldest) this.revisionCues.delete(oldest);
+    }
+    this.revisionCues.set(revisionId, cues);
+    return cues;
+  }
+
   async series() {
+    const playable = playableSeriesEpisodes();
     const rows = await this.db.series.findMany({
-      where: { OR: [{ episodes: { some: catalogSeriesEpisodes() } }, { youtubePlaylistId: { not: null } }] },
+      where: { OR: [{ episodes: { some: playable } }, { youtubePlaylistId: { not: null } }] },
       orderBy: [{ title: 'asc' }, { slug: 'asc' }], take: 100,
       select: { ...seriesSelect,
-        episodes: { where: catalogSeriesEpisodes(), take: seriesEpisodeLimit, orderBy: seriesOrder,
+        episodes: { where: playable, take: 1, orderBy: seriesOrder,
           select: { youtubeId: true, animeEvidence: true, animeStatus: true, animeVerifiedUntil: true, animeExpiresAt: true } } },
     });
     return rows.map(({ _count, episodes, ...series }) => {
-      const episodesByStatus = episodes.map((episode) => ({ ...episode, status: videoStatus(episode) }));
-      const availability = availabilityPriority.find((status) => episodesByStatus.some((ep) => ep.status === status));
-      const featured = episodesByStatus.find((episode) => episode.status === availability);
+      const featured = episodes[0];
+      const availability = featured ? videoStatus(featured) : undefined;
       return {
         ...series, episodeCount: _count.episodes, availability,
-        sourceUrl: officialChannelUrl(featured?.animeEvidence) ??
-          episodes.map((episode) => officialChannelUrl(episode.animeEvidence)).find(Boolean) ?? null,
+        sourceUrl: officialChannelUrl(featured?.animeEvidence) ?? null,
         thumbnailUrl: featured && availability !== 'VIDEO_UNAVAILABLE' ? youtubeThumbnail(featured.youtubeId) : null,
       };
     });
@@ -75,9 +100,10 @@ class Catalog {
   }
 
   async filters() {
+    const playable = playableSeriesEpisodes();
     const [series, standalone, standaloneEpisodes] = await Promise.all([
       this.db.series.findMany({
-        where: { episodes: { some: catalogSeriesEpisodes() } },
+        where: { OR: [{ episodes: { some: playable } }, { youtubePlaylistId: { not: null } }] },
         orderBy: { id: 'asc' },
         select: { level: true, animeJlpt: true, genre: true, channel: { select: { id: true, name: true } } },
       }),
@@ -167,41 +193,40 @@ class Catalog {
     const skip = (pageNumber - 1) * pageSize;
     const orderBy = typeof series === 'string' ? seriesOrder :
       [{ title: 'asc' }, { id: 'asc' }] satisfies Prisma.EpisodeOrderByWithRelationInput[];
-    const rows = await this.db.$transaction(async (tx) => {
-      const groups: Prisma.EpisodeWhereInput[] = [
-        { AND: [first, { publishedId: { not: null } }] },
-        { AND: [first, { publishedId: null }] },
-      ];
-      if (includeStatus === '1') {
-        const publishedExternal = transcriptEpisodes(true);
-        groups.push({ AND: [publishedExternal, { NOT: first }] },
-          { AND: [listedEpisodes(), { NOT: { OR: [first, publishedExternal] } }] });
-      }
-      type CardRow = Prisma.EpisodeGetPayload<{ select: typeof episodeCardSelect }>;
-      const result: CardRow[] = [];
-      let offset = skip;
-      for (const group of groups) {
-        const where = { AND: [...filters, group] };
-        const pageRows: CardRow[] = await tx.episode.findMany({ where, orderBy, skip: offset,
-          take: pageSize + 1 - result.length, select: episodeCardSelect });
-        result.push(...pageRows);
-        if (result.length > pageSize) break;
-        offset = pageRows.length || !offset ? 0 : Math.max(0, offset - await tx.episode.count({ where }));
-      }
-      return result;
-    }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
+    const groups: Prisma.EpisodeWhereInput[] = [
+      { AND: [first, { publishedId: { not: null } }] },
+      { AND: [first, { publishedId: null }] },
+    ];
+    if (includeStatus === '1') {
+      const publishedExternal = transcriptEpisodes(true);
+      groups.push({ AND: [publishedExternal, { NOT: first }] },
+        { AND: [listedEpisodes(), { NOT: { OR: [first, publishedExternal] } }] });
+    }
+    type CardRow = Prisma.EpisodeGetPayload<{ select: typeof episodeCardSelect }>;
+    const rows: CardRow[] = [];
+    let offset = skip;
+    for (const group of groups) {
+      const where = { AND: [...filters, group] };
+      const pageRows: CardRow[] = await this.db.episode.findMany({ where, orderBy, skip: offset,
+        take: pageSize + 1 - rows.length, select: episodeCardSelect });
+      rows.push(...pageRows);
+      if (rows.length > pageSize) break;
+      offset = pageRows.length || !offset ? 0 : Math.max(0, offset - await this.db.episode.count({ where }));
+    }
     const episodes = rows.slice(0, pageSize).map(episodeMeta);
     return { episodes, page: pageNumber, hasMore: rows.length > pageSize };
   }
 
   async published(id: string, authorization: string | undefined) {
-    // Filter access before selecting content. Catalog metadata is a separate, public read.
-    if (authorization !== undefined) await this.identity.requireActor(authorization);
-    const episode = await this.db.episode.findFirst({
-      where: { id, AND: demoMode() ? [demoEpisodes()] : undefined,
-        OR: [readableEpisodes(authorization !== undefined), transcriptEpisodes(authorization !== undefined)] },
-      select: { ...episodeCardSelect, published: { select: { id: true, independentRead: true, lines: lineView } } },
-    });
+    // Run actor verification and episode metadata lookup in parallel to avoid a serial DB waterfall.
+    const [, episode] = await Promise.all([
+      authorization !== undefined ? this.identity.requireActor(authorization) : Promise.resolve(undefined),
+      this.db.episode.findFirst({
+        where: { id, AND: demoMode() ? [demoEpisodes()] : undefined,
+          OR: [readableEpisodes(authorization !== undefined), transcriptEpisodes(authorization !== undefined)] },
+        select: { ...episodeCardSelect, published: { select: { id: true, independentRead: true } } },
+      }),
+    ]);
     if (!episode) {
       if (authorization === undefined && await this.db.episode.count({
         where: { id, OR: [readableEpisodes(true), transcriptEpisodes(true)], visibility: EpisodeVisibility.MEMBER },
@@ -210,9 +235,10 @@ class Catalog {
     }
     const { published } = episode;
     const card = episodeMeta(episode);
+    const cues = published ? await this.cuesForRevision(published.id) : [];
     return { ...card, youtubeId: card.videoStatus === 'VIDEO_PLAYABLE' && /^[\w-]{11}$/.test(episode.youtubeId)
       ? episode.youtubeId : null,
-      revisionId: published?.id ?? null, cues: published?.lines.map(cueView) ?? [] };
+      revisionId: published?.id ?? null, cues };
   }
 }
 
