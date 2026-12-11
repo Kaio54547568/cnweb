@@ -1,11 +1,12 @@
 import 'dotenv/config';
+import { cliArgs } from './cli-args';
 import { PrismaClient } from '@prisma/client';
 import { execFile } from 'node:child_process';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 
 async function main() {
-  const [path] = process.argv.slice(2);
+  const [path] = cliArgs();
   if (!path) throw new Error('Usage: pnpm run dictionary:import-vi -- <file.csv>');
   const python = process.env.PYTHON_BIN || (process.platform === 'win32' ? 'python' : 'python3');
   const { stdout } = await promisify(execFile)(python, [join(__dirname, '../nlp/dictionary_vi.py'), path],
