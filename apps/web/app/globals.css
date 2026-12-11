@@ -526,7 +526,7 @@
       opacity: var(--s-op, 0.45);
     }
     100% {
-      transform: translate3d(118vmax, 118vmax, 0) rotate(calc(var(--s-rot, -18deg) + var(--s-spin, 190deg)));
+      transform: translate3d(106vw, 114dvh, 0) rotate(calc(var(--s-rot, -18deg) + var(--s-spin, 190deg)));
       opacity: 0;
     }
   }
@@ -534,13 +534,22 @@
   .kotoba-sakura-petal {
     position: absolute;
     display: block;
-    will-change: transform, opacity;
-    filter: drop-shadow(0 2px 5px rgb(225 76 118 / 16%));
+    contain: layout style paint;
+    will-change: transform;
     animation: kotoba-sakura-drift var(--s-dur, 34s) linear var(--s-delay, 0s) infinite;
   }
 
-  :root[data-theme="dark"] .kotoba-sakura-petal {
-    filter: drop-shadow(0 2px 8px rgb(255 130 175 / 26%)) brightness(1.12);
+  /* Giảm mật độ cánh hoa trên tablet/mobile để giữ 60fps ổn định */
+  @media (max-width: 1024px) {
+    .kotoba-sakura-petal:nth-of-type(3n) {
+      display: none;
+    }
+  }
+
+  @media (max-width: 768px) {
+    .kotoba-sakura-petal:nth-of-type(2n) {
+      display: none;
+    }
   }
 
   @media (prefers-reduced-motion: reduce) {

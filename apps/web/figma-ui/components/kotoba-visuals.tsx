@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, type CSSProperties } from 'react';
+import { memo, useId, type CSSProperties } from 'react';
 
 const ink = 'var(--md-sys-color-ink, #0b3c5d)';
 const vermilion = 'var(--brand-primary, #d41511)';
@@ -570,76 +570,120 @@ type SakuraItem = {
   rotate: string;
   spin: string;
   opacity: number;
-  fill: string;
-  highlight: string;
+  color: string;
 };
 
 const SAKURA_ITEMS: readonly SakuraItem[] = [
-  { kind: 'blossom', left: '-8%', top: '-10%', size: 46, duration: '42s', delay: '-5s', rotate: '-18deg', spin: '155deg', opacity: 0.42, fill: '#f472b6', highlight: '#fde2ee' },
-  { kind: 'petal', left: '8%', top: '-12%', size: 28, duration: '31s', delay: '-18s', rotate: '22deg', spin: '240deg', opacity: 0.52, fill: '#fb7185', highlight: '#ffe4e6' },
-  { kind: 'petal', left: '24%', top: '-11%', size: 36, duration: '38s', delay: '-29s', rotate: '-12deg', spin: '195deg', opacity: 0.48, fill: '#f9a8d4', highlight: '#fff1f5' },
-  { kind: 'petal', left: '42%', top: '-10%', size: 22, duration: '27s', delay: '-9s', rotate: '35deg', spin: '260deg', opacity: 0.5, fill: '#ec4899', highlight: '#fbcfe8' },
-  { kind: 'blossom', left: '58%', top: '-12%', size: 40, duration: '44s', delay: '-22s', rotate: '-25deg', spin: '140deg', opacity: 0.38, fill: '#fda4af', highlight: '#fff1f2' },
-  { kind: 'petal', left: '76%', top: '-11%', size: 30, duration: '33s', delay: '-3s', rotate: '14deg', spin: '215deg', opacity: 0.48, fill: '#f472b6', highlight: '#fce7f3' },
-  { kind: 'petal', left: '-9%', top: '8%', size: 34, duration: '36s', delay: '-14s', rotate: '18deg', spin: '225deg', opacity: 0.5, fill: '#fb7185', highlight: '#ffe4e6' },
-  { kind: 'blossom', left: '-10%', top: '26%', size: 50, duration: '46s', delay: '-34s', rotate: '-10deg', spin: '135deg', opacity: 0.36, fill: '#f9a8d4', highlight: '#fff0f6' },
-  { kind: 'petal', left: '-8%', top: '44%', size: 25, duration: '29s', delay: '-21s', rotate: '28deg', spin: '250deg', opacity: 0.52, fill: '#ec4899', highlight: '#fbcfe8' },
-  { kind: 'petal', left: '-9%', top: '62%', size: 38, duration: '40s', delay: '-8s', rotate: '-16deg', spin: '190deg', opacity: 0.46, fill: '#fda4af', highlight: '#fff1f2' },
-  { kind: 'petal', left: '-8%', top: '78%', size: 24, duration: '28s', delay: '-16s', rotate: '12deg', spin: '230deg', opacity: 0.48, fill: '#f472b6', highlight: '#fce7f3' },
-  { kind: 'petal', left: '16%', top: '-14%', size: 20, duration: '26s', delay: '-24s', rotate: '-30deg', spin: '270deg', opacity: 0.54, fill: '#fb7185', highlight: '#ffe4e6' },
-  { kind: 'petal', left: '50%', top: '-13%', size: 32, duration: '37s', delay: '-31s', rotate: '8deg', spin: '205deg', opacity: 0.46, fill: '#f472b6', highlight: '#fce7f3' },
-  { kind: 'petal', left: '-10%', top: '36%', size: 29, duration: '35s', delay: '-37s', rotate: '-22deg', spin: '220deg', opacity: 0.48, fill: '#f9a8d4', highlight: '#fff1f5' },
-  { kind: 'petal', left: '34%', top: '-14%', size: 26, duration: '32s', delay: '-12s', rotate: '40deg', spin: '235deg', opacity: 0.5, fill: '#fda4af', highlight: '#fff1f2' },
-  { kind: 'petal', left: '68%', top: '-13%', size: 23, duration: '30s', delay: '-27s', rotate: '-8deg', spin: '255deg', opacity: 0.5, fill: '#ec4899', highlight: '#fbcfe8' },
+  // Top-entry lanes (26 items: dense diagonal shower across top edge)
+  { kind: 'blossom', left: '-10%', top: '-8%', size: 46, duration: '34s', delay: '-2s', rotate: '-18deg', spin: '165deg', opacity: 0.64, color: '#f472b6' },
+  { kind: 'petal', left: '-5%', top: '-10%', size: 22, duration: '20s', delay: '-15s', rotate: '34deg', spin: '275deg', opacity: 0.8, color: '#fb7185' },
+  { kind: 'petal', left: '0%', top: '-9%', size: 29, duration: '24s', delay: '-11s', rotate: '22deg', spin: '240deg', opacity: 0.78, color: '#f43f5e' },
+  { kind: 'petal', left: '4%', top: '-12%', size: 19, duration: '19s', delay: '-4s', rotate: '-28deg', spin: '290deg', opacity: 0.82, color: '#e11d74' },
+  { kind: 'petal', left: '8%', top: '-9%', size: 34, duration: '29s', delay: '-20s', rotate: '-14deg', spin: '210deg', opacity: 0.72, color: '#ec4899' },
+  { kind: 'petal', left: '12%', top: '-11%', size: 24, duration: '22s', delay: '-6s', rotate: '35deg', spin: '270deg', opacity: 0.8, color: '#fb7185' },
+  { kind: 'petal', left: '16%', top: '-12%', size: 21, duration: '20s', delay: '-13s', rotate: '-22deg', spin: '280deg', opacity: 0.82, color: '#e11d74' },
+  { kind: 'blossom', left: '20%', top: '-10%', size: 40, duration: '36s', delay: '-27s', rotate: '-25deg', spin: '150deg', opacity: 0.62, color: '#f472b6' },
+  { kind: 'petal', left: '24%', top: '-8%', size: 28, duration: '25s', delay: '-1s', rotate: '16deg', spin: '230deg', opacity: 0.76, color: '#f472b6' },
+  { kind: 'petal', left: '28%', top: '-11%', size: 32, duration: '27s', delay: '-15s', rotate: '12deg', spin: '225deg', opacity: 0.76, color: '#ec4899' },
+  { kind: 'petal', left: '32%', top: '-10%', size: 20, duration: '18s', delay: '-8s', rotate: '-36deg', spin: '295deg', opacity: 0.82, color: '#f43f5e' },
+  { kind: 'blossom', left: '36%', top: '-9%', size: 34, duration: '32s', delay: '-16s', rotate: '20deg', spin: '165deg', opacity: 0.64, color: '#fb7185' },
+  { kind: 'petal', left: '40%', top: '-11%', size: 23, duration: '21s', delay: '-3s', rotate: '-30deg', spin: '260deg', opacity: 0.8, color: '#f43f5e' },
+  { kind: 'petal', left: '44%', top: '-12%', size: 27, duration: '24s', delay: '-17s', rotate: '-28deg', spin: '255deg', opacity: 0.76, color: '#fb7185' },
+  { kind: 'petal', left: '48%', top: '-9%', size: 38, duration: '31s', delay: '-23s', rotate: '28deg', spin: '195deg', opacity: 0.7, color: '#fda4af' },
+  { kind: 'petal', left: '52%', top: '-11%', size: 25, duration: '23s', delay: '-9s', rotate: '-32deg', spin: '255deg', opacity: 0.78, color: '#e11d74' },
+  { kind: 'blossom', left: '56%', top: '-10%', size: 44, duration: '38s', delay: '-10s', rotate: '-10deg', spin: '145deg', opacity: 0.62, color: '#f472b6' },
+  { kind: 'petal', left: '60%', top: '-12%', size: 35, duration: '30s', delay: '-22s', rotate: '24deg', spin: '205deg', opacity: 0.72, color: '#ec4899' },
+  { kind: 'petal', left: '64%', top: '-8%', size: 26, duration: '25s', delay: '-18s', rotate: '40deg', spin: '250deg', opacity: 0.78, color: '#ec4899' },
+  { kind: 'petal', left: '68%', top: '-10%', size: 29, duration: '25s', delay: '-6s', rotate: '22deg', spin: '240deg', opacity: 0.76, color: '#fb7185' },
+  { kind: 'petal', left: '72%', top: '-11%', size: 31, duration: '28s', delay: '-14s', rotate: '-16deg', spin: '215deg', opacity: 0.74, color: '#fb7185' },
+  { kind: 'petal', left: '76%', top: '-12%', size: 22, duration: '21s', delay: '-19s', rotate: '-8deg', spin: '265deg', opacity: 0.8, color: '#f43f5e' },
+  { kind: 'petal', left: '80%', top: '-9%', size: 25, duration: '23s', delay: '-5s', rotate: '18deg', spin: '245deg', opacity: 0.78, color: '#f43f5e' },
+  { kind: 'blossom', left: '84%', top: '-10%', size: 38, duration: '35s', delay: '-26s', rotate: '8deg', spin: '160deg', opacity: 0.64, color: '#f472b6' },
+  { kind: 'petal', left: '88%', top: '-11%', size: 20, duration: '19s', delay: '-11s', rotate: '26deg', spin: '285deg', opacity: 0.8, color: '#ec4899' },
+  { kind: 'petal', left: '18%', top: '-10%', size: 27, duration: '26s', delay: '-22s', rotate: '15deg', spin: '235deg', opacity: 0.74, color: '#fda4af' },
+
+  // Left-entry lanes (22 items: dense diagonal stream across left edge)
+  { kind: 'petal', left: '-8%', top: '2%', size: 33, duration: '28s', delay: '-9s', rotate: '14deg', spin: '220deg', opacity: 0.76, color: '#fb7185' },
+  { kind: 'petal', left: '-9%', top: '7%', size: 20, duration: '19s', delay: '-3s', rotate: '-20deg', spin: '290deg', opacity: 0.82, color: '#f43f5e' },
+  { kind: 'petal', left: '-9%', top: '12%', size: 24, duration: '23s', delay: '-18s', rotate: '-24deg', spin: '260deg', opacity: 0.8, color: '#ec4899' },
+  { kind: 'blossom', left: '-10%', top: '17%', size: 36, duration: '33s', delay: '-25s', rotate: '-26deg', spin: '170deg', opacity: 0.64, color: '#ec4899' },
+  { kind: 'blossom', left: '-10%', top: '22%', size: 50, duration: '39s', delay: '-4s', rotate: '-12deg', spin: '140deg', opacity: 0.6, color: '#f472b6' },
+  { kind: 'petal', left: '-8%', top: '27%', size: 29, duration: '26s', delay: '-21s', rotate: '32deg', spin: '235deg', opacity: 0.76, color: '#f43f5e' },
+  { kind: 'petal', left: '-8%', top: '32%', size: 21, duration: '20s', delay: '-15s', rotate: '42deg', spin: '285deg', opacity: 0.82, color: '#f43f5e' },
+  { kind: 'petal', left: '-9%', top: '36%', size: 36, duration: '32s', delay: '-12s', rotate: '-18deg', spin: '200deg', opacity: 0.72, color: '#f472b6' },
+  { kind: 'petal', left: '-8%', top: '41%', size: 25, duration: '22s', delay: '-2s', rotate: '26deg', spin: '275deg', opacity: 0.82, color: '#e11d74' },
+  { kind: 'petal', left: '-9%', top: '46%', size: 30, duration: '26s', delay: '-16s', rotate: '-14deg', spin: '230deg', opacity: 0.76, color: '#f472b6' },
+  { kind: 'blossom', left: '-10%', top: '51%', size: 42, duration: '36s', delay: '-28s', rotate: '10deg', spin: '155deg', opacity: 0.62, color: '#fb7185' },
+  { kind: 'petal', left: '-8%', top: '56%', size: 19, duration: '18s', delay: '-7s', rotate: '-32deg', spin: '295deg', opacity: 0.82, color: '#ec4899' },
+  { kind: 'petal', left: '-8%', top: '60%', size: 31, duration: '27s', delay: '-20s', rotate: '-20deg', spin: '225deg', opacity: 0.74, color: '#ec4899' },
+  { kind: 'petal', left: '-8%', top: '65%', size: 27, duration: '25s', delay: '-11s', rotate: '16deg', spin: '240deg', opacity: 0.78, color: '#fb7185' },
+  { kind: 'petal', left: '-9%', top: '70%', size: 26, duration: '24s', delay: '-4s', rotate: '36deg', spin: '245deg', opacity: 0.78, color: '#f43f5e' },
+  { kind: 'blossom', left: '-10%', top: '75%', size: 36, duration: '34s', delay: '-17s', rotate: '-16deg', spin: '160deg', opacity: 0.64, color: '#f472b6' },
+  { kind: 'petal', left: '-8%', top: '79%', size: 35, duration: '31s', delay: '-24s', rotate: '-10deg', spin: '205deg', opacity: 0.72, color: '#fda4af' },
+  { kind: 'petal', left: '-9%', top: '84%', size: 24, duration: '22s', delay: '-13s', rotate: '20deg', spin: '260deg', opacity: 0.8, color: '#fb7185' },
+  { kind: 'petal', left: '-8%', top: '14%', size: 22, duration: '21s', delay: '-8s', rotate: '28deg', spin: '270deg', opacity: 0.8, color: '#fda4af' },
+  { kind: 'petal', left: '-8%', top: '38%', size: 23, duration: '21s', delay: '-19s', rotate: '-22deg', spin: '265deg', opacity: 0.78, color: '#fb7185' },
+  { kind: 'blossom', left: '-10%', top: '62%', size: 32, duration: '31s', delay: '-6s', rotate: '18deg', spin: '175deg', opacity: 0.64, color: '#fb7185' },
+  { kind: 'petal', left: '-9%', top: '88%', size: 21, duration: '20s', delay: '-15s', rotate: '-26deg', spin: '280deg', opacity: 0.8, color: '#e11d74' },
+
+  // Extra mid-diagonal fill lanes (keeps entire viewport lively without extra filter cost)
+  { kind: 'petal', left: '6%', top: '-8%', size: 26, duration: '23s', delay: '-17s', rotate: '25deg', spin: '255deg', opacity: 0.78, color: '#f472b6' },
+  { kind: 'petal', left: '22%', top: '-8%', size: 22, duration: '21s', delay: '-9s', rotate: '-18deg', spin: '270deg', opacity: 0.8, color: '#f43f5e' },
+  { kind: 'petal', left: '38%', top: '-8%', size: 30, duration: '26s', delay: '-21s', rotate: '14deg', spin: '235deg', opacity: 0.76, color: '#ec4899' },
+  { kind: 'blossom', left: '50%', top: '-8%', size: 36, duration: '33s', delay: '-5s', rotate: '-12deg', spin: '160deg', opacity: 0.64, color: '#fb7185' },
+  { kind: 'petal', left: '-7%', top: '10%', size: 27, duration: '24s', delay: '-14s', rotate: '30deg', spin: '250deg', opacity: 0.78, color: '#f472b6' },
+  { kind: 'petal', left: '-7%', top: '24%', size: 23, duration: '22s', delay: '-6s', rotate: '-26deg', spin: '275deg', opacity: 0.8, color: '#e11d74' },
+  { kind: 'petal', left: '-7%', top: '44%', size: 28, duration: '25s', delay: '-18s', rotate: '18deg', spin: '240deg', opacity: 0.76, color: '#f43f5e' },
+  { kind: 'petal', left: '-7%', top: '58%', size: 24, duration: '23s', delay: '-10s', rotate: '-15deg', spin: '260deg', opacity: 0.78, color: '#fda4af' },
 ];
 
-function SakuraSvg({ kind, size, fill, highlight }: Pick<SakuraItem, 'kind' | 'size' | 'fill' | 'highlight'>) {
-  if (kind === 'blossom') {
-    return (
-      <svg aria-hidden="true" width={size} height={size} viewBox="0 0 64 64" fill="none">
-        {[0, 72, 144, 216, 288].map((angle) => (
-          <g key={angle} transform={`rotate(${angle} 32 32)`}>
-            <path
-              d="M32 30C25 22 23 11 28.2 5.4C29.8 3.7 31 6.4 32 9C33 6.4 34.2 3.7 35.8 5.4C41 11 39 22 32 30Z"
-              fill={fill}
-              fillOpacity="0.88"
-            />
-            <path
-              d="M32 27C28.5 21 27.6 14 30.2 10.2C31.2 12.2 31.8 14 32 16C32.2 14 32.8 12.2 33.8 10.2C36.4 14 35.5 21 32 27Z"
-              fill={highlight}
-              fillOpacity="0.58"
-            />
-          </g>
-        ))}
-        <circle cx="32" cy="32" r="4.2" fill="#f59e0b" fillOpacity="0.85" />
-        <circle cx="32" cy="32" r="1.9" fill="#fef3c7" />
-      </svg>
-    );
-  }
-  return (
-    <svg aria-hidden="true" width={size} height={Math.round(size * 1.15)} viewBox="0 0 32 36" fill="none">
-      <path
-        d="M16 34C6.5 26 2.5 14.5 7.4 5.8C9.2 2.6 12.6 3.2 14.7 6.8L16 9.2L17.3 6.8C19.4 3.2 22.8 2.6 24.6 5.8C29.5 14.5 25.5 26 16 34Z"
-        fill={fill}
-        fillOpacity="0.92"
-      />
-      <path
-        d="M16 30.5C10.5 24 8.2 15.5 11.2 9.4C12.8 11.4 14.6 13.8 16 17.5C17.4 13.8 19.2 11.4 20.8 9.4C23.8 15.5 21.5 24 16 30.5Z"
-        fill={highlight}
-        fillOpacity="0.62"
-      />
-    </svg>
-  );
-}
+/** Cánh hoa anh đào trôi chéo từ góc trên-trái xuống dưới-phải trong vùng nội dung chính (không hiện ở sidebar).
+ *  Tối ưu hiệu năng: dùng 1 SVG <symbol> dùng chung, thuần GPU transform/opacity (không filter blur), React.memo, và giảm mật độ trên màn hình nhỏ. */
+export const SakuraDriftBackdrop = memo(function SakuraDriftBackdrop() {
+  const uid = useId();
+  const petalId = `${uid}-sakura-petal`;
+  const blossomId = `${uid}-sakura-blossom`;
 
-/** Cánh hoa anh đào trôi chéo nhẹ nhàng từ góc trên-trái xuống dưới-phải trong vùng nội dung chính (không hiện ở sidebar). */
-export function SakuraDriftBackdrop() {
   return (
     <div
       aria-hidden="true"
       data-glass-skip=""
       className="kotoba-sakura-stage pointer-events-none select-none sticky top-0 h-[100dvh] -mb-[100dvh] w-full overflow-hidden z-0"
     >
+      <svg width="0" height="0" className="absolute" aria-hidden="true" focusable="false">
+        <defs>
+          <symbol id={petalId} viewBox="0 0 32 36">
+            <path
+              d="M16 34C6.5 26 2.5 14.5 7.4 5.8C9.2 2.6 12.6 3.2 14.7 6.8L16 9.2L17.3 6.8C19.4 3.2 22.8 2.6 24.6 5.8C29.5 14.5 25.5 26 16 34Z"
+              fill="currentColor"
+              fillOpacity="0.92"
+            />
+            <path
+              d="M16 30.5C10.5 24 8.2 15.5 11.2 9.4C12.8 11.4 14.6 13.8 16 17.5C17.4 13.8 19.2 11.4 20.8 9.4C23.8 15.5 21.5 24 16 30.5Z"
+              fill="#fff5f7"
+              fillOpacity="0.52"
+            />
+          </symbol>
+          <symbol id={blossomId} viewBox="0 0 64 64">
+            {[0, 72, 144, 216, 288].map((angle) => (
+              <g key={angle} transform={`rotate(${angle} 32 32)`}>
+                <path
+                  d="M32 30C25 22 23 11 28.2 5.4C29.8 3.7 31 6.4 32 9C33 6.4 34.2 3.7 35.8 5.4C41 11 39 22 32 30Z"
+                  fill="currentColor"
+                  fillOpacity="0.88"
+                />
+                <path
+                  d="M32 27C28.5 21 27.6 14 30.2 10.2C31.2 12.2 31.8 14 32 16C32.2 14 32.8 12.2 33.8 10.2C36.4 14 35.5 21 32 27Z"
+                  fill="#fff5f7"
+                  fillOpacity="0.48"
+                />
+              </g>
+            ))}
+            <circle cx="32" cy="32" r="4.2" fill="#f59e0b" fillOpacity="0.88" />
+            <circle cx="32" cy="32" r="1.9" fill="#fef3c7" />
+          </symbol>
+        </defs>
+      </svg>
       {SAKURA_ITEMS.map((item, idx) => (
         <span
           key={`${item.kind}-${idx}`}
@@ -648,6 +692,7 @@ export function SakuraDriftBackdrop() {
             {
               left: item.left,
               top: item.top,
+              color: item.color,
               '--s-dur': item.duration,
               '--s-delay': item.delay,
               '--s-rot': item.rotate,
@@ -656,12 +701,20 @@ export function SakuraDriftBackdrop() {
             } as CSSProperties
           }
         >
-          <SakuraSvg kind={item.kind} size={item.size} fill={item.fill} highlight={item.highlight} />
+          <svg
+            aria-hidden="true"
+            width={item.size}
+            height={item.kind === 'blossom' ? item.size : Math.round(item.size * 1.15)}
+            viewBox={item.kind === 'blossom' ? '0 0 64 64' : '0 0 32 36'}
+            fill="none"
+          >
+            <use href={`#${item.kind === 'blossom' ? blossomId : petalId}`} />
+          </svg>
         </span>
       ))}
     </div>
   );
-}
+});
 
 /** Giữ alias tương thích cũ. */
 export const KanjiDriftBackdrop = SakuraDriftBackdrop;
