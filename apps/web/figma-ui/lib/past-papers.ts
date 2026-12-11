@@ -6,40 +6,62 @@ export type PastSection = 'goi' | 'bun' | 'dok' | 'cho';
 export type PastType =
   | 'yomi' | 'hyouki' | 'gokeisei' | 'bunmyaku' | 'iikae' | 'youhou'
   | 'keishiki' | 'narabe' | 'bunshou'
-  | 'tanbun' | 'chuubun' | 'tougou' | 'shuchou' | 'jouhou'
-  | 'kadai' | 'point' | 'gaiyou' | 'sokuji' | 'ltougou';
+  | 'tanbun' | 'chuubun' | 'choubun' | 'tougou' | 'shuchou' | 'jouhou'
+  | 'kadai' | 'point' | 'gaiyou' | 'hatsuwa' | 'sokuji' | 'ltougou';
 
 export const PAST_SECTIONS: PastSection[] = ['goi', 'bun', 'dok', 'cho'];
 export const PAST_SECTION_JP: Record<PastSection, string> = { goi: '文字・語彙', bun: '文法', dok: '読解', cho: '聴解' };
-/** Suggested minutes per part (N2). */
-export const PAST_MINUTES: Record<PastSection | 'all', number> = { goi: 20, bun: 25, dok: 60, cho: 50, all: 155 };
+/** Suggested minutes per part: the official time split over the parts that share a paper. */
+const MINUTES: Record<string, Record<PastSection | 'all', number>> = {
+  N1: { goi: 20, bun: 25, dok: 65, cho: 55, all: 165 },
+  N2: { goi: 20, bun: 25, dok: 60, cho: 50, all: 155 },
+  N3: { goi: 30, bun: 25, dok: 45, cho: 40, all: 140 },
+  N4: { goi: 25, bun: 20, dok: 35, cho: 35, all: 115 },
+  N5: { goi: 20, bun: 15, dok: 25, cho: 30, all: 90 },
+};
+export const pastMinutes = (level: string, part: PastSection | 'all') => (MINUTES[level.toUpperCase()] ?? MINUTES.N2)[part];
 
 export const PAST_TYPES: { type: PastType; sec: PastSection; jp: string }[] = [
   { type: 'yomi', sec: 'goi', jp: '漢字読み' }, { type: 'hyouki', sec: 'goi', jp: '表記' }, { type: 'gokeisei', sec: 'goi', jp: '語形成' },
   { type: 'bunmyaku', sec: 'goi', jp: '文脈規定' }, { type: 'iikae', sec: 'goi', jp: '言い換え類義' }, { type: 'youhou', sec: 'goi', jp: '用法' },
   { type: 'keishiki', sec: 'bun', jp: '文法形式の判断' }, { type: 'narabe', sec: 'bun', jp: '文の組み立て' }, { type: 'bunshou', sec: 'bun', jp: '文章の文法' },
-  { type: 'tanbun', sec: 'dok', jp: '内容理解（短文）' }, { type: 'chuubun', sec: 'dok', jp: '内容理解（中文）' }, { type: 'tougou', sec: 'dok', jp: '統合理解' },
+  { type: 'tanbun', sec: 'dok', jp: '内容理解（短文）' }, { type: 'chuubun', sec: 'dok', jp: '内容理解（中文）' },
+  { type: 'choubun', sec: 'dok', jp: '内容理解（長文）' }, { type: 'tougou', sec: 'dok', jp: '統合理解' },
   { type: 'shuchou', sec: 'dok', jp: '主張理解（長文）' }, { type: 'jouhou', sec: 'dok', jp: '情報検索' },
   { type: 'kadai', sec: 'cho', jp: '課題理解' }, { type: 'point', sec: 'cho', jp: 'ポイント理解' }, { type: 'gaiyou', sec: 'cho', jp: '概要理解' },
+  { type: 'hatsuwa', sec: 'cho', jp: '発話表現' },
   { type: 'sokuji', sec: 'cho', jp: '即時応答' }, { type: 'ltougou', sec: 'cho', jp: '統合理解' },
 ];
 export const typeMeta = (t: PastType) => PAST_TYPES.find(x => x.type === t)!;
 const TYPE_ORDER = new Map(PAST_TYPES.map((t, i) => [t.type, i]));
-const LISTEN_TYPE: Record<number, PastType> = { 1: 'kadai', 2: 'point', 3: 'gaiyou', 4: 'sokuji', 5: 'ltougou' };
-export const LISTEN_INSTR: Record<number, string> = {
-  1: 'まず質問を聞いてください。それから話を聞いて、問題用紙の1から4の中から、最もよいものを一つ選んでください。',
-  2: 'まず質問を聞いてください。そのあと、問題用紙のせんたくしを読んでください。それから話を聞いて、1から4の中から、最もよいものを一つ選んでください。',
-  3: '問題用紙に何もいんさつされていません。話を聞いて、質問とせんたくしを聞いて、1から4の中から、最もよいものを一つ選んでください。',
-  4: '問題用紙に何もいんさつされていません。まず文を聞いてください。それから、それに対する返事を聞いて、1から3の中から、最もよいものを一つ選んでください。',
-  5: '長めの話を聞きます。問題用紙にメモをとってもかまいません。',
+/** Listening mondai number -> type, per level (N3 adds 発話表現; N4/N5 drop 概要理解 and 統合理解). */
+const LISTEN_TYPES: Record<string, Record<number, PastType>> = {
+  N1: { 1: 'kadai', 2: 'point', 3: 'gaiyou', 4: 'sokuji', 5: 'ltougou' },
+  N2: { 1: 'kadai', 2: 'point', 3: 'gaiyou', 4: 'sokuji', 5: 'ltougou' },
+  N3: { 1: 'kadai', 2: 'point', 3: 'gaiyou', 4: 'hatsuwa', 5: 'sokuji' },
+  N4: { 1: 'kadai', 2: 'point', 3: 'hatsuwa', 4: 'sokuji' },
+  N5: { 1: 'kadai', 2: 'point', 3: 'hatsuwa', 4: 'sokuji' },
+};
+const listenType = (level: string, no: number): PastType => (LISTEN_TYPES[level.toUpperCase()] ?? LISTEN_TYPES.N2)[no] ?? 'ltougou';
+/** Answer choices in listening: 発話表現 and 即時応答 offer three, the rest four. */
+const listenOptions = (t: PastType) => (t === 'hatsuwa' || t === 'sokuji' ? ['1', '2', '3'] : ['1', '2', '3', '4']);
+export const LISTEN_INSTR: Partial<Record<PastType, string>> = {
+  kadai: 'まず質問を聞いてください。それから話を聞いて、問題用紙の1から4の中から、最もよいものを一つ選んでください。',
+  point: 'まず質問を聞いてください。そのあと、問題用紙のせんたくしを読んでください。それから話を聞いて、1から4の中から、最もよいものを一つ選んでください。',
+  gaiyou: '問題用紙に何もいんさつされていません。話を聞いて、質問とせんたくしを聞いて、1から4の中から、最もよいものを一つ選んでください。',
+  hatsuwa: 'えを見ながら質問を聞いてください。やじるし（➡）の人は何と言いますか。1から3の中から、最もよいものを一つえらんでください。',
+  sokuji: '問題用紙に何もいんさつされていません。まず文を聞いてください。それから、それに対する返事を聞いて、1から3の中から、最もよいものを一つ選んでください。',
+  ltougou: '長めの話を聞きます。問題用紙にメモをとってもかまいません。',
 };
 
 // ---------- raw files (as written by n2build.py) ----------
 export interface RawQuestion { n: number; q: string; o: string[]; a: number; g: number }
-export interface RawMondai { no: number; sec: Exclude<PastSection, 'cho'>; type: PastType; instr: string; groups: string[]; qs: RawQuestion[]; img?: string[] }
+/** paper: 2 for 文法・読解 when it numbers its questions from 1 again (N3-N5); ids then get a "b" prefix. */
+export interface RawMondai { no: number; sec: Exclude<PastSection, 'cho'>; type: PastType; instr: string; groups: string[]; qs: RawQuestion[]; img?: string[]; paper?: 2 }
 export interface RawListen {
   q: string; qW: number; qH: number; crops: Record<string, number[][]>;
-  sc: string; scW: number; scH: number;
+  /** Listening script image; missing when the source has no script (N4/N5). */
+  sc?: string; scW?: number; scH?: number;
   mondai: { no: number; ans: [string, number][] }[];
   chunks: { u: string; d: number }[]; dur: number | null;
 }
@@ -56,7 +78,7 @@ export interface PastBank { level: string; tags: string[]; exams: Record<string,
 export function resolveExam(raw: RawExam, levelBase: string): RawExam {
   const abs = (p: string) => (/^(\/|https?:)/.test(p) ? p : `${levelBase.replace(/\/$/, '')}/${p}`);
   const exam: RawExam = { ...raw, mondai: raw.mondai.map(m => (m.img ? { ...m, img: m.img.map(abs) } : m)) };
-  if (raw.listen) exam.listen = { ...raw.listen, q: abs(raw.listen.q), sc: abs(raw.listen.sc), chunks: raw.listen.chunks.map(c => ({ ...c, u: abs(c.u) })) };
+  if (raw.listen) exam.listen = { ...raw.listen, q: abs(raw.listen.q), sc: raw.listen.sc && abs(raw.listen.sc), chunks: raw.listen.chunks.map(c => ({ ...c, u: abs(c.u) })) };
   return exam;
 }
 
@@ -67,15 +89,16 @@ export function buildBank(level: string, exams: RawExam[]): PastBank {
   for (const ex of sorted) {
     bank.exams[ex.tag] = ex;
     ex.mondai.forEach((m, mi) => m.qs.forEach(q => {
-      const id = `${L}-${ex.tag}-${q.n}`;
+      const p = m.paper === 2 ? 'b' : '';
+      const id = `${L}-${ex.tag}-${p}${q.n}`;
       const grouped = (m.sec === 'dok' || m.type === 'bunshou') && q.g >= 0;
-      const e: PastQuestion = { id, level, tag: ex.tag, n: String(q.n), no: m.no, sec: m.sec, type: m.type, q: q.q, o: q.o, a: q.a, g: q.g, unit: grouped ? `${L}-${ex.tag}-${m.no}-${q.g}` : id, mi };
+      const e: PastQuestion = { id, level, tag: ex.tag, n: String(q.n), no: m.no, sec: m.sec, type: m.type, q: q.q, o: q.o, a: q.a, g: q.g, unit: grouped ? `${L}-${ex.tag}-${p}${m.no}-${q.g}` : id, mi };
       bank.list.push(e); bank.byId[id] = e;
     }));
     // Listening is only offered when the exam has audio.
     if (ex.listen && ex.listen.chunks.length) ex.listen.mondai.forEach(m => m.ans.forEach(([lab, a]) => {
-      const id = `${L}-${ex.tag}-L${m.no}-${lab}`; const [b, sub] = lab.split('-');
-      const e: PastQuestion = { id, level, tag: ex.tag, n: lab, no: m.no, sec: 'cho', type: LISTEN_TYPE[m.no] ?? 'ltougou', q: `${b}番${sub ? ` · 質問${sub}` : ''}`, o: m.no === 4 ? ['1', '2', '3'] : ['1', '2', '3', '4'], a, g: -1, unit: id, mi: -1 };
+      const id = `${L}-${ex.tag}-L${m.no}-${lab}`; const [b, sub] = lab.split('-'); const type = listenType(level, m.no);
+      const e: PastQuestion = { id, level, tag: ex.tag, n: lab, no: m.no, sec: 'cho', type, q: `${b}番${sub ? ` · 質問${sub}` : ''}`, o: listenOptions(type), a, g: -1, unit: id, mi: -1 };
       bank.list.push(e); bank.byId[id] = e;
     }));
   }
@@ -91,7 +114,7 @@ export function examHtml(s: string) {
     .replace(/\[★\]/g, '<span class="pp-slot pp-star">★</span>')
     .replace(/\[(\d+)\]/g, '<span class="pp-box">$1</span>');
 }
-export function instrOf(bank: PastBank, q: PastQuestion) { return q.sec === 'cho' ? LISTEN_INSTR[q.no] ?? '' : bank.exams[q.tag].mondai[q.mi].instr; }
+export function instrOf(bank: PastBank, q: PastQuestion) { return q.sec === 'cho' ? LISTEN_INSTR[q.type] ?? '' : bank.exams[q.tag].mondai[q.mi].instr; }
 export function passageOf(bank: PastBank, q: PastQuestion) { return q.sec !== 'cho' && q.g >= 0 ? bank.exams[q.tag].mondai[q.mi].groups[q.g] ?? '' : ''; }
 export function imagesOf(bank: PastBank, q: PastQuestion) { return q.sec !== 'cho' ? bank.exams[q.tag].mondai[q.mi].img ?? [] : []; }
 

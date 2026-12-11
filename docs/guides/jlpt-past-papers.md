@@ -1,6 +1,6 @@
 # Đề thi JLPT các năm
 
-Mục “Đề thi JLPT các năm” trong màn **Luyện thi JLPT** cho làm đề N2 theo từng phần (文字・語彙, 文法, 読解, 聴解) hoặc cả bài, luyện tùy chỉnh theo dạng bài/năm/từ khóa, và ôn câu sai. Port từ HackKanji (ADR 0003).
+Mục “Đề thi JLPT các năm” trong màn **Luyện thi JLPT** cho chọn cấp độ (N5–N1) rồi làm đề các năm của cấp đó theo từng phần (文字・語彙, 文法, 読解, 聴解) hoặc cả bài, luyện tùy chỉnh theo dạng bài/năm/từ khóa, và ôn câu sai. Port từ HackKanji (ADR 0003).
 
 ## Nội dung đề không nằm trong repo
 
@@ -34,7 +34,16 @@ python3 scripts/jlpt/n2build.py fetch           # tải tất cả (hoặc: fetc
 python3 scripts/jlpt/n2build.py build --web     # tạo apps/web/public/jlpt/n2/… (hoặc: build --web 2026-12)
 ```
 
-Script tự tìm thư mục gốc repo nên chạy từ đâu cũng được; mọi lệnh dùng chung `.local/jlpt-work/`; `N2_WORK` và `N2_OUT` ghi đè thư mục làm việc và thư mục đầu ra. `build` kiểm tra số câu, đáp án, đoạn văn và vị trí ảnh của từng câu nghe, in `OK` hoặc `CHECK …`.
+Mặc định script làm N2. Với cấp khác, đặt `N2_LEVEL` (N1–N5), ví dụ:
+
+```sh
+N2_LEVEL=N3 python3 scripts/jlpt/n2build.py fetch 2025-12        # vào .local/jlpt-work-n3/
+N2_LEVEL=N3 python3 scripts/jlpt/n2build.py build --web 2025-12  # ra apps/web/public/jlpt/n3/, thêm N3 vào jlpt/index.json
+```
+
+Mỗi cấp có thư mục Drive, loại bài theo mondai và mondai nghe có hình riêng (bảng `LEVELS` trong script). N3/N4 thi 文字・語彙 và 文法・読解 thành hai tờ, mỗi tờ đánh số câu từ 1; script tách hai tờ và web gắn tiền tố `b` cho id câu tờ thứ hai. Đáp án đọc từ bảng trong PDF đáp án chung của mỗi cấp; trang đáp án không ghi tháng (ví dụ “2018”) bị bỏ qua. Thư mục N4/N5 không kèm script phần nghe và có audio `.m4a`: phần nghe vẫn được tạo (không có ảnh script), audio được chuyển sang mp3. `pnpm jlpt:data` (Docker) hiện vẫn chỉ tạo N2.
+
+Script tự tìm thư mục gốc repo nên chạy từ đâu cũng được; N2 dùng `.local/jlpt-work/`, cấp khác dùng `.local/jlpt-work-<cấp>/`; `N2_WORK` và `N2_OUT` ghi đè thư mục làm việc và thư mục đầu ra. `build` kiểm tra số câu, đáp án, đoạn văn và vị trí ảnh của từng câu nghe, in `OK` hoặc `CHECK …`.
 
 ## Lưu trữ ngoài `public/`
 

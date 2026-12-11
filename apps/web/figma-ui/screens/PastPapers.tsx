@@ -7,12 +7,14 @@ import {
 import { Badge, Button, EmptyState, ProgressBar, Skeleton } from "../components/DesignSystem";
 import { formatTime } from "../lib/mappers";
 import {
-  PAST_MINUTES, PAST_SECTIONS, PAST_SECTION_JP, PAST_TYPES, buildBank, buildSessionIds, chunkAt, examHtml, examIds,
-  filterPool, imagesOf, instrOf, passageOf, resolveExam, scoreSession, tabKeyOf, tabsFor, tagLabel, typeMeta,
+  PAST_SECTIONS, PAST_SECTION_JP, PAST_TYPES, buildBank, buildSessionIds, chunkAt, examHtml, examIds,
+  filterPool, imagesOf, instrOf, passageOf, pastMinutes, resolveExam, scoreSession, tabKeyOf, tabsFor, tagLabel, typeMeta,
   type PastBank, type PastQuestion, type PastSection, type PastType, type RawExam, type StatusFilter,
 } from "../lib/past-papers";
 import { pastActions, usePastStore, type PastSession as Session } from "../lib/past-papers-store";
-import { BackButton, Modal, PageHeading, Panel, SectionTitle, StatTile, inputClass } from "./study-ui";
+import {
+  BackButton, Modal, PageHeading, Panel, SectionTitle, StatTile, formatDateTime, inputClass,
+} from "./study-ui";
 
 /*
  * Đề JLPT các năm (port từ HackKanji src/features/study/past-papers.tsx).
@@ -27,9 +29,9 @@ type Go = (view: { kind: "library" } | { kind: PastView }) => void;
 const typeLabel: Record<PastType, string> = {
   yomi: "Cách đọc kanji", hyouki: "Viết kanji", gokeisei: "Cấu tạo từ", bunmyaku: "Từ theo ngữ cảnh",
   iikae: "Từ đồng nghĩa", youhou: "Cách dùng từ", keishiki: "Chọn mẫu ngữ pháp", narabe: "Sắp xếp câu ★",
-  bunshou: "Ngữ pháp đoạn văn", tanbun: "Đoạn ngắn", chuubun: "Đoạn vừa", tougou: "So sánh A và B",
+  bunshou: "Ngữ pháp đoạn văn", tanbun: "Đoạn ngắn", chuubun: "Đoạn vừa", choubun: "Đoạn dài (nội dung)", tougou: "So sánh A và B",
   shuchou: "Đoạn dài", jouhou: "Tìm thông tin", kadai: "Hiểu nhiệm vụ", point: "Nắm điểm chính",
-  gaiyou: "Hiểu khái quát", sokuji: "Phản hồi nhanh", ltougou: "Nghe tổng hợp",
+  gaiyou: "Hiểu khái quát", hatsuwa: "Chọn câu nói hợp cảnh", sokuji: "Phản hồi nhanh", ltougou: "Nghe tổng hợp",
 };
 const missingTitle = "Chưa có dữ liệu đề thi";
 const missingHint =
@@ -129,15 +131,26 @@ const LevelPicker: React.FC<{ levels: string[]; value: string; onChange: (level:
 
 const Missing: React.FC = () => <EmptyState title={missingTitle} description={missingHint} />;
 
+/** Mọi cấp độ JLPT, từ dễ đến khó. Cấp chưa có dữ liệu vẫn chọn được và hiện thông báo trống. */
+const ALL_LEVELS = ["N5", "N4", "N3", "N2", "N1"];
+
+/** Cấp độ đang chọn (lưu trong store) và các cấp có dữ liệu; mặc định N2 nếu có, không thì cấp đầu tiên có đề. */
+function useLevel() {
+  const levels = useLevels();
+  const { level } = usePastStore();
+  const fallback = levels?.length ? (levels.includes("N2") ? "N2" : levels[0]) : "N2";
+  const shown = level ?? fallback;
+  /** Cấp để tải dữ liệu: undefined khi danh sách chưa tải xong hoặc cấp chưa có đề. */
+  const loadable = levels === null ? undefined : levels.includes(shown) ? shown : undefined;
+  return { levels, shown, loadable, setLevel: pastActions.setLevel };
+}
+
 /* ------------------------------------------------------------------ mục trong trang Luyện thi */
 
 export const PastPapersSection: React.FC<{ go: Go }> = ({ go }) => {
-  const levels = useLevels();
-  const [level, setLevel] = useState<string>();
-  useEffect(() => {
-    if (levels?.length && !level) setLevel(levels.includes("N2") ? "N2" : levels[0]);
-  }, [levels, level]);
-  const state = usePastBank(levels === null ? "N2" : level);
+  const { levels, shown, loadable, setLevel } = useLevel();
+  // Chỉ tải cấp có trong index.json; cấp khác hiện "chưa có đề" mà không gọi mạng.
+  const state = usePastBank(loadable);
   const { progress, results, session } = usePastStore();
 
   const header = (
@@ -168,10 +181,12 @@ export const PastPapersSection: React.FC<{ go: Go }> = ({ go }) => {
       </div>
     </div>
   );
-  if (state.status === "loading") {
+  const picker = <LevelPicker levels={ALL_LEVELS} value={shown} onChange={setLevel} />;
+  if (levels === null || state.status === "loading") {
     return (
       <section className="flex flex-col gap-4">
         {header}
+        {picker}
         <Skeleton className="h-32 w-full" />
       </section>
     );
@@ -180,7 +195,15 @@ export const PastPapersSection: React.FC<{ go: Go }> = ({ go }) => {
     return (
       <section className="flex flex-col gap-4">
         {header}
-        <Missing />
+        {picker}
+        {levels.length ? (
+          <EmptyState
+            title={`Chưa có đề ${shown}`}
+            description={`Đề JLPT ${shown} các năm đang được bổ sung. Hiện đã có: ${levels.join(", ")}.`}
+          />
+        ) : (
+          <Missing />
+        )}
       </section>
     );
   }
@@ -197,7 +220,7 @@ export const PastPapersSection: React.FC<{ go: Go }> = ({ go }) => {
       sub: "Làm hết rồi chấm",
       mode: "exam",
       ids: examIds(bank, tag, part),
-      minutes: PAST_MINUTES[part],
+      minutes: pastMinutes(bank.level, part),
       resultKey: `${lv}|${tag}|${part}`,
     });
     go({ kind: "past-session" });
@@ -206,7 +229,7 @@ export const PastPapersSection: React.FC<{ go: Go }> = ({ go }) => {
     <section className="flex flex-col gap-4">
       {header}
       <div className="flex flex-wrap items-center gap-3">
-        <LevelPicker levels={levels ?? [bank.level]} value={bank.level} onChange={setLevel} />
+        {picker}
         <p className="text-sm text-muted">
           {bank.tags.length} đề · {bank.list.length} câu, làm theo từng phần hoặc cả bài.
         </p>
@@ -267,7 +290,7 @@ export const PastPapersSection: React.FC<{ go: Go }> = ({ go }) => {
                       iconLeft={<Clock3 className="w-4 h-4" />}
                       onClick={() => start(tag, "all")}
                     >
-                      Cả bài · {PAST_MINUTES.all} phút{full ? ` · ${Math.round((full[0] / full[1]) * 100)}%` : ""}
+                      Cả bài · {pastMinutes(bank.level, "all")} phút{full ? ` · ${Math.round((full[0] / full[1]) * 100)}%` : ""}
                     </Button>
                   </Panel>
                 );
@@ -280,6 +303,53 @@ export const PastPapersSection: React.FC<{ go: Go }> = ({ go }) => {
         chuẩn hoá của JLPT. Tiến độ phần này lưu trên trình duyệt này.
       </p>
     </section>
+  );
+};
+
+/* ------------------------------------------------------------------ lịch sử (trang Lịch sử) */
+
+/** Kết quả gần nhất của từng đề/phần đã chấm, mới nhất trước. Lưu trên trình duyệt nên không cần đăng nhập. */
+export const PastHistory: React.FC = () => {
+  const { results } = usePastStore();
+  const rows = Object.entries(results)
+    .map(([key, [correct, total, at]]) => {
+      const [lv, tag, part] = key.split("|");
+      return { key, correct, total, at, title: `${lv.toUpperCase()} · ${tagLabel(tag)}`, part: part as PastSection | "all" };
+    })
+    .sort((a, b) => b.at - a.at);
+  return (
+    <Panel className="p-5 flex flex-col gap-2">
+      <h2 className="md-title-large md-em text-ink">Đề thi JLPT các năm</h2>
+      {rows.length === 0 ? (
+        <p className="text-sm text-muted py-4">Chưa có bài nào. Chọn một đề ở trang Luyện thi JLPT để bắt đầu.</p>
+      ) : (
+        <div className="divide-y divide-line">
+          {rows.map((row) => {
+            const pct = row.total ? Math.round((row.correct / row.total) * 100) : 0;
+            return (
+              <div key={row.key} className="flex flex-wrap items-center gap-4 py-4">
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-semibold text-fg">
+                    {row.title} ·{" "}
+                    <span lang="ja" className="font-jp">
+                      {partLabel(row.part)}
+                    </span>
+                  </p>
+                  <p className="text-xs text-muted">{formatDateTime(row.at)}</p>
+                </div>
+                <span className="font-mono text-lg font-bold text-fg">
+                  {row.correct}/{row.total}
+                </span>
+                <span className={cx("text-sm font-semibold tabular-nums", pct >= 60 ? "text-success" : "text-danger")}>
+                  {pct}%
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      )}
+      <p className="text-xs text-muted">Mỗi đề/phần giữ kết quả lần làm gần nhất, lưu trên trình duyệt này.</p>
+    </Panel>
   );
 };
 
@@ -444,6 +514,7 @@ const Runner: React.FC<{ bank: PastBank; session: Session; wrapper: string; go: 
   });
   listenTags.forEach((tag) => {
     const listen = bank.exams[tag].listen!;
+    if (!listen.sc) return; // N4/N5: nguồn đề không kèm script phần nghe
     const any = tab!.ids.some((id) => bank.byId[id].tag === tag && shown(id));
     blocks.push(
       any ? (
@@ -677,7 +748,7 @@ const QuestionBlock: React.FC<{
   const listening = q.sec === "cho";
   const long = q.type === "youhou" || q.sec === "dok" || q.o.some((o) => o.replace(/<[^>]+>/g, "").length > 12);
   const listen = listening ? bank.exams[q.tag].listen : undefined;
-  const crops = listen && [1, 2, 5].includes(q.no) ? listen.crops[`${q.no}-${q.n}`] : undefined;
+  const crops = listen?.crops[`${q.no}-${q.n}`];
   return (
     <div id={`pq-${q.id}`} className="scroll-mt-28 border-b border-line py-4 last:border-b-0">
       <div className="flex items-start gap-3">
@@ -1066,12 +1137,8 @@ const Player: React.FC<{ tag: string; level: string; listen: NonNullable<RawExam
 /* ------------------------------------------------------------------ luyện tùy chỉnh */
 
 export const PastCustom: React.FC<{ wrapper: string; go: Go }> = ({ wrapper, go }) => {
-  const levels = useLevels();
-  const [level, setLevel] = useState<string>();
-  useEffect(() => {
-    if (levels?.length && !level) setLevel(levels.includes("N2") ? "N2" : levels[0]);
-  }, [levels, level]);
-  const state = usePastBank(levels === null ? undefined : (level ?? "N2"));
+  const { levels, loadable, setLevel } = useLevel();
+  const state = usePastBank(levels === null ? undefined : (loadable ?? levels[0]));
   const { filter, progress } = usePastStore();
   const [kw, setKw] = useState(filter.kw);
   useEffect(() => {
@@ -1304,7 +1371,8 @@ export const PastCustom: React.FC<{ wrapper: string; go: Go }> = ({ wrapper, go 
 /* ------------------------------------------------------------------ câu sai & thống kê */
 
 export const PastReview: React.FC<{ wrapper: string; go: Go }> = ({ wrapper, go }) => {
-  const state = usePastBank("N2");
+  const { levels, loadable, setLevel } = useLevel();
+  const state = usePastBank(levels === null ? undefined : (loadable ?? levels[0]));
   const { progress } = usePastStore();
   const back = <BackButton label="Luyện thi JLPT" onClick={() => go({ kind: "library" })} />;
   if (state.status !== "ready") {
@@ -1345,6 +1413,7 @@ export const PastReview: React.FC<{ wrapper: string; go: Go }> = ({ wrapper, go 
           </Button>
         }
       />
+      {(levels?.length ?? 0) > 1 && <LevelPicker levels={levels!} value={bank.level} onChange={setLevel} />}
       <Panel className="overflow-x-auto">
         <table className="w-full text-sm text-fg">
           <thead>
