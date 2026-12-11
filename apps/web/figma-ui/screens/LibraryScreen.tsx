@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { Button, ContentCard, EmptyState, EpisodeRow, FilterChip } from "../components/DesignSystem";
+import { GlassTabs } from "@/components/liquid-glass";
+import { Button, ContentCard, EmptyState, EpisodeRow } from "../components/DesignSystem";
 import type { AppState } from "../components/appState";
 import { ApiEpisode, endpoints } from "../lib/api";
 import { useAsync, useDebounced } from "../lib/hooks";
@@ -102,21 +103,25 @@ export const LibraryScreen: React.FC<{ state: AppState; isMobile: boolean }> = (
         </p>
       </header>
 
-      <div className="flex items-center gap-2 flex-wrap">
-        {LEVELS.map((lvl) => {
-          const count =
-            lvl === "ALL" ? series.data?.length : series.data?.filter((item) => item.level === lvl).length;
-          return (
-            <FilterChip
-              key={lvl}
-              label={`${lvl === "ALL" ? "Tất cả" : lvl}${count !== undefined ? ` (${count})` : ""}`}
-              selected={level === lvl}
-              onClick={() => state.setLevelFilter(lvl)}
-            />
-          );
-        })}
+      <div className="flex items-center gap-3 flex-wrap">
+        <GlassTabs
+          aria-label="Lọc theo trình độ JLPT"
+          size="md"
+          value={level}
+          onValueChange={(lvl) => state.setLevelFilter(lvl)}
+          highlightClassName="bg-tonal text-on-tonal"
+          className="bg-surface/90 border border-line flex-wrap"
+          options={LEVELS.map((lvl) => {
+            const count =
+              lvl === "ALL" ? series.data?.length : series.data?.filter((item) => item.level === lvl).length;
+            return {
+              value: lvl,
+              label: `${lvl === "ALL" ? "Tất cả" : lvl}${count !== undefined ? ` (${count})` : ""}`,
+            };
+          })}
+        />
         {hasFilter && (
-          <Button size="sm" variant="ghost" onClick={clearFilters}>
+          <Button size="md" variant="ghost" onClick={clearFilters}>
             Xóa bộ lọc
           </Button>
         )}

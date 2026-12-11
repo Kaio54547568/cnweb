@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { GlassButton, GlassButtonGroup, GlassButtonGroupItem, GlassTabs } from "@/components/liquid-glass";
 import {
   ArrowLeft, ArrowRight, BarChart3, ChevronRight, Clock3, ListChecks, Pause, Play, RotateCcw, SlidersHorizontal,
   Trophy, X,
@@ -115,22 +116,15 @@ const LevelPicker: React.FC<{ levels: string[]; value: string; onChange: (level:
   value,
   onChange,
 }) => (
-  <div className="flex flex-wrap gap-2">
-    {levels.map((l) => (
-      <button
-        key={l}
-        type="button"
-        onClick={() => onChange(l)}
-        aria-pressed={l === value}
-        className={cx(
-          "px-3 py-1 rounded-full text-xs font-bold border cursor-pointer",
-          l === value ? "bg-brand text-on-brand border-transparent" : "bg-surface text-muted border-line",
-        )}
-      >
-        {l}
-      </button>
-    ))}
-  </div>
+  <GlassTabs
+    aria-label="Chọn cấp độ JLPT"
+    size="sm"
+    value={value}
+    onValueChange={onChange}
+    highlightClassName="bg-brand text-on-brand"
+    className="bg-surface/90 border border-line"
+    options={levels.map((l) => ({ value: l, label: l }))}
+  />
 );
 
 const Missing: React.FC = () => <EmptyState title={missingTitle} description={missingHint} />;
@@ -904,6 +898,8 @@ const Player: React.FC<{ tag: string; level: string; listen: NonNullable<RawExam
   const [playing, setPlaying] = useState(false);
   const [time, setTime] = useState(0);
   const [rate, setRate] = useState(1);
+  const rateRef = useRef(rate);
+  rateRef.current = rate;
   const [drag, setDrag] = useState<number | null>(null);
   const total = listen.dur ?? listen.chunks.reduce((s, c) => s + c.d, 0);
   const key = `cnweb-jlpt-pos-${level}-${tag}`;
@@ -948,6 +944,7 @@ const Player: React.FC<{ tag: string; level: string; listen: NonNullable<RawExam
     setTime(saved);
     let lastSave = 0;
     const onMeta = () => {
+      a.playbackRate = rateRef.current;
       if (want.current !== null) {
         a.currentTime = want.current;
         want.current = null;
@@ -969,6 +966,7 @@ const Player: React.FC<{ tag: string; level: string; listen: NonNullable<RawExam
       if (idx.current < listen.chunks.length - 1) {
         idx.current++;
         a.src = listen.chunks[idx.current].u;
+        a.playbackRate = rateRef.current;
         a.play().catch(() => setPlaying(false));
       } else setPlaying(false);
     };
@@ -1001,10 +999,11 @@ const Player: React.FC<{ tag: string; level: string; listen: NonNullable<RawExam
     }
   };
   return (
-    <div className="sticky top-0 z-30 bg-canvas/95 py-2 backdrop-blur">
+    <div className="kotoba-glass kotoba-glass-chrome sticky top-0 z-30 border-x-0 border-t-0 py-2">
       <div className="flex flex-wrap items-center gap-3 rounded-[16px] border border-line bg-surface p-3">
-        <button
-          type="button"
+        <GlassButton
+          material="tinted"
+          size="lg"
           aria-label={playing ? "Tạm dừng" : "Phát"}
           onClick={() => {
             const a = audio.current;
@@ -1012,10 +1011,10 @@ const Player: React.FC<{ tag: string; level: string; listen: NonNullable<RawExam
             if (a.paused) a.play().catch(() => setPlaying(false));
             else a.pause();
           }}
-          className="h-11 w-11 rounded-full bg-brand text-on-brand flex items-center justify-center cursor-pointer"
-        >
-          {playing ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
-        </button>
+          icon={playing ? <Pause /> : <Play />}
+          iconPosition="start"
+          className="w-12 !px-0 bg-brand text-on-brand"
+        />
         <div className="min-w-[180px] flex-1">
           <div className="flex justify-between text-xs">
             <span lang="ja" className="font-jp font-bold text-brand-ink">
@@ -1038,12 +1037,14 @@ const Player: React.FC<{ tag: string; level: string; listen: NonNullable<RawExam
             onKeyUp={commit}
           />
         </div>
-        <div className="flex items-center gap-1">
-          {[-10, -5, 5].map((d) => (
-            <Button key={d} variant="secondary" size="sm" onClick={() => seek(time + d)}>
-              {d > 0 ? `+${d}` : `−${-d}`}s
-            </Button>
-          ))}
+        <div className="flex items-center gap-2">
+          <GlassButtonGroup aria-label="Tua âm thanh" size="sm" material="tinted" className="bg-surface text-fg border border-line">
+            {[-10, -5, 5].map((d) => (
+              <GlassButtonGroupItem key={d} onClick={() => seek(time + d)}>
+                {d > 0 ? `+${d}` : `−${-d}`}s
+              </GlassButtonGroupItem>
+            ))}
+          </GlassButtonGroup>
           <select
             aria-label="Tốc độ"
             value={rate}

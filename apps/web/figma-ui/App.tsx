@@ -1,12 +1,16 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import { signIn, signOut, useSession } from "next-auth/react";
+import { GlassToaster, toast } from "@/components/liquid-glass/glass-toast";
 import type { Episode, TranscriptItem, WordEntry } from "./data/mockData";
-import { Toast } from "./components/DesignSystem";
 import { ScreenViewport } from "./components/MVPScreens";
 import type { AppState, ScreenId, WatchTarget } from "./components/appState";
-import { WireframesWorkspace } from "./wireframes/WireframesWorkspace";
 import { ApiBookmarkBody, ApiBookmarkSummary, ApiCheckpoint, ApiError, ApiMe, endpoints, errorMessage } from "./lib/api";
 import { cueKey, wordKey } from "./lib/mappers";
+
+const WireframesWorkspace = dynamic(() =>
+  import("./wireframes/WireframesWorkspace").then((module) => module.WireframesWorkspace),
+);
 
 export default function App() {
   // Đồng bộ tiêu đề trang web sang Kotoba
@@ -77,13 +81,10 @@ export default function App() {
   const [searchQuery, setSearchQuery] = useState("");
   const [levelFilter, setLevelFilter] = useState("ALL");
   const [seriesFilter, setSeriesFilter] = useState<string | null>(null);
-  const [toastMessage, setToastMessage] = useState<{ text: string; tone: "success" | "error" } | null>(null);
 
   const notify = useCallback((text: string, tone: "success" | "error" = "success") => {
-    setToastMessage({ text, tone });
-    window.setTimeout(() => {
-      setToastMessage((prev) => (prev?.text === text ? null : prev));
-    }, 3600);
+    if (tone === "error") toast.error(text);
+    else toast.success(text);
   }, []);
 
   const fail = useCallback(
@@ -296,13 +297,13 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen bg-canvas text-fg flex flex-col font-sans">
-      {/* Toast phản hồi nổi */}
-      {toastMessage && (
-        <div className="fixed z-50 bottom-20 left-4 right-4 md:bottom-5 md:left-auto md:right-5 flex md:block justify-center">
-          <Toast message={toastMessage.text} tone={toastMessage.tone} onClose={() => setToastMessage(null)} />
-        </div>
-      )}
+    <div className="min-h-screen bg-transparent text-fg flex flex-col font-sans">
+      <GlassToaster
+        side="bottom"
+        align="end"
+        title="Thông báo"
+        labels={{ less: "Thu gọn", clear: "Xóa hết" }}
+      />
 
       {/* Giao diện website frontend chính của Kotoba */}
       <ScreenViewport screen={screen} state={state} />

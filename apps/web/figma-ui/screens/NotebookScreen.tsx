@@ -152,7 +152,7 @@ export const NotebookScreen: React.FC<{ state: AppState; isMobile: boolean }> = 
                     return (
                       <div
                         key={item.key}
-                        className="p-4 rounded-[12px] bg-surface border border-line flex items-center justify-between gap-3"
+                        className="kotoba-glass p-4 rounded-[12px] flex items-center justify-between gap-3"
                       >
                         <p className="text-sm text-muted">
                           Câu này không còn xem được (tập đã gỡ hoặc phụ đề đã thay đổi).

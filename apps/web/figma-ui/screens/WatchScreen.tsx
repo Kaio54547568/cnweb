@@ -1,4 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  GlassButton,
+  GlassButtonGroup,
+  GlassButtonGroupItem,
+  GlassButtonGroupSeparator,
+  GlassTabs,
+} from "@/components/liquid-glass";
+import { Switch as GlassSwitch } from "@/components/liquid-glass/controls/Switch";
 import { TvIcons } from "./watch-icons";
 import { EmptyState, Skeleton } from "../components/DesignSystem";
 import type { AppState, WatchTarget } from "../components/appState";
@@ -100,14 +108,16 @@ type WordHandlers = {
   onWordClick: (dictId: string, el: HTMLElement) => void;
   onWordHover: (dictId: string, el: HTMLElement) => void;
   onWordLeave: () => void;
-  highlight: string | null;
 };
 
-const CueText: React.FC<{ item: TranscriptItem; color?: string; handlers: WordHandlers }> = React.memo(
-  ({ item, color, handlers }) => (
+const CueText: React.FC<{ item: TranscriptItem; color?: string; handlers: WordHandlers; highlight?: string }> = React.memo(
+  ({ item, color, handlers, highlight }) => (
     <>
       {item.speaker && (
-        <span className="tv-spk" style={{ color: color ?? SPEAKER_FALLBACK }}>
+        <span
+          className="tv-spk"
+          style={{ color: `color-mix(in srgb, var(--text-primary) 68%, ${color ?? SPEAKER_FALLBACK})` }}
+        >
           ({item.speaker})
         </span>
       )}
@@ -129,7 +139,7 @@ const CueText: React.FC<{ item: TranscriptItem; color?: string; handlers: WordHa
             key={i}
             role="button"
             tabIndex={-1}
-            className={`w${handlers.highlight === id ? " hl" : ""}`}
+            className={`w${highlight === id ? " hl" : ""}`}
             onClick={(e) => {
               e.stopPropagation();
               handlers.onWordClick(id, e.currentTarget);
@@ -147,6 +157,81 @@ const CueText: React.FC<{ item: TranscriptItem; color?: string; handlers: WordHa
 CueText.displayName = "CueText";
 
 const PlayIcon = () => <TvIcons.Play />;
+
+const TranscriptCue = React.memo(function TranscriptCue({
+  item, index, color, active, saved, handlers, highlight, onSeek, onSave,
+}: {
+  item: TranscriptItem;
+  index: number;
+  color?: string;
+  active: boolean;
+  saved: boolean;
+  handlers: WordHandlers;
+  highlight?: string;
+  onSeek: (index: number) => void;
+  onSave: (item: TranscriptItem) => void;
+}) {
+  return (
+    <div
+      data-cue={item.id}
+      aria-current={active || undefined}
+      className={`tv-cue${active ? " active" : ""}${color === NONSPEECH_COLOR ? " nonspeech" : ""}`}
+    >
+      <button
+        type="button"
+        className="tv-play"
+        style={{ backgroundColor: color ?? SPEAKER_FALLBACK }}
+        onClick={() => onSeek(index)}
+        title={`Phát từ ${item.startTime}`}
+        aria-label={`Phát câu ${index + 1} từ ${item.startTime}`}
+      >
+        <PlayIcon />
+      </button>
+      <div>
+        <div className="ja"><CueText item={item} color={color} handlers={handlers} highlight={highlight} /></div>
+        {item.vi && <div className="tr">{item.vi}</div>}
+      </div>
+      <button
+        type="button"
+        className={`tv-heart${saved ? " on" : ""}`}
+        title={saved ? "Bỏ lưu câu" : "Lưu câu vào Sổ tay"}
+        aria-pressed={saved}
+        onClick={() => onSave(item)}
+      >
+        <TvIcons.Heart />
+      </button>
+    </div>
+  );
+});
+
+const TranscriptCues = React.memo(function TranscriptCues({
+  transcript, episodeId, activeIndex, savedKeys, speakerColor, handlers, highlight, onSeek, onSave,
+}: {
+  transcript: TranscriptItem[];
+  episodeId: string;
+  activeIndex: number;
+  savedKeys: ReadonlySet<string>;
+  speakerColor: Record<string, string>;
+  handlers: WordHandlers;
+  highlight?: string;
+  onSeek: (index: number) => void;
+  onSave: (item: TranscriptItem) => void;
+}) {
+  return transcript.map((item, index) => (
+    <TranscriptCue
+      key={item.id}
+      item={item}
+      index={index}
+      active={index === activeIndex}
+      saved={savedKeys.has(cueKey(episodeId, item.id))}
+      color={speakerColor[item.id]}
+      handlers={handlers}
+      highlight={highlight && item.words?.[highlight] ? highlight : undefined}
+      onSeek={onSeek}
+      onSave={onSave}
+    />
+  ));
+});
 
 type Popup =
   | { kind: "word"; key: string; term: string; surface?: string; cue?: TranscriptItem; rect: DOMRect; data?: ApiDictionary; error?: unknown }
@@ -175,7 +260,7 @@ const WatchInner: React.FC<{ state: AppState; target: WatchTarget; isMobile: boo
   isMobile,
 }) => {
   const ep = target.episode;
-  const { isLoggedIn, mergeSavedKeys, refreshCheckpoints, fail } = state;
+  const { isLoggedIn, mergeSavedKeys, refreshCheckpoints, fail, toggleCue } = state;
 
   const detail = useAsync((signal) => endpoints.episode(ep.id, signal), [ep.id]);
   const needResume = target.startAt === undefined && isLoggedIn;
@@ -308,7 +393,7 @@ const WatchInner: React.FC<{ state: AppState; target: WatchTarget; isMobile: boo
       clearShadow();
       pausedFor.current = null;
       const controls = controlsRef.current;
-      if (!controls) return;
+      if (!controls || index >= transcript.length) return;
       const seconds = index < 0 ? 0 : Math.max(0, transcript[index].seconds - offset + 0.01);
       controls.seek(seconds);
       setTime(seconds);
@@ -316,6 +401,7 @@ const WatchInner: React.FC<{ state: AppState; target: WatchTarget; isMobile: boo
     },
     [clearShadow, offset, transcript],
   );
+  const saveCue = useCallback((item: TranscriptItem) => toggleCue(ep.id, item), [ep.id, toggleCue]);
 
   /* ---- Lưu câu: trạng thái của tập này ---- */
   useEffect(() => {
@@ -343,11 +429,12 @@ const WatchInner: React.FC<{ state: AppState; target: WatchTarget; isMobile: boo
   useEffect(() => {
     if (!playing) saveCheckpoint();
   }, [playing, saveCheckpoint]);
+  const unmountSaveRef = useRef({ saveCheckpoint, refreshCheckpoints });
+  unmountSaveRef.current = { saveCheckpoint, refreshCheckpoints };
   useEffect(
     () => () => {
-      void saveCheckpoint().then(refreshCheckpoints);
+      void unmountSaveRef.current.saveCheckpoint().then(() => unmountSaveRef.current.refreshCheckpoints());
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     [],
   );
 
@@ -404,7 +491,6 @@ const WatchInner: React.FC<{ state: AppState; target: WatchTarget; isMobile: boo
   );
   const handlers = useMemo<WordHandlers>(
     () => ({
-      highlight: popup?.key ?? null,
       onWordClick: (dictId, el) => {
         if (playing) controlsRef.current?.pause();
         lookupWord(dictId, el);
@@ -421,13 +507,12 @@ const WatchInner: React.FC<{ state: AppState; target: WatchTarget; isMobile: boo
         hideTimer.current = window.setTimeout(() => setPopup(null), 300);
       },
     }),
-    [S.hoverLookup, isMobile, lookupWord, playing, popup?.key],
+    [S.hoverLookup, isMobile, lookupWord, playing],
   );
   useEffect(() => {
     if (!popup) return;
     const close = (event: MouseEvent) => {
-      const el = event.target as HTMLElement;
-      if (!el.closest(".tv-pop") && !el.closest(".w")) closePopup();
+      if (!(event.target instanceof Element) || !event.target.closest(".tv-pop, .w, .tv-item")) closePopup();
     };
     document.addEventListener("click", close);
     return () => document.removeEventListener("click", close);
@@ -450,9 +535,15 @@ const WatchInner: React.FC<{ state: AppState; target: WatchTarget; isMobile: boo
     const row = box.querySelector<HTMLElement>(`[data-cue="${CSS.escape(activeId)}"]`);
     if (!row) return;
     programmatic.current = true;
-    box.scrollTo({ top: row.offsetTop - box.clientHeight / 2 + row.offsetHeight / 2, behavior: "smooth" });
+    box.scrollTo({
+      top: row.offsetTop - box.clientHeight / 2 + row.offsetHeight / 2,
+      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
+    });
     const id = window.setTimeout(() => (programmatic.current = false), 600);
-    return () => window.clearTimeout(id);
+    return () => {
+      window.clearTimeout(id);
+      programmatic.current = false;
+    };
   }, [activeId, tab]);
 
   /* ---- Toàn màn hình ---- */
@@ -473,11 +564,13 @@ const WatchInner: React.FC<{ state: AppState; target: WatchTarget; isMobile: boo
         if (shadowTimer.current || !playing) play();
         else controlsRef.current?.pause();
       } else if (k === "ArrowRight") {
+        if (!transcript.length) return;
         event.preventDefault();
         seekToCue(Math.min(transcript.length - 1, activeIdx + 1));
       } else if (k === "ArrowLeft") {
+        if (!transcript.length) return;
         event.preventDefault();
-        const back = active && t - active.seconds > 1 ? activeIdx : activeIdx - 1;
+        const back = active && timeRef.current + offset - active.seconds > 1 ? activeIdx : activeIdx - 1;
         seekToCue(Math.max(0, back));
       } else if (k === "r" || k === "R") {
         if (activeIdx >= 0) seekToCue(activeIdx);
@@ -496,13 +589,18 @@ const WatchInner: React.FC<{ state: AppState; target: WatchTarget; isMobile: boo
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [S, active, activeIdx, closePopup, play, playing, seekToCue, setSetting, t, transcript.length]);
+  }, [S, active, activeIdx, closePopup, offset, play, playing, seekToCue, setSetting, transcript.length]);
 
   /* ---- Lỗi tải tập ---- */
   const back = (
-    <button type="button" className="tv-back" onClick={() => state.navigate("Library")}>
+    <GlassButton
+      material="tinted"
+      size="sm"
+      onClick={() => state.navigate("Library")}
+      className="mb-2 bg-surface text-fg"
+    >
       ← Kho nội dung
-    </button>
+    </GlassButton>
   );
   if (detail.error) {
     return (
@@ -553,7 +651,7 @@ const WatchInner: React.FC<{ state: AppState; target: WatchTarget; isMobile: boo
   const lineFor = (item: TranscriptItem) => (
     <div className="tv-line">
       <div className="ja">
-        <CueText item={item} color={speakerColor[item.id]} handlers={handlers} />
+        <CueText item={item} color={speakerColor[item.id]} handlers={handlers} highlight={popup?.key} />
       </div>
       {item.vi && <div className="vi">{item.vi}</div>}
     </div>
@@ -623,19 +721,21 @@ const WatchInner: React.FC<{ state: AppState; target: WatchTarget; isMobile: boo
             </div>
           )}
 
-          <div className="tv-toolbar">
+          <div className="tv-toolbar gap-2">
             <div className="tv-dd">
-              <button
-                type="button"
-                className="tv-icon"
+              <GlassButton
+                material="tinted"
+                size="md"
                 title={`Chế độ: ${MODE_LABEL[S.viewMode]}`}
                 aria-label={`Chế độ xem: ${MODE_LABEL[S.viewMode]}`}
                 aria-expanded={menu === "mode"}
                 onClick={() => setMenu(menu === "mode" ? null : "mode")}
+                icon={<TvIcons.Mode />}
+                iconPosition="start"
+                className="bg-elevated text-fg !px-3"
               >
-                <TvIcons.Mode />
                 <span className="caret">▾</span>
-              </button>
+              </GlassButton>
               {menu === "mode" && (
                 <div className="tv-menu" role="menu">
                   {(
@@ -664,17 +764,19 @@ const WatchInner: React.FC<{ state: AppState; target: WatchTarget; isMobile: boo
               )}
             </div>
             <div className="tv-dd">
-              <button
-                type="button"
-                className="tv-icon"
+              <GlassButton
+                material="tinted"
+                size="md"
                 title="Kiểu phụ đề"
                 aria-label="Kiểu phụ đề"
                 aria-expanded={menu === "sub"}
                 onClick={() => setMenu(menu === "sub" ? null : "sub")}
+                icon={<TvIcons.Sub />}
+                iconPosition="start"
+                className="bg-elevated text-fg !px-3"
               >
-                <TvIcons.Sub />
                 <span className="caret">▾</span>
-              </button>
+              </GlassButton>
               {menu === "sub" && (
                 <div className="tv-menu" role="menu">
                   {(
@@ -701,77 +803,84 @@ const WatchInner: React.FC<{ state: AppState; target: WatchTarget; isMobile: boo
                 </div>
               )}
             </div>
-            <button
-              type="button"
-              className={`tv-icon${S.panel ? " on" : ""}`}
+            <GlassButton
+              material="tinted"
+              size="md"
               title="Bật/tắt bảng transcript (P)"
               aria-label="Bật/tắt bảng transcript"
               aria-pressed={S.panel}
               onClick={() => setSetting("panel", !S.panel)}
-            >
-              <TvIcons.Panel />
-            </button>
-            <button
-              type="button"
-              className="tv-speed"
+              icon={<TvIcons.Panel />}
+              iconPosition="start"
+              className={`w-10 !px-0 ${S.panel ? "bg-[var(--tv-accent-fill)] text-white" : "text-fg"}`}
+            />
+            <GlassButton
+              material="tinted"
+              size="md"
               title="Tốc độ phát ([ và ])"
               onClick={() => setSetting("rate", RATES[(RATES.indexOf(S.rate) + 1) % RATES.length])}
+              className="bg-elevated text-fg !px-3 font-mono text-xs"
             >
               {S.rate}x
-            </button>
+            </GlassButton>
             <span className="spacer" />
-            <button type="button" className="tv-icon" title="Sổ tay" aria-label="Mở Sổ tay" onClick={() => state.navigate("Notebook")}>
-              <TvIcons.Book />
-            </button>
-            <button type="button" className="tv-icon" title="Cài đặt" aria-label="Cài đặt" onClick={() => setModal("settings")}>
-              <TvIcons.Gear />
-            </button>
-            <button type="button" className="tv-icon" title="Trợ giúp" aria-label="Trợ giúp" onClick={() => setModal("help")}>
-              <TvIcons.Help />
-            </button>
-            <button type="button" className="tv-icon" title="Toàn màn hình" aria-label="Toàn màn hình" onClick={toggleFullscreen}>
-              <TvIcons.Full />
-            </button>
+            <GlassButtonGroup
+              aria-label="Công cụ màn xem"
+              size="md"
+              material="tinted"
+              className="bg-elevated text-fg"
+            >
+              <GlassButtonGroupItem reveal="Sổ tay" aria-label="Mở Sổ tay" onClick={() => state.navigate("Notebook")}>
+                <TvIcons.Book />
+              </GlassButtonGroupItem>
+              <GlassButtonGroupItem reveal="Cài đặt" aria-label="Cài đặt" onClick={() => setModal("settings")}>
+                <TvIcons.Gear />
+              </GlassButtonGroupItem>
+              <GlassButtonGroupItem reveal="Trợ giúp" aria-label="Trợ giúp" onClick={() => setModal("help")}>
+                <TvIcons.Help />
+              </GlassButtonGroupItem>
+              <GlassButtonGroupSeparator />
+              <GlassButtonGroupItem reveal="Toàn màn hình" aria-label="Toàn màn hình" onClick={toggleFullscreen}>
+                <TvIcons.Full />
+              </GlassButtonGroupItem>
+            </GlassButtonGroup>
           </div>
         </section>
 
         <aside className="tv-side">
-          <nav className="tv-tabs" role="tablist">
-            {(
-              [
-                ["dialog", "Hội thoại"],
-                ["analysis", "Phân tích"],
-                ["episodes", `Tập (${episodeCount})`],
-              ] as const
-            ).map(([value, label]) => (
-              <button
-                key={value}
-                type="button"
-                role="tab"
-                aria-selected={tab === value}
-                className={`tv-tab${tab === value ? " active" : ""}`}
-                onClick={() => {
-                  setTab(value);
-                  if (value === "dialog") lastUserScroll.current = 0;
-                }}
-              >
-                {label}
-              </button>
-            ))}
-            <button
-              type="button"
-              className="tv-icon tv-info"
+          <div className="tv-tabs gap-2 py-2">
+            <GlassTabs
+              aria-label="Bảng phụ đề và phân tích"
+              size="md"
+              value={tab}
+              onValueChange={(value) => {
+                setTab(value);
+                if (value === "dialog") lastUserScroll.current = 0;
+              }}
+              highlightClassName="bg-[var(--glass-elevated)]"
+              className="flex-1 justify-between"
+              options={[
+                { value: "dialog", label: "Hội thoại" },
+                { value: "analysis", label: "Phân tích" },
+                { value: "episodes", label: `Tập (${episodeCount})` },
+              ]}
+            />
+            <GlassButton
+              material="tinted"
+              size="md"
+              className="tv-info w-10 !px-0 text-fg relative"
               title="Trạng thái đồng bộ"
               aria-label="Trạng thái đồng bộ"
+              aria-expanded={syncOpen}
               onClick={(e) => {
                 e.stopPropagation();
                 setSyncOpen((v) => !v);
               }}
             >
-              <TvIcons.Info width={22} height={22} />
+              <TvIcons.Info width={20} height={20} />
               <span className="dot" style={{ background: syncColor }} />
-            </button>
-          </nav>
+            </GlassButton>
+          </div>
 
           {tab === "dialog" && (
             <div
@@ -782,7 +891,7 @@ const WatchInner: React.FC<{ state: AppState; target: WatchTarget; isMobile: boo
               }}
             >
               <div className="tv-cue credit">
-                <button type="button" className="tv-play" style={{ background: "var(--tv-accent)" }} onClick={() => seekToCue(-1)} aria-label="Phát từ đầu">
+                <button type="button" className="tv-play" style={{ backgroundColor: "var(--tv-accent-fill)" }} onClick={() => seekToCue(-1)} aria-label="Phát từ đầu">
                   <PlayIcon />
                 </button>
                 <div>
@@ -797,38 +906,17 @@ const WatchInner: React.FC<{ state: AppState; target: WatchTarget; isMobile: boo
                   <Skeleton className="h-16 w-full" />
                 </>
               ) : transcript.length ? (
-                transcript.map((item, i) => {
-                  const saved = state.savedKeys.has(cueKey(ep.id, item.id));
-                  return (
-                    <div key={item.id} data-cue={item.id} className={`tv-cue${i === activeIdx ? " active" : ""}${speakerColor[item.id] === NONSPEECH_COLOR ? " nonspeech" : ""}`}>
-                      <button
-                        type="button"
-                        className="tv-play"
-                        style={{ background: speakerColor[item.id] ?? SPEAKER_FALLBACK }}
-                        onClick={() => seekToCue(i)}
-                        title={`Phát từ ${item.startTime}`}
-                        aria-label={`Phát câu ${i + 1} từ ${item.startTime}`}
-                      >
-                        <PlayIcon />
-                      </button>
-                      <div>
-                        <div className="ja">
-                          <CueText item={item} color={speakerColor[item.id]} handlers={handlers} />
-                        </div>
-                        {item.vi && <div className="tr">{item.vi}</div>}
-                      </div>
-                      <button
-                        type="button"
-                        className={`tv-heart${saved ? " on" : ""}`}
-                        title={saved ? "Bỏ lưu câu" : "Lưu câu vào Sổ tay"}
-                        aria-pressed={saved}
-                        onClick={() => state.toggleCue(ep.id, item)}
-                      >
-                        <TvIcons.Heart />
-                      </button>
-                    </div>
-                  );
-                })
+                <TranscriptCues
+                  transcript={transcript}
+                  episodeId={ep.id}
+                  activeIndex={activeIdx}
+                  savedKeys={state.savedKeys}
+                  speakerColor={speakerColor}
+                  handlers={handlers}
+                  highlight={popup?.key}
+                  onSeek={seekToCue}
+                  onSave={saveCue}
+                />
               ) : (
                 <div className="tv-empty">Transcript trống</div>
               )}
@@ -844,6 +932,7 @@ const WatchInner: React.FC<{ state: AppState; target: WatchTarget; isMobile: boo
                   total={transcript.length}
                   color={speakerColor[analysis.id]}
                   handlers={handlers}
+                  highlight={popup?.key}
                   sub={anaSub}
                   setSub={setAnaSub}
                   onLookup={(key, term, el, surface) => openLookup(key, term, el.getBoundingClientRect(), surface, analysis)}
@@ -858,7 +947,7 @@ const WatchInner: React.FC<{ state: AppState; target: WatchTarget; isMobile: boo
             <div className="tv-body">
               {!seriesSlug ? (
                 <>
-                  <button type="button" className="tv-ep current">
+                  <button type="button" className="tv-ep current" aria-current="true">
                     <span className="tv-ep-num">–</span>
                     <span>
                       <div>{title}</div>
@@ -877,6 +966,7 @@ const WatchInner: React.FC<{ state: AppState; target: WatchTarget; isMobile: boo
                       key={item.id}
                       type="button"
                       className={`tv-ep${item.id === ep.id ? " current" : ""}`}
+                      aria-current={item.id === ep.id || undefined}
                       onClick={() => item.id !== ep.id && state.openEpisode(toEpisode(item), { startAt: 0 })}
                     >
                       <span className="tv-ep-num">{item.episodeNumber ?? "–"}</span>
@@ -956,10 +1046,11 @@ const AnalysisPanel: React.FC<{
   total: number;
   color?: string;
   handlers: WordHandlers;
+  highlight?: string;
   sub: "vocab" | "kanji" | "grammar";
   setSub: (value: "vocab" | "kanji" | "grammar") => void;
   onLookup: (key: string, term: string, el: HTMLElement, surface?: string) => void;
-}> = ({ item, index, total, color, handlers, sub, setSub, onLookup }) => {
+}> = ({ item, index, total, color, handlers, highlight, sub, setSub, onLookup }) => {
   const vocab = useMemo(() => {
     const seen = new Set<string>();
     const list: { key: string; lemma: string; surface: string; reading: string }[] = [];
@@ -982,23 +1073,24 @@ const AnalysisPanel: React.FC<{
           CÂU THOẠI ĐANG PHÁT · {formatTime(item.seconds)} – {formatTime(item.endSeconds)} · #{index + 1}/{total}
         </div>
         <div className="ja">
-          <CueText item={item} color={color} handlers={handlers} />
+          <CueText item={item} color={color} handlers={handlers} highlight={highlight} />
         </div>
         {item.vi && <div className="tr text-sm text-muted">{item.vi}</div>}
       </div>
-      <div className="tv-subtabs">
-        {(
-          [
-            ["vocab", "Từ vựng", vocab.length],
-            ["kanji", "Kanji", kanji.length],
-            ["grammar", "Ngữ pháp", grammarCount],
-          ] as const
-        ).map(([value, label, count]) => (
-          <button key={value} type="button" className={`tv-subtab${sub === value ? " active" : ""}`} onClick={() => setSub(value)}>
-            {label}
-            <span className="count">{count}</span>
-          </button>
-        ))}
+      <div className="mb-3">
+        <GlassTabs
+          aria-label="Phân tích câu"
+          size="sm"
+          value={sub}
+          onValueChange={setSub}
+          highlightClassName="bg-[#e53945] text-white"
+          className="w-full justify-between"
+          options={[
+            { value: "vocab", label: `Từ vựng (${vocab.length})` },
+            { value: "kanji", label: `Kanji (${kanji.length})` },
+            { value: "grammar", label: `Ngữ pháp (${grammarCount})` },
+          ]}
+        />
       </div>
       {sub === "vocab" &&
         (vocab.length ? (
@@ -1067,11 +1159,11 @@ const WordPopup: React.FC<{
     <div ref={ref} className="tv-pop" style={pos} role="dialog" aria-label="Nghĩa của từ" onMouseEnter={onEnter} onMouseLeave={onLeave}>
       <div className="surface">{popup.surface ?? popup.term}</div>
       {popup.error ? (
-        <div className="meaning">
-          {errorMessage(popup.error)}{" "}
-          <button type="button" className="tv-btn" onClick={onRetry}>
+        <div className="meaning flex items-center gap-2">
+          <span>{errorMessage(popup.error)}</span>
+          <GlassButton material="tinted" size="sm" className="bg-elevated text-fg" onClick={onRetry}>
             Thử lại
-          </button>
+          </GlassButton>
         </div>
       ) : !popup.data ? (
         <div className="meaning text-muted">Đang tra…</div>
@@ -1094,13 +1186,15 @@ const WordPopup: React.FC<{
             {first.jlptLevel && <span className="tv-jlpt">{first.jlptLevel}</span>}
             {extra > 0 && <span>+{extra} nghĩa khác</span>}
             <span style={{ flex: 1 }} />
-            <button
-              type="button"
-              className={`tv-btn${isSaved ? "" : " primary"}`}
+            <GlassButton
+              material="tinted"
+              size="sm"
+              aria-pressed={isSaved}
+              className={isSaved ? "bg-brand-tint text-on-brand-tint" : "bg-[var(--tv-accent-fill)] text-white"}
               onClick={() => onSave(toWordEntry(first, { cue: popup.cue, episodeTitle, episodeId }))}
             >
               {isSaved ? "✓ Đã lưu" : "Lưu vào sổ tay"}
-            </button>
+            </GlassButton>
           </div>
         </>
       )}
@@ -1121,7 +1215,7 @@ const SyncPopup: React.FC<{
 }> = ({ color, text, time, index, total, offset, onOffset, onClose }) => {
   useEffect(() => {
     const close = (event: MouseEvent) => {
-      if (!(event.target as HTMLElement).closest(".tv-sync, .tv-info")) onClose();
+      if (!(event.target instanceof Element) || !event.target.closest(".tv-sync, .tv-info")) onClose();
     };
     document.addEventListener("click", close);
     return () => document.removeEventListener("click", close);
@@ -1139,17 +1233,16 @@ const SyncPopup: React.FC<{
         Chỉnh lệch phụ đề: {offset >= 0 ? "+" : ""}
         {offset.toFixed(1)}s
       </div>
-      <div className="tv-seg">
+      <GlassButtonGroup aria-label="Chỉnh lệch phụ đề" size="sm" material="tinted" className="bg-elevated text-fg">
         {[-0.5, -0.1, 0.1, 0.5].map((d) => (
-          <button key={d} type="button" onClick={() => onOffset(Math.round((offset + d) * 10) / 10)}>
+          <GlassButtonGroupItem key={d} onClick={() => onOffset(Math.round((offset + d) * 10) / 10)}>
             {d > 0 ? "+" : ""}
             {d}s
-          </button>
+          </GlassButtonGroupItem>
         ))}
-        <button type="button" onClick={() => onOffset(0)}>
-          Đặt lại
-        </button>
-      </div>
+        <GlassButtonGroupSeparator />
+        <GlassButtonGroupItem onClick={() => onOffset(0)}>Đặt lại</GlassButtonGroupItem>
+      </GlassButtonGroup>
       <p className="text-muted" style={{ fontSize: 12, margin: "8px 0 0" }}>
         Phụ đề hiện sớm → bấm số âm; hiện trễ → bấm số dương.
       </p>
@@ -1170,19 +1263,23 @@ const ModalShell: React.FC<{ label: string; onClose: () => void; children: React
   </div>
 );
 
-const Switch: React.FC<{ checked: boolean; onChange: (value: boolean) => void; label: string }> = ({ checked, onChange, label }) => (
-  <button type="button" role="switch" aria-checked={checked} aria-label={label} className="tv-switch" onClick={() => onChange(!checked)} />
+const Switch: React.FC<{ checked: boolean; onChange: (value: boolean) => void; label: string }> = ({ checked, onChange }) => (
+  <GlassSwitch checked={checked} onChange={onChange} label="" size="sm" color="#e53945" />
 );
 
 function Seg<T extends string | number>({ value, options, onChange }: { value: T; options: [T, string][]; onChange: (v: T) => void }) {
   return (
-    <div className="tv-seg">
-      {options.map(([v, label]) => (
-        <button key={String(v)} type="button" className={v === value ? "sel" : ""} onClick={() => onChange(v)}>
-          {label}
-        </button>
-      ))}
-    </div>
+    <GlassTabs
+      aria-label="Lựa chọn"
+      size="sm"
+      value={String(value)}
+      onValueChange={(next) => {
+        const match = options.find(([v]) => String(v) === next);
+        if (match) onChange(match[0]);
+      }}
+      highlightClassName="bg-surface dark:bg-elevated"
+      options={options.map(([v, label]) => ({ value: String(v), label }))}
+    />
   );
 }
 
@@ -1203,16 +1300,15 @@ const SettingsModal: React.FC<{
   );
   return (
     <ModalShell label="Cài đặt" onClose={onClose}>
-      <div className="flex items-center">
+      <div className="flex items-center gap-2">
         <h3>Cài đặt</h3>
         <span className="flex-1" />
-        <button type="button" className="tv-btn" onClick={reset}>
+        <GlassButton material="tinted" size="sm" className="bg-elevated text-fg" onClick={reset}>
           Mặc định
-        </button>
-        &nbsp;
-        <button type="button" className="tv-btn primary" onClick={onClose}>
+        </GlassButton>
+        <GlassButton size="sm" className="bg-[var(--tv-accent-fill)] text-white" onClick={onClose}>
           Xong
-        </button>
+        </GlassButton>
       </div>
       <p className="text-muted" style={{ margin: "0 0 8px", fontSize: 13 }}>
         Tự lưu trên trình duyệt này.
@@ -1309,9 +1405,9 @@ const HelpModal: React.FC<{ onClose: () => void }> = ({ onClose }) => (
       </p>
     </div>
     <div className="text-right mt-3">
-      <button type="button" className="tv-btn primary" onClick={onClose}>
+      <GlassButton size="sm" className="bg-[var(--tv-accent-fill)] text-white" onClick={onClose}>
         Đóng
-      </button>
+      </GlassButton>
     </div>
   </ModalShell>
 );

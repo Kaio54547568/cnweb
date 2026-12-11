@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import { GlassButton } from "@/components/liquid-glass";
 import {
   ArrowLeft, ArrowRight, BarChart3, Check, CheckCircle2, ChevronRight, ClipboardCheck, Clock3, History, Play,
   RotateCcw, Target, Trophy,
@@ -129,7 +130,7 @@ const ExamLibrary: React.FC<{ state: AppState; wrapper: string; isMobile: boolea
                 key={exam.id}
                 type="button"
                 onClick={() => go({ kind: "exam", id: exam.id })}
-                className="text-left p-5 rounded-[16px] bg-surface border border-line hover:border-brand/50 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus flex flex-col gap-2"
+                className="kotoba-glass kotoba-glass-button text-left p-5 rounded-[18px] hover:border-brand/50 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus flex flex-col gap-2"
               >
                 <p className="text-xs font-bold tracking-[0.25em] text-muted">JLPT</p>
                 <p className="text-5xl font-bold text-brand-ink tracking-tight">{exam.level}</p>
@@ -376,7 +377,15 @@ const ExamRunner: React.FC<{
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (confirm || (event.target as HTMLElement).closest("input, textarea, [role='dialog']")) return;
+      if (
+        confirm ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.altKey ||
+        (event.target instanceof Element && event.target.closest("input, textarea, [role='dialog']"))
+      ) {
+        return;
+      }
       const option = Number(event.key) - 1;
       if (option >= 0 && option < question.options.length) {
         event.preventDefault();
@@ -427,24 +436,28 @@ const ExamRunner: React.FC<{
             {question.options.map((option, i) => {
               const selected = active.answers[question.id] === i;
               return (
-                <button
+                <GlassButton
                   key={i}
-                  type="button"
+                  material="tinted"
+                  size="lg"
+                  pull={false}
                   role="radio"
                   aria-checked={selected}
                   onClick={() => answer(question.id, i)}
-                  className={`flex min-h-14 w-full items-center gap-4 rounded-[12px] border p-4 text-left transition cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus ${selected ? "border-brand bg-brand-tint" : "border-line hover:bg-elevated"}`}
+                  className={`w-full !h-auto min-h-14 !justify-start rounded-[12px] border p-4 text-left whitespace-normal font-normal ${selected ? "border-brand bg-brand-tint text-on-brand-tint" : "border-line bg-surface text-fg"}`}
                 >
-                  <span
-                    className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] text-xs font-bold ${selected ? "bg-brand text-on-brand" : "bg-elevated text-muted"}`}
-                  >
-                    {i + 1}
+                  <span className="flex w-full items-center gap-4">
+                    <span
+                      className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-[8px] text-xs font-bold ${selected ? "bg-brand text-on-brand" : "bg-elevated text-muted"}`}
+                    >
+                      {i + 1}
+                    </span>
+                    <span lang="ja" className="font-jp text-base text-fg">
+                      {option}
+                    </span>
+                    {selected && <Check className="ml-auto w-4 h-4 text-brand-ink shrink-0" />}
                   </span>
-                  <span lang="ja" className="font-jp text-base text-fg">
-                    {option}
-                  </span>
-                  {selected && <Check className="ml-auto w-4 h-4 text-brand-ink" />}
-                </button>
+                </GlassButton>
               );
             })}
           </div>
@@ -483,7 +496,7 @@ const ExamRunner: React.FC<{
                   onClick={() => setIndex(i)}
                   aria-label={`Câu ${i + 1}`}
                   aria-current={i === index ? "step" : undefined}
-                  className={`aspect-square min-h-10 rounded-[8px] border text-sm font-semibold cursor-pointer ${i === index ? "border-brand bg-brand text-on-brand" : active.answers[q.id] !== undefined ? "border-success/40 bg-success-tint text-success" : "border-line bg-elevated text-fg"}`}
+                  className={`kotoba-glass-control kotoba-glass-button aspect-square min-h-10 rounded-[8px] text-sm font-semibold cursor-pointer ${i === index ? "bg-brand text-on-brand" : active.answers[q.id] !== undefined ? "border-success/40 bg-success-tint text-success" : "text-fg"}`}
                 >
                   {i + 1}
                 </button>
