@@ -17,6 +17,7 @@ import { CatalogModule } from './catalog/catalog';
 import { AccountClosureModule } from './identity/account-closure';
 import { DictionaryModule } from './dictionary/dictionary';
 import { StudyModule } from './study/study';
+import { JlptAssetsController } from './study/jlpt-assets';
 import { PukuModule } from './puku/puku';
 
 @Controller('health')
@@ -69,7 +70,7 @@ class SmokeController {
 
 @Module({
   imports: [DatabaseModule, EditorialModule, CatalogModule, DictionaryModule, AccountClosureModule, StudyModule, PukuModule],
-  controllers: [HealthController, SmokeController],
+  controllers: [HealthController, SmokeController, JlptAssetsController],
   providers: [SmokeProducer],
 })
 class ApiModule {}
