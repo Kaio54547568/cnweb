@@ -122,6 +122,13 @@ Port từ HackKanji ([ADR 0003](../../docs/adr/0003-gop-hackkanji-va-transcript-
 
 Lưu vị trí xem (`PUT /learning/checkpoints/:id`), ôn thẻ và nộp đề đều cộng vào `study_days` của ngày hiện tại. Kiểm tra: `pnpm run test:study` (logic, không cần DB) và `pnpm run test:study-api` (cần PostgreSQL và Redis như `test:api`).
 
+## Trợ lý Puku
+
+Puku trả lời các câu hỏi thao tác phổ biến từ hướng dẫn có sẵn. Để bật giải thích
+từ vựng và phụ đề bằng Gemini, đặt `GEMINI_API_KEY` trong môi trường của API.
+`GEMINI_MODEL` mặc định là `gemini-3.5-flash-lite`. Các lượt gọi Gemini yêu cầu
+đăng nhập và dùng Redis để giới hạn số lượt theo tài khoản.
+
 ## Migration và staging
 
 Tạo migration mới ở local với `pnpm run db:migrate:dev -- --name <ten>` và đưa SQL đã review vào Git. Staging cần PostgreSQL và Redis riêng, cùng `DATABASE_URL` và `REDIS_URL` cho API/worker. Dùng URL PostgreSQL có giới hạn thời gian kết nối và truy vấn. Với Redis TLS, dùng `rediss://`.

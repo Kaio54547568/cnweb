@@ -28,6 +28,15 @@ export default function PrivacyPage() {
       </section>
 
       <section className="space-y-2">
+        <h2 className="text-xl font-semibold">Trợ lý Puku</h2>
+        <p>
+          Khi bạn gửi câu hỏi cho Puku AI, Kotoba chuyển câu hỏi, các lượt gần đây và từ hoặc
+          câu phụ đề bạn chọn đến Google Gemini để tạo câu trả lời. Hội thoại được giữ trong
+          giao diện đang mở và sẽ mất khi tải lại trang.
+        </p>
+      </section>
+
+      <section className="space-y-2">
         <h2 className="text-xl font-semibold">Xóa tài khoản</h2>
         <p>
           Sau khi đăng nhập, vào Hồ sơ và chọn Xóa tài khoản để gỡ liên kết Google và xóa hồ sơ,

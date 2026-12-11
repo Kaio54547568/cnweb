@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { MessageCircle } from "lucide-react";
 import {
   GlassButton,
   GlassButtonGroup,
@@ -159,7 +160,7 @@ CueText.displayName = "CueText";
 const PlayIcon = () => <TvIcons.Play />;
 
 const TranscriptCue = React.memo(function TranscriptCue({
-  item, index, color, active, saved, handlers, highlight, onSeek, onSave,
+  item, index, color, active, saved, handlers, highlight, onSeek, onSave, onAsk,
 }: {
   item: TranscriptItem;
   index: number;
@@ -170,6 +171,7 @@ const TranscriptCue = React.memo(function TranscriptCue({
   highlight?: string;
   onSeek: (index: number) => void;
   onSave: (item: TranscriptItem) => void;
+  onAsk: (item: TranscriptItem) => void;
 }) {
   return (
     <div
@@ -191,21 +193,27 @@ const TranscriptCue = React.memo(function TranscriptCue({
         <div className="ja"><CueText item={item} color={color} handlers={handlers} highlight={highlight} /></div>
         {item.vi && <div className="tr">{item.vi}</div>}
       </div>
-      <button
-        type="button"
-        className={`tv-heart${saved ? " on" : ""}`}
-        title={saved ? "Bỏ lưu câu" : "Lưu câu vào Sổ tay"}
-        aria-pressed={saved}
-        onClick={() => onSave(item)}
-      >
-        <TvIcons.Heart />
-      </button>
+      <div>
+        <button
+          type="button"
+          className={`tv-heart w-full${saved ? " on" : ""}`}
+          title={saved ? "Bỏ lưu câu" : "Lưu câu vào Sổ tay"}
+          aria-pressed={saved}
+          onClick={() => onSave(item)}
+        >
+          <TvIcons.Heart />
+        </button>
+        <button type="button" className="tv-heart w-full" title="Giải thích câu này"
+          aria-label={`Giải thích câu ${index + 1} với Puku`} onClick={() => onAsk(item)}>
+          <MessageCircle />
+        </button>
+      </div>
     </div>
   );
 });
 
 const TranscriptCues = React.memo(function TranscriptCues({
-  transcript, episodeId, activeIndex, savedKeys, speakerColor, handlers, highlight, onSeek, onSave,
+  transcript, episodeId, activeIndex, savedKeys, speakerColor, handlers, highlight, onSeek, onSave, onAsk,
 }: {
   transcript: TranscriptItem[];
   episodeId: string;
@@ -216,6 +224,7 @@ const TranscriptCues = React.memo(function TranscriptCues({
   highlight?: string;
   onSeek: (index: number) => void;
   onSave: (item: TranscriptItem) => void;
+  onAsk: (item: TranscriptItem) => void;
 }) {
   return transcript.map((item, index) => (
     <TranscriptCue
@@ -229,6 +238,7 @@ const TranscriptCues = React.memo(function TranscriptCues({
       highlight={highlight && item.words?.[highlight] ? highlight : undefined}
       onSeek={onSeek}
       onSave={onSave}
+      onAsk={onAsk}
     />
   ));
 });
@@ -260,7 +270,7 @@ const WatchInner: React.FC<{ state: AppState; target: WatchTarget; isMobile: boo
   isMobile,
 }) => {
   const ep = target.episode;
-  const { isLoggedIn, mergeSavedKeys, refreshCheckpoints, fail, toggleCue } = state;
+  const { isLoggedIn, mergeSavedKeys, refreshCheckpoints, fail, toggleCue, openPuku } = state;
 
   const detail = useAsync((signal) => endpoints.episode(ep.id, signal), [ep.id]);
   const needResume = target.startAt === undefined && isLoggedIn;
@@ -402,6 +412,14 @@ const WatchInner: React.FC<{ state: AppState; target: WatchTarget; isMobile: boo
     [clearShadow, offset, transcript],
   );
   const saveCue = useCallback((item: TranscriptItem) => toggleCue(ep.id, item), [ep.id, toggleCue]);
+  const askCue = useCallback((item: TranscriptItem) => {
+    if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
+    openPuku({
+      context: { episodeId: ep.id, cueId: item.id },
+      label: item.jpPlain,
+      question: "Giải thích câu phụ đề này giúp mình.",
+    });
+  }, [ep.id, openPuku]);
 
   /* ---- Lưu câu: trạng thái của tập này ---- */
   useEffect(() => {
@@ -916,6 +934,7 @@ const WatchInner: React.FC<{ state: AppState; target: WatchTarget; isMobile: boo
                   highlight={popup?.key}
                   onSeek={seekToCue}
                   onSave={saveCue}
+                  onAsk={askCue}
                 />
               ) : (
                 <div className="tv-empty">Transcript trống</div>
@@ -990,6 +1009,16 @@ const WatchInner: React.FC<{ state: AppState; target: WatchTarget; isMobile: boo
           popup={popup}
           saved={(id) => state.savedKeys.has(wordKey(id))}
           onSave={(entry) => state.toggleWord(entry)}
+          onAsk={() => {
+            const label = popup.surface ?? popup.term;
+            if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined);
+            openPuku({
+              context: { term: popup.term, ...(popup.cue ? { episodeId: ep.id, cueId: popup.cue.id } : {}) },
+              label,
+              question: `Giải thích từ “${label}” giúp mình.`,
+            });
+            setPopup(null);
+          }}
           episodeTitle={title}
           episodeId={ep.id}
           onEnter={() => hideTimer.current && window.clearTimeout(hideTimer.current)}
@@ -1133,12 +1162,13 @@ const WordPopup: React.FC<{
   popup: NonNullable<Popup>;
   saved: (entryId: string) => boolean;
   onSave: (entry: ReturnType<typeof toWordEntry>) => void;
+  onAsk: () => void;
   episodeTitle: string;
   episodeId: string;
   onEnter: () => void;
   onLeave: () => void;
   onRetry: () => void;
-}> = ({ popup, saved, onSave, episodeTitle, episodeId, onEnter, onLeave, onRetry }) => {
+}> = ({ popup, saved, onSave, onAsk, episodeTitle, episodeId, onEnter, onLeave, onRetry }) => {
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ left: number; top: number }>({ left: -9999, top: -9999 });
   useEffect(() => {
@@ -1198,6 +1228,7 @@ const WordPopup: React.FC<{
           </div>
         </>
       )}
+      <button type="button" className="mt-3 text-sm underline" onClick={onAsk}>Giải thích từ này với Puku</button>
     </div>
   );
 };

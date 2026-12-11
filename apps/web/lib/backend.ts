@@ -13,7 +13,7 @@ function signedAuthorization(purpose: 'session' | 'google-login' | 'login-rate' 
 export async function backendFetch(
   path: string,
   options: { method?: string; body?: Uint8Array<ArrayBuffer>; accountId?: string;
-    googleSubject?: string; loginRateKey?: string; guestKey?: string } = {},
+    googleSubject?: string; loginRateKey?: string; guestKey?: string; timeoutMs?: number } = {},
 ): Promise<Response> {
   const url = new URL('/api/v1' + path, process.env.BACKEND_URL);
   const headers = new Headers();
@@ -29,6 +29,6 @@ export async function backendFetch(
   }
   return fetch(url, {
     method: options.method ?? 'GET', headers, body: options.body,
-    cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(10_000),
+    cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(options.timeoutMs ?? 10_000),
   });
 }

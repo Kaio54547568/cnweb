@@ -10,6 +10,7 @@
     "test:smoke": "node --test tests/platform-smoke.test.cjs",
     "test:api": "node --test tests/catalog-learning.test.cjs",
     "test:study": "node --test tests/study-logic.test.cjs",
+    "test:puku": "node --test tests/puku.test.cjs",
     "test:study-api": "node --test tests/study-api.test.cjs",
     "start:api": "node dist/api.js",
     "start:worker": "node dist/worker.js",

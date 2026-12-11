@@ -4,6 +4,7 @@ import { signIn, signOut, useSession } from "next-auth/react";
 import { GlassToaster, toast } from "@/components/liquid-glass/glass-toast";
 import type { Episode, TranscriptItem, WordEntry } from "./data/mockData";
 import { ScreenViewport } from "./components/MVPScreens";
+import { PukuChat, type PukuTarget } from "./components/puku-chat";
 import type { AppState, ScreenId, WatchTarget } from "./components/appState";
 import { ApiBookmarkBody, ApiBookmarkSummary, ApiCheckpoint, ApiError, ApiMe, endpoints, errorMessage } from "./lib/api";
 import { cueKey, wordKey } from "./lib/mappers";
@@ -13,6 +14,13 @@ const WireframesWorkspace = dynamic(() =>
 );
 
 export default function App() {
+  const [pukuOpen, setPukuOpen] = useState(false);
+  const [pukuTarget, setPukuTarget] = useState<PukuTarget | null>(null);
+  const openPuku = useCallback((target: PukuTarget) => {
+    setPukuTarget(target);
+    setPukuOpen(true);
+  }, []);
+
   // Đồng bộ tiêu đề trang web sang Kotoba
   useEffect(() => {
     document.title = "Kotoba - Học tiếng Nhật qua video và ngữ cảnh";
@@ -265,6 +273,7 @@ export default function App() {
       deleteAccount,
       watch,
       openEpisode,
+      openPuku,
       searchQuery,
       setSearchQuery,
       levelFilter,
@@ -287,7 +296,7 @@ export default function App() {
     }),
     [
       screen, navigate, authStatus, isLoggedIn, userName, profile, login, logout, updateProfile, deleteAccount,
-      watch, openEpisode, searchQuery, levelFilter, seriesFilter, savedKeys, mergeSavedKeys, markSaved,
+      watch, openEpisode, openPuku, searchQuery, levelFilter, seriesFilter, savedKeys, mergeSavedKeys, markSaved,
       toggleWord, toggleCue, checkpoints, refreshCheckpoints, summary, refreshSummary, theme, toggleTheme, notify, fail,
     ],
   );
@@ -307,6 +316,15 @@ export default function App() {
 
       {/* Giao diện website frontend chính của Kotoba */}
       <ScreenViewport screen={screen} state={state} />
+      <PukuChat
+        key={accountId ?? "guest"}
+        open={pukuOpen}
+        target={pukuTarget}
+        signedIn={isLoggedIn}
+        onOpen={() => { setPukuTarget(null); setPukuOpen(true); }}
+        onClose={() => setPukuOpen(false)}
+        onLogin={login}
+      />
     </div>
   );
 }
