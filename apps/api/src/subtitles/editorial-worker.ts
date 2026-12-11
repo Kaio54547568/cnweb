@@ -108,6 +108,9 @@ export class EditorialWorker implements BeforeApplicationShutdown {
         FROM jsonb_to_recordset(${enriched}::jsonb) AS result(cue_id uuid, tokens jsonb)
         WHERE l.revision_id = ${revisionId}::uuid AND l.cue_id = result.cue_id`;
       if (count !== draft.lines.length) throw new Error('Incomplete subtitle enrichment');
+      await tx.transcriptIngest.updateMany({
+        where: { episodeId: draft.episodeId, status: 'IMPORTED' }, data: { status: 'REVIEW_REQUIRED' },
+      });
       return true;
     });
     if (updated) this.logger.log({

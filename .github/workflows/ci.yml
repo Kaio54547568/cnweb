@@ -78,6 +78,9 @@ jobs:
       - name: Test catalog and learning API
         run: pnpm --filter @cnweb/api run test:api
 
+      - name: Test anime catalog and verification
+        run: pnpm --filter @cnweb/api run test:anime
+
       - name: Test study logic (SM-2, streak, content)
         run: pnpm --filter @cnweb/api run test:study
 

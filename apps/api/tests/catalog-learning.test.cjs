@@ -4,6 +4,25 @@ const { createHmac, randomBytes, randomUUID } = require('node:crypto');
 const { setTimeout: delay } = require('node:timers/promises');
 const test = require('node:test');
 const { PrismaClient } = require('@prisma/client');
+const { Editorial } = require('../dist/subtitles/editorial');
+const { expireAnime } = require('../dist/anime-catalog');
+const { episodeMeta } = require('../dist/catalog/views');
+
+test('verified licensed media can play before subtitle publication', () => {
+  const url = 'https://upload.wikimedia.org/wikipedia/commons/0/00/test.webm';
+  const episode = {
+    youtubeId: 'commons:test-media', animeStatus: 'VERIFIED', animeVerifiedUntil: new Date(Date.now() + 60_000),
+    genre: 'Education', animeEvidence: {
+      licensedMedia: { url, attribution: 'Test', licenseUrl: 'https://creativecommons.org/licenses/by-sa/4.0/' },
+    },
+  };
+  const card = episodeMeta(episode);
+  assert.equal(card.videoStatus, 'VIDEO_PLAYABLE');
+  assert.equal(card.subtitleStatus, 'SUBTITLE_NOT_AVAILABLE');
+  assert.equal(card.externalMedia.url, url);
+  assert.equal(card.youtubeUrl, null);
+  assert.equal(episodeMeta({ ...episode, animeVerifiedUntil: new Date(0) }).externalMedia, null);
+});
 
 const key = randomBytes(32).toString('hex');
 const port = process.env.CATALOG_TEST_PORT ?? '3302';
@@ -228,6 +247,128 @@ test('catalog and learning expose card metadata', async () => {
     assert.equal((await request('/series/Bad_Slug')).status, 404);
     const emptySeries = await db.series.create({ data: { slug: 'empty-' + tag, title: 'Empty ' + tag } });
     assert.equal((await request('/series/' + emptySeries.slug)).status, 404);
+
+    const anime = await db.series.create({ data: {
+      slug: 'anime-' + tag, title: 'アニメ' + tag, titleRomaji: 'Anime ' + tag, titleEn: 'Animation ' + tag,
+      animeNarrative: 'SERIALIZED', level: 'N3', animeJlpt: ['N3', 'N2'], genre: 'Anime ' + tag,
+    } });
+    const future = new Date(Date.now() + 86400000);
+    const animeSecondSeason = await seedEpisode(db, {
+      title: 'S2', seriesId: anime.id, seasonNumber: 2, episodeNumber: 1, visibility: 'SAMPLE',
+      animeStatus: 'PUBLISHED', animeVerifiedUntil: future,
+    });
+    const animeFirstSeason = await seedEpisode(db, {
+      title: 'S1', seriesId: anime.id, episodeNumber: 1, visibility: 'SAMPLE',
+      animeStatus: 'PUBLISHED', animeVerifiedUntil: future,
+    });
+    const unverified = await seedEpisode(db, {
+      title: 'Unverified', seriesId: anime.id, episodeNumber: 2, visibility: 'SAMPLE',
+    });
+    const unavailable = await seedEpisode(db, {
+      title: 'Unavailable', seriesId: anime.id, episodeNumber: 3, visibility: 'SAMPLE',
+      animeStatus: 'UNAVAILABLE', animeVerifiedUntil: future,
+    });
+    const expired = await seedEpisode(db, {
+      title: 'Expired', seriesId: anime.id, episodeNumber: 4, visibility: 'SAMPLE',
+      animeStatus: 'PUBLISHED', animeVerifiedUntil: new Date(0),
+    });
+    const animeEpisodeIds = [animeFirstSeason.id, animeSecondSeason.id];
+    for (const title of [anime.title, anime.titleRomaji, anime.titleEn]) {
+      const params = new URLSearchParams({ q: title, series: anime.slug, level: 'N2', genre: anime.genre,
+        narrative: 'SERIALIZED' });
+      const result = await (await request('/episodes?' + params)).json();
+      assert.deepEqual(result.episodes.map((item) => item.id), animeEpisodeIds);
+    }
+    assert.equal((await request('/episodes/' + animeFirstSeason.id)).status, 200);
+    for (const hidden of [unverified, unavailable, expired]) {
+      assert.equal((await request('/episodes/' + hidden.id)).status, 404);
+    }
+    const animeDetail = await (await request('/series/' + anime.slug)).json();
+    assert.deepEqual(animeDetail.episodes.map((item) => item.id), animeEpisodeIds);
+    const editorial = new Editorial(db);
+    const publication = { draftId: unverified.draftId, reviewed: true };
+    await assert.rejects(editorial.publish(unverified.id, publication, randomUUID(), account.id),
+      { code: 'ANIME_TRANSCRIPT_RIGHTS_REQUIRED' });
+    await db.episode.update({ where: { id: unverified.id }, data: {
+      animeStatus: 'PENDING_EDITORIAL', animeVerifiedUntil: future, publishedId: null,
+    } });
+    await assert.rejects(editorial.publish(unverified.id, publication, randomUUID(), account.id),
+      { code: 'ANIME_TRANSCRIPT_RIGHTS_REQUIRED' });
+    const videoOnlyResponse = await request('/episodes/' + unverified.id);
+    assert.equal(videoOnlyResponse.status, 200);
+    const videoOnly = await videoOnlyResponse.json();
+    assert.equal(videoOnly.youtubeId, unverified.youtubeId);
+    assert.equal(videoOnly.subtitleStatus, 'SUBTITLE_PENDING');
+    assert.equal(videoOnly.revisionId, null);
+    assert.deepEqual(videoOnly.cues, []);
+    await db.episode.update({ where: { id: unverified.id }, data: {
+      animeTranscriptRights: { draftId: unverified.draftId },
+    } });
+    await editorial.publish(unverified.id, publication, randomUUID(), account.id);
+    assert.equal((await request('/episodes/' + unverified.id)).status, 200);
+
+    const segment = await seedEpisode(db, {
+      title: 'Segment', seriesId: anime.id, episodeNumber: 5, youtubeId: animeFirstSeason.youtubeId,
+      visibility: 'SAMPLE', animeStatus: 'VERIFIED', animeVerifiedUntil: future, startSeconds: 1492,
+      endSeconds: 2985, durationMs: 1493000,
+    }, false);
+    const external = await seedEpisode(db, {
+      title: 'External', seriesId: anime.id, episodeNumber: 6, visibility: 'SAMPLE',
+      animeStatus: 'EXTERNAL_ONLY', animeVerifiedUntil: future,
+    }, false);
+    const segmentDetail = await (await request('/episodes/' + segment.id)).json();
+    assert.equal(segmentDetail.youtubeId, animeFirstSeason.youtubeId);
+    assert.equal(segmentDetail.startSeconds, 1492);
+    assert.equal(segmentDetail.endSeconds, 2985);
+    assert.equal(segmentDetail.subtitleStatus, 'SUBTITLE_NOT_AVAILABLE');
+    assert.equal((await request('/episodes/' + external.id)).status, 404);
+    const listed = await (await request('/episodes?includeStatus=1&series=' + anime.slug)).json();
+    assert.equal(listed.episodes.find((item) => item.id === external.id).youtubeUrl,
+      `https://www.youtube.com/watch?v=${external.youtubeId}&t=0s`);
+    assert.equal(listed.episodes.find((item) => item.id === external.id).videoStatus, 'VIDEO_EXTERNAL_ONLY');
+    assert.equal((await request('/learning/checkpoints/' + segment.id, {
+      method: 'PUT', headers: { authorization: bearer(account.id), 'content-type': 'application/json' },
+      body: JSON.stringify({ positionMs: 13000 }),
+    })).status, 200);
+    const savedSegment = await db.checkpoint.findUnique({
+      where: { accountId_episodeId: { accountId: account.id, episodeId: segment.id } },
+    });
+    assert.equal(savedSegment.positionMs, 13000);
+    const pendingEarlier = await seedEpisode(db, {
+      title: 'Pending earlier episode', seriesId: anime.id, episodeNumber: 7, seasonNumber: 1,
+      animeStatus: 'PENDING_VERIFICATION', animeEvidence: { reason: 'region_unverified' },
+    }, false);
+    const all = await (await request('/episodes?includeStatus=1&series=' + anime.slug)).json();
+    const allIds = all.episodes.map(({ id }) => id);
+    assert.ok(allIds.indexOf(animeSecondSeason.id) < allIds.indexOf(pendingEarlier.id));
+    const onlyPlayable = await (await request('/episodes?includeStatus=0&series=' + anime.slug)).json();
+    assert.ok(onlyPlayable.episodes.every(({ videoStatus }) => videoStatus === 'VIDEO_PLAYABLE'));
+    assert.ok(onlyPlayable.episodes.some(({ id }) => id === animeSecondSeason.id));
+    await db.episode.update({ where: { id: segment.id }, data: { animeExpiresAt: new Date(0) } });
+    assert.equal((await request('/episodes/' + segment.id)).status, 404);
+    await expireAnime(db);
+    const afterExpiry = await db.episode.findUnique({ where: { id: segment.id }, include: { checkpoints: true } });
+    assert.equal(afterExpiry.animeStatus, 'EXPIRED');
+    assert.equal(afterExpiry.checkpoints[0].positionMs, 13000);
+
+    const blocked = await seedEpisode(db, {
+      title: 'Transcript-only', seriesId: anime.id, episodeNumber: 8, visibility: 'SAMPLE', animeStatus: 'UNAVAILABLE',
+    }, false);
+    const textInput = { expectedDraftId: null, format: 'json', content: {
+      cues: [{ startMs: 100, endMs: 1500, text: 'こんにちは', translation: 'Xin chào' }],
+    } };
+    const source = { youtubeId: blocked.youtubeId, provenance: { sourceType: 'MANUAL', original: 'こんにちは' } };
+    await assert.rejects(editorial.replaceDraft(blocked.id, textInput, randomUUID(), null, source));
+    assert.equal(await db.subtitleRevision.count({ where: { episodeId: blocked.id } }), 0);
+    await db.transcriptIngest.create({ data: { episodeId: blocked.id, status: 'IMPORT_AUTHORIZED' } });
+    const textDraft = await editorial.replaceDraft(blocked.id, textInput, randomUUID(), null, source);
+    await assert.rejects(editorial.replaceDraft(blocked.id, textInput, randomUUID(), null, source), { code: 'REVISION_CONFLICT' });
+    await db.episode.update({ where: { id: blocked.id }, data: { animeTranscriptRights: { draftId: textDraft.id } } });
+    await editorial.publish(blocked.id, { draftId: textDraft.id, reviewed: true }, randomUUID(), account.id);
+    const persistedText = await (await request('/episodes/' + blocked.id)).json();
+    assert.equal(persistedText.youtubeId, null);
+    assert.equal(persistedText.cues[0].startMs, 100);
+    assert.equal(persistedText.cues[0].text, 'こんにちは');
 
 
     // Cue grammar notes and levels go through the JSON draft, publication and episode view.

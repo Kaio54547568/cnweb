@@ -36,6 +36,7 @@ export interface PlayerControls {
   pause: () => void;
   seek: (seconds: number) => void;
   getTime: () => number;
+  getDuration: () => number;
   setRate: (rate: number) => void;
 }
 
@@ -46,16 +47,20 @@ export interface PlayerControls {
 export const YouTubePlayer: React.FC<{
   videoId: string;
   startSeconds?: number;
+  segmentStart?: number;
+  segmentEnd?: number | null;
   autoplay?: boolean;
   nativeControls?: boolean;
   onReady: (controls: PlayerControls, durationSeconds: number) => void;
   onDuration?: (durationSeconds: number) => void;
   onTime: (seconds: number) => void;
   onPlayingChange: (playing: boolean) => void;
-  onError: (message: string) => void;
+  onError: (message: string, code?: number) => void;
 }> = ({
   videoId,
   startSeconds = 0,
+  segmentStart = 0,
+  segmentEnd = null,
   autoplay = true,
   nativeControls = false,
   onReady,
@@ -74,6 +79,12 @@ export const YouTubePlayer: React.FC<{
     let cancelled = false;
     let player: any = null;
     let timer = 0;
+    let correctedStart = false;
+    const limit = segmentEnd === null ? Infinity : segmentEnd - segmentStart;
+    const clamp = (seconds: number) => Math.max(0, Math.min(seconds, limit));
+    const position = () => clamp((player?.getCurrentTime?.() ?? segmentStart) - segmentStart);
+    const duration = () => segmentEnd === null
+      ? Math.max(0, (player.getDuration?.() ?? 0) - segmentStart) : limit;
 
     host.innerHTML = "";
     const mount = document.createElement("div");
@@ -93,7 +104,8 @@ export const YouTubePlayer: React.FC<{
             fs: nativeControls ? 1 : 0,
             iv_load_policy: 3,
             cc_load_policy: 0,
-            start: Math.floor(startSeconds),
+            start: Math.floor(segmentStart + (startSeconds >= limit ? 0 : clamp(startSeconds))),
+            ...(segmentEnd !== null && { end: segmentEnd }),
             autoplay: autoplay ? 1 : 0,
             origin: window.location.origin,
           },
@@ -101,16 +113,28 @@ export const YouTubePlayer: React.FC<{
             onReady: () => {
               if (cancelled) return;
               const controls: PlayerControls = {
-                play: () => player.playVideo(),
+                play: () => {
+                  if (position() >= limit) player.seekTo(segmentStart, true);
+                  player.playVideo();
+                },
                 pause: () => player.pauseVideo(),
-                seek: (seconds) => player.seekTo(Math.max(0, seconds), true),
-                getTime: () => player.getCurrentTime?.() ?? 0,
+                seek: (seconds) => player.seekTo(segmentStart + clamp(seconds), true),
+                getTime: position,
+                getDuration: duration,
                 setRate: (rate) => player.setPlaybackRate?.(rate),
               };
-              callbacks.current.onReady(controls, player.getDuration?.() ?? 0);
+              callbacks.current.onReady(controls, duration());
               timer = window.setInterval(() => {
                 const seconds = player?.getCurrentTime?.();
-                if (typeof seconds === "number") callbacks.current.onTime(seconds);
+                if (typeof seconds !== "number") return;
+                if (player.getPlayerState?.() === 1) {
+                  if (segmentEnd !== null && seconds >= segmentEnd) player.pauseVideo();
+                  else if (!correctedStart && seconds < segmentStart - 1) {
+                    correctedStart = true;
+                    player.seekTo(segmentStart, true);
+                  }
+                }
+                callbacks.current.onTime(position());
               }, 250);
             },
             onStateChange: (event: { data: number }) => {
@@ -119,8 +143,8 @@ export const YouTubePlayer: React.FC<{
               // Phụ đề của Kotoba đã hiện riêng: tắt phụ đề YouTube (người xem có thể đã bật CC từ trước).
               if (event.data === 1 && nativeControls) player.unloadModule?.("captions");
               if (event.data === 1) {
-                const duration = player.getDuration?.();
-                if (duration) callbacks.current.onDuration?.(duration);
+                const length = duration();
+                if (length) callbacks.current.onDuration?.(length);
               }
             },
             onError: (event: { data: number }) => {
@@ -128,8 +152,8 @@ export const YouTubePlayer: React.FC<{
               const embedBlocked = event.data === 101 || event.data === 150;
               callbacks.current.onError(
                 embedBlocked
-                  ? "Video này không cho phép phát nhúng. Phụ đề vẫn xem được bên dưới."
-                  : "Không phát được video. Phụ đề vẫn xem được bên dưới.",
+                  ? "Video này không cho phép phát nhúng."
+                  : "Không phát được video.", event.data,
               );
             },
           },
@@ -147,9 +171,9 @@ export const YouTubePlayer: React.FC<{
       }
       host.innerHTML = "";
     };
-    // Chỉ tạo lại trình phát khi đổi video.
+    // Tạo lại khi đổi video hoặc đoạn trong video.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [videoId]);
+  }, [videoId, segmentStart, segmentEnd]);
 
   return (
     <div

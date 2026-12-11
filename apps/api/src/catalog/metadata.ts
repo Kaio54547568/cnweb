@@ -1,5 +1,5 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import { JlptLevel, Prisma } from '@prisma/client';
+import { AnimeStatus, JlptLevel, Prisma } from '@prisma/client';
 import { createHash } from 'node:crypto';
 import { Database } from '../database';
 import { ApiProblem } from '../http';
@@ -76,6 +76,7 @@ export async function episodeData(tx: Prisma.TransactionClient, body: unknown) {
   return {
     title: input.title, youtubeId: input.youtubeId, episodeNumber: input.episodeNumber, durationMs: input.durationMs,
     seriesId, channelId: seriesId ? null : channelId,
+    animeStatus: series?.animeNarrative ? AnimeStatus.PENDING_VERIFICATION : undefined,
     level: seriesId ? null : catalogLevel(labels.level), genre: seriesId ? null : label(labels.genre, 80),
   };
 }
@@ -141,6 +142,7 @@ export class CatalogMetadata {
         where: { id },
         data: {
           level: level === undefined ? undefined : catalogLevel(level),
+          animeJlpt: level === undefined ? undefined : { set: [] },
           genre: genre === undefined ? undefined : label(genre, 80),
           channelId: channelId === undefined ? undefined : await this.channelId(channelId),
         },
@@ -176,14 +178,22 @@ export class CatalogMetadata {
     try {
       return await this.db.$transaction(async (tx) => {
         await tx.$queryRaw`SELECT id FROM episodes WHERE id = ${episodeId}::uuid FOR NO KEY UPDATE`;
+        await tx.$queryRaw`SELECT id FROM episodes WHERE id = ${episodeId}::uuid FOR NO KEY UPDATE`;
         const episode = await tx.episode.findUnique({
           where: { id: episodeId },
-          select: { channelId: true, series: { select: { channelId: true } } },
+          select: { channelId: true, seriesId: true, animeStatus: true, episodeNumber: true,
+            durationMs: true, series: { select: { channelId: true } } },
         });
         if (!episode) throw new NotFoundException();
+        if (episode.animeStatus !== null && (seriesId !== episode.seriesId || number !== episode.episodeNumber ||
+            (durationMs !== undefined && durationMs !== episode.durationMs))) {
+          invalid('Update verified episode metadata through anime verification');
+        }
+        const animeSeries = seriesId && await tx.series.count({ where: { id: seriesId, animeNarrative: { not: null } } });
         return tx.episode.update({
           where: { id: episodeId },
           data: { seriesId, episodeNumber: number, durationMs, level, genre,
+            ...(!episode.animeStatus && animeSeries ? { animeStatus: AnimeStatus.PENDING_VERIFICATION } : {}),
             channelId: seriesId ? null : channelId === undefined
               ? episode.channelId ?? episode.series?.channelId ?? null : channelId },
           select: { id: true, seriesId: true, episodeNumber: true, channelId: true, durationMs: true,

@@ -1,0 +1,596 @@
+[
+  {
+    "slug": "atashinchi",
+    "titleJa": "あたしンち",
+    "titleRomaji": "Atashinchi",
+    "titleEn": "Atashin'chi",
+    "synopsisVi": "Gia đình Tachibana và những chuyện nhỏ trong cuộc sống hằng ngày.",
+    "genre": "Đời thường",
+    "estimatedJlpt": [
+      "N3",
+      "N2"
+    ],
+    "narrativeType": "EPISODIC",
+    "priority": "A",
+    "candidateChannels": [
+      "https://www.youtube.com/@Atashinchi"
+    ],
+    "sourceEvidence": [
+      "https://www.scdigital.co.jp/news/20250602/3174/"
+    ],
+    "verificationStatus": "PENDING_VERIFICATION"
+  },
+  {
+    "slug": "shin-atashinchi",
+    "titleJa": "新あたしンち",
+    "titleRomaji": "Shin Atashinchi",
+    "titleEn": "Shin Atashin'chi",
+    "synopsisVi": "Những câu chuyện mới về gia đình Tachibana.",
+    "genre": "Đời thường",
+    "estimatedJlpt": [
+      "N3",
+      "N2"
+    ],
+    "narrativeType": "EPISODIC",
+    "priority": "A",
+    "candidateChannels": [
+      "https://www.youtube.com/@Atashinchi"
+    ],
+    "sourceEvidence": [
+      "https://www.scdigital.co.jp/news/20250602/3174/"
+    ],
+    "verificationStatus": "PENDING_VERIFICATION"
+  },
+  {
+    "slug": "atashinchi-next",
+    "titleJa": "あたしンちNEXT",
+    "titleRomaji": "Atashinchi NEXT",
+    "titleEn": "Atashin'chi NEXT",
+    "synopsisVi": "Các câu chuyện tiếp theo về gia đình Tachibana.",
+    "genre": "Đời thường",
+    "estimatedJlpt": [
+      "N3",
+      "N2"
+    ],
+    "narrativeType": "EPISODIC",
+    "priority": "A",
+    "candidateChannels": [
+      "https://www.youtube.com/@Atashinchi"
+    ],
+    "sourceEvidence": [
+      "https://www.scdigital.co.jp/news/20240515/2564/",
+      "https://www.youtube.com/watch?v=yV3TXO06ZyQ"
+    ],
+    "verificationStatus": "PENDING_VERIFICATION"
+  },
+  {
+    "slug": "space-sagittarius",
+    "titleJa": "宇宙船サジタリウス",
+    "titleRomaji": "Uchuusen Sajitariusu",
+    "titleEn": "Space Sagittarius",
+    "synopsisVi": "Một nhóm phi hành gia đi làm nhiệm vụ ngoài không gian.",
+    "genre": "Khoa học viễn tưởng",
+    "estimatedJlpt": [
+      "N3",
+      "N2"
+    ],
+    "narrativeType": "SERIALIZED",
+    "priority": "A",
+    "candidateChannels": [
+      "https://www.youtube.com/@NipponAnimation"
+    ],
+    "sourceEvidence": [
+      "https://www.nippon-animation.co.jp/news/information/20066/",
+      "https://www.youtube.com/watch?v=3rA2G1pTOpI"
+    ],
+    "verificationStatus": "PENDING_VERIFICATION"
+  },
+  {
+    "slug": "chibi-maruko-chan",
+    "titleJa": "ちびまる子ちゃん",
+    "titleRomaji": "Chibi Maruko-chan",
+    "titleEn": "Chibi Maruko-chan",
+    "synopsisVi": "Chuyện ở nhà và trường học của cô bé Maruko.",
+    "genre": "Đời thường",
+    "estimatedJlpt": [
+      "N3",
+      "N2"
+    ],
+    "narrativeType": "EPISODIC",
+    "priority": "A",
+    "candidateChannels": [
+      "https://www.youtube.com/@ChibiMarukoChannel"
+    ],
+    "sourceEvidence": [
+      "https://www.chibimaru.tv/news/entry/2018/005670.html"
+    ],
+    "verificationStatus": "PENDING_VERIFICATION"
+  },
+  {
+    "slug": "future-boy-conan",
+    "titleJa": "未来少年コナン",
+    "titleRomaji": "Mirai Shounen Konan",
+    "titleEn": "Future Boy Conan",
+    "synopsisVi": "Conan và Lana tìm đường sống trong một thế giới sau thảm họa.",
+    "genre": "Phiêu lưu",
+    "estimatedJlpt": [
+      "N3",
+      "N2"
+    ],
+    "narrativeType": "SERIALIZED",
+    "priority": "A",
+    "candidateChannels": [
+      "https://www.youtube.com/@NipponAnimation"
+    ],
+    "sourceEvidence": [
+      "https://www.nippon-animation.co.jp/news/information/19794/",
+      "https://www.nippon-animation.co.jp/nasys/wp-content/uploads/2026/05/260501_yt01.pdf"
+    ],
+    "verificationStatus": "PENDING_VERIFICATION"
+  },
+  {
+    "slug": "detective-conan",
+    "titleJa": "名探偵コナン",
+    "titleRomaji": "Meitantei Konan",
+    "titleEn": "Detective Conan",
+    "synopsisVi": "Một thám tử bị biến thành trẻ con tiếp tục phá án với tên Conan.",
+    "genre": "Trinh thám",
+    "estimatedJlpt": [
+      "N3",
+      "N2",
+      "N1"
+    ],
+    "narrativeType": "MIXED",
+    "priority": "A",
+    "candidateChannels": [
+      "https://www.youtube.com/@conan_anime",
+      "https://www.youtube.com/@TMSanimeJP"
+    ],
+    "sourceEvidence": [
+      "https://www.youtube.com/watch?v=RtJCQk-dSnQ"
+    ],
+    "verificationStatus": "PENDING_VERIFICATION"
+  },
+  {
+    "slug": "eagle-talon",
+    "titleJa": "秘密結社 鷹の爪",
+    "titleRomaji": "Himitsu Kessha Taka no Tsume",
+    "titleEn": "Eagle Talon",
+    "synopsisVi": "Một tổ chức bí mật liên tục thất bại trong kế hoạch thống trị thế giới.",
+    "genre": "Hài",
+    "estimatedJlpt": [
+      "N2"
+    ],
+    "narrativeType": "EPISODIC",
+    "priority": "A",
+    "candidateChannels": [
+      "https://www.youtube.com/@taka_no_tsume"
+    ],
+    "sourceEvidence": [
+      "https://dle.jp/jp/brands/takanotsume.html",
+      "https://www.dle.jp/jp/news/cat70/3318.html"
+    ],
+    "verificationStatus": "PENDING_VERIFICATION"
+  },
+  {
+    "slug": "chiikawa",
+    "titleJa": "ちいかわ",
+    "titleRomaji": "Chiikawa",
+    "titleEn": "Chiikawa",
+    "synopsisVi": "Chiikawa và các bạn gặp những chuyện vui buồn trong cuộc sống.",
+    "genre": "Đời thường",
+    "estimatedJlpt": [
+      "N4",
+      "N3"
+    ],
+    "narrativeType": "MIXED",
+    "priority": "A",
+    "candidateChannels": [],
+    "sourceEvidence": [
+      "https://www.youtube.com/watch?v=pbQQAwSQUX4",
+      "https://www.fujitv.co.jp/sns/"
+    ],
+    "verificationStatus": "PENDING_VERIFICATION"
+  },
+  {
+    "slug": "a-dog-of-flanders",
+    "titleJa": "フランダースの犬",
+    "titleRomaji": "Furandaasu no Inu",
+    "titleEn": "A Dog of Flanders",
+    "synopsisVi": "",
+    "genre": "Chính kịch",
+    "estimatedJlpt": [],
+    "narrativeType": "SERIALIZED",
+    "priority": "B",
+    "candidateChannels": [
+      "https://www.youtube.com/@NipponAnimation"
+    ],
+    "sourceEvidence": [],
+    "verificationStatus": "DISCOVERED"
+  },
+  {
+    "slug": "3000-leagues",
+    "titleJa": "母をたずねて三千里",
+    "titleRomaji": "Haha o Tazunete Sanzenri",
+    "titleEn": "3000 Leagues in Search of Mother",
+    "synopsisVi": "",
+    "genre": "Chính kịch",
+    "estimatedJlpt": [],
+    "narrativeType": "SERIALIZED",
+    "priority": "B",
+    "candidateChannels": [
+      "https://www.youtube.com/@NipponAnimation"
+    ],
+    "sourceEvidence": [],
+    "verificationStatus": "DISCOVERED"
+  },
+  {
+    "slug": "anne-of-green-gables",
+    "titleJa": "赤毛のアン",
+    "titleRomaji": "Akage no An",
+    "titleEn": "Anne of Green Gables",
+    "synopsisVi": "",
+    "genre": "Chính kịch",
+    "estimatedJlpt": [],
+    "narrativeType": "SERIALIZED",
+    "priority": "B",
+    "candidateChannels": [
+      "https://www.youtube.com/@NipponAnimation"
+    ],
+    "sourceEvidence": [],
+    "verificationStatus": "DISCOVERED"
+  },
+  {
+    "slug": "a-little-princess-sara",
+    "titleJa": "小公女セーラ",
+    "titleRomaji": "Shoukoujo Seera",
+    "titleEn": "A Little Princess Sara",
+    "synopsisVi": "",
+    "genre": "Chính kịch",
+    "estimatedJlpt": [],
+    "narrativeType": "SERIALIZED",
+    "priority": "B",
+    "candidateChannels": [
+      "https://www.youtube.com/@NipponAnimation"
+    ],
+    "sourceEvidence": [],
+    "verificationStatus": "DISCOVERED"
+  },
+  {
+    "slug": "romeos-blue-skies",
+    "titleJa": "ロミオの青い空",
+    "titleRomaji": "Romio no Aoi Sora",
+    "titleEn": "Romeo's Blue Skies",
+    "synopsisVi": "",
+    "genre": "Chính kịch",
+    "estimatedJlpt": [],
+    "narrativeType": "SERIALIZED",
+    "priority": "B",
+    "candidateChannels": [
+      "https://www.youtube.com/@NipponAnimation"
+    ],
+    "sourceEvidence": [],
+    "verificationStatus": "DISCOVERED"
+  },
+  {
+    "slug": "the-story-of-perrine",
+    "titleJa": "ペリーヌ物語",
+    "titleRomaji": "Periinu Monogatari",
+    "titleEn": "The Story of Perrine",
+    "synopsisVi": "",
+    "genre": "Chính kịch",
+    "estimatedJlpt": [],
+    "narrativeType": "SERIALIZED",
+    "priority": "B",
+    "candidateChannels": [
+      "https://www.youtube.com/@NipponAnimation"
+    ],
+    "sourceEvidence": [],
+    "verificationStatus": "DISCOVERED"
+  },
+  {
+    "slug": "my-daddy-long-legs",
+    "titleJa": "私のあしながおじさん",
+    "titleRomaji": "Watashi no Ashinaga Ojisan",
+    "titleEn": "My Daddy Long Legs",
+    "synopsisVi": "",
+    "genre": "Chính kịch",
+    "estimatedJlpt": [],
+    "narrativeType": "SERIALIZED",
+    "priority": "B",
+    "candidateChannels": [
+      "https://www.youtube.com/@NipponAnimation"
+    ],
+    "sourceEvidence": [],
+    "verificationStatus": "DISCOVERED"
+  },
+  {
+    "slug": "tico-of-the-seven-seas",
+    "titleJa": "七つの海のティコ",
+    "titleRomaji": "Nanatsu no Umi no Tiko",
+    "titleEn": "Tico of the Seven Seas",
+    "synopsisVi": "",
+    "genre": "Chính kịch",
+    "estimatedJlpt": [],
+    "narrativeType": "SERIALIZED",
+    "priority": "B",
+    "candidateChannels": [
+      "https://www.youtube.com/@NipponAnimation"
+    ],
+    "sourceEvidence": [],
+    "verificationStatus": "DISCOVERED"
+  },
+  {
+    "slug": "doraemon",
+    "titleJa": "ドラえもん",
+    "titleRomaji": "Doraemon",
+    "titleEn": "Doraemon",
+    "synopsisVi": "",
+    "genre": "Đời thường",
+    "estimatedJlpt": [],
+    "narrativeType": "EPISODIC",
+    "priority": "C",
+    "candidateChannels": [],
+    "sourceEvidence": [],
+    "verificationStatus": "DISCOVERED"
+  },
+  {
+    "slug": "crayon-shin-chan",
+    "titleJa": "クレヨンしんちゃん",
+    "titleRomaji": "Kureyon Shin-chan",
+    "titleEn": "Crayon Shin-chan",
+    "synopsisVi": "",
+    "genre": "Hài",
+    "estimatedJlpt": [],
+    "narrativeType": "EPISODIC",
+    "priority": "C",
+    "candidateChannels": [],
+    "sourceEvidence": [],
+    "verificationStatus": "DISCOVERED"
+  },
+  {
+    "slug": "pokemon",
+    "titleJa": "ポケットモンスター",
+    "titleRomaji": "Poketto Monsutaa",
+    "titleEn": "Pokémon",
+    "synopsisVi": "",
+    "genre": "Phiêu lưu",
+    "estimatedJlpt": [],
+    "narrativeType": "MIXED",
+    "priority": "C",
+    "candidateChannels": [],
+    "sourceEvidence": [],
+    "verificationStatus": "DISCOVERED"
+  },
+  {
+    "slug": "naruto",
+    "titleJa": "NARUTO",
+    "titleRomaji": "Naruto",
+    "titleEn": "Naruto",
+    "synopsisVi": "",
+    "genre": "Phiêu lưu",
+    "estimatedJlpt": [],
+    "narrativeType": "SERIALIZED",
+    "priority": "C",
+    "candidateChannels": [],
+    "sourceEvidence": [],
+    "verificationStatus": "DISCOVERED"
+  },
+  {
+    "slug": "one-piece",
+    "titleJa": "ONE PIECE",
+    "titleRomaji": "Wan Piisu",
+    "titleEn": "One Piece",
+    "synopsisVi": "",
+    "genre": "Phiêu lưu",
+    "estimatedJlpt": [],
+    "narrativeType": "SERIALIZED",
+    "priority": "C",
+    "candidateChannels": [],
+    "sourceEvidence": [],
+    "verificationStatus": "DISCOVERED"
+  },
+  {
+    "slug": "attack-on-titan",
+    "titleJa": "進撃の巨人",
+    "titleRomaji": "Shingeki no Kyojin",
+    "titleEn": "Attack on Titan",
+    "synopsisVi": "",
+    "genre": "Phiêu lưu",
+    "estimatedJlpt": [],
+    "narrativeType": "SERIALIZED",
+    "priority": "C",
+    "candidateChannels": [],
+    "sourceEvidence": [],
+    "verificationStatus": "DISCOVERED"
+  },
+  {
+    "slug": "fullmetal-alchemist",
+    "titleJa": "鋼の錬金術師",
+    "titleRomaji": "Hagane no Renkinjutsushi",
+    "titleEn": "Fullmetal Alchemist",
+    "synopsisVi": "",
+    "genre": "Phiêu lưu",
+    "estimatedJlpt": [],
+    "narrativeType": "SERIALIZED",
+    "priority": "C",
+    "candidateChannels": [],
+    "sourceEvidence": [],
+    "verificationStatus": "DISCOVERED"
+  },
+  {
+    "slug": "death-note",
+    "titleJa": "DEATH NOTE",
+    "titleRomaji": "Desu Nooto",
+    "titleEn": "Death Note",
+    "synopsisVi": "",
+    "genre": "Trinh thám",
+    "estimatedJlpt": [],
+    "narrativeType": "SERIALIZED",
+    "priority": "C",
+    "candidateChannels": [],
+    "sourceEvidence": [],
+    "verificationStatus": "DISCOVERED"
+  },
+  {
+    "slug": "hunter-x-hunter",
+    "titleJa": "HUNTER×HUNTER",
+    "titleRomaji": "Hantaa Hantaa",
+    "titleEn": "Hunter x Hunter",
+    "synopsisVi": "",
+    "genre": "Phiêu lưu",
+    "estimatedJlpt": [],
+    "narrativeType": "SERIALIZED",
+    "priority": "C",
+    "candidateChannels": [],
+    "sourceEvidence": [],
+    "verificationStatus": "DISCOVERED"
+  },
+  {
+    "slug": "demon-slayer",
+    "titleJa": "鬼滅の刃",
+    "titleRomaji": "Kimetsu no Yaiba",
+    "titleEn": "Demon Slayer",
+    "synopsisVi": "",
+    "genre": "Phiêu lưu",
+    "estimatedJlpt": [],
+    "narrativeType": "SERIALIZED",
+    "priority": "C",
+    "candidateChannels": [],
+    "sourceEvidence": [],
+    "verificationStatus": "DISCOVERED"
+  },
+  {
+    "slug": "natsumes-book-of-friends",
+    "titleJa": "夏目友人帳",
+    "titleRomaji": "Natsume Yuujinchou",
+    "titleEn": "Natsume's Book of Friends",
+    "synopsisVi": "",
+    "genre": "Kỳ ảo",
+    "estimatedJlpt": [],
+    "narrativeType": "MIXED",
+    "priority": "C",
+    "candidateChannels": [],
+    "sourceEvidence": [],
+    "verificationStatus": "DISCOVERED"
+  },
+  {
+    "slug": "frieren",
+    "titleJa": "葬送のフリーレン",
+    "titleRomaji": "Sousou no Furiiren",
+    "titleEn": "Frieren",
+    "synopsisVi": "",
+    "genre": "Kỳ ảo",
+    "estimatedJlpt": [],
+    "narrativeType": "SERIALIZED",
+    "priority": "C",
+    "candidateChannels": [],
+    "sourceEvidence": [],
+    "verificationStatus": "DISCOVERED"
+  },
+  {
+    "slug": "spy-x-family",
+    "titleJa": "SPY×FAMILY",
+    "titleRomaji": "Supai Famirii",
+    "titleEn": "Spy x Family",
+    "synopsisVi": "",
+    "genre": "Hài",
+    "estimatedJlpt": [],
+    "narrativeType": "MIXED",
+    "priority": "C",
+    "candidateChannels": [],
+    "sourceEvidence": [],
+    "verificationStatus": "DISCOVERED"
+  },
+  {
+    "slug": "the-apothecary-diaries",
+    "titleJa": "薬屋のひとりごと",
+    "titleRomaji": "Kusuriya no Hitorigoto",
+    "titleEn": "The Apothecary Diaries",
+    "synopsisVi": "",
+    "genre": "Trinh thám",
+    "estimatedJlpt": [],
+    "narrativeType": "MIXED",
+    "priority": "C",
+    "candidateChannels": [],
+    "sourceEvidence": [],
+    "verificationStatus": "DISCOVERED"
+  },
+  {
+    "slug": "violet-evergarden",
+    "titleJa": "ヴァイオレット・エヴァーガーデン",
+    "titleRomaji": "Vaioretto Evaagaaden",
+    "titleEn": "Violet Evergarden",
+    "synopsisVi": "",
+    "genre": "Chính kịch",
+    "estimatedJlpt": [],
+    "narrativeType": "MIXED",
+    "priority": "C",
+    "candidateChannels": [],
+    "sourceEvidence": [],
+    "verificationStatus": "DISCOVERED"
+  },
+  {
+    "slug": "space-brothers",
+    "titleJa": "宇宙兄弟",
+    "titleRomaji": "Uchuu Kyoudai",
+    "titleEn": "Space Brothers",
+    "synopsisVi": "",
+    "genre": "Khoa học viễn tưởng",
+    "estimatedJlpt": [],
+    "narrativeType": "SERIALIZED",
+    "priority": "C",
+    "candidateChannels": [],
+    "sourceEvidence": [],
+    "verificationStatus": "DISCOVERED"
+  },
+  {
+    "slug": "dr-stone",
+    "titleJa": "Dr.STONE",
+    "titleRomaji": "Dokutaa Sutoon",
+    "titleEn": "Dr. Stone",
+    "synopsisVi": "",
+    "genre": "Khoa học viễn tưởng",
+    "estimatedJlpt": [],
+    "narrativeType": "SERIALIZED",
+    "priority": "C",
+    "candidateChannels": [],
+    "sourceEvidence": [],
+    "verificationStatus": "DISCOVERED"
+  },
+  {
+    "slug": "cells-at-work",
+    "titleJa": "はたらく細胞",
+    "titleRomaji": "Hataraku Saibou",
+    "titleEn": "Cells at Work!",
+    "synopsisVi": "",
+    "genre": "Giáo dục",
+    "estimatedJlpt": [],
+    "narrativeType": "EPISODIC",
+    "priority": "C",
+    "candidateChannels": [],
+    "sourceEvidence": [],
+    "verificationStatus": "DISCOVERED"
+  },
+  {
+    "slug": "rilakkuma-2026",
+    "titleJa": "リラックマ",
+    "titleRomaji": "Rirakkuma",
+    "titleEn": "Rilakkuma",
+    "synopsisVi": "Những chuyến đi ngắn của Rilakkuma và các bạn, có lời dẫn tiếng Nhật.",
+    "genre": "Đời thường",
+    "estimatedJlpt": [
+      "N4"
+    ],
+    "narrativeType": "EPISODIC",
+    "priority": "A",
+    "candidateChannels": [
+      "https://www.youtube.com/@aniplex"
+    ],
+    "sourceEvidence": [
+      "https://www.rilakkuma-anime.com/",
+      "https://www.youtube.com/watch?v=-e3Wy6QWn5I"
+    ],
+    "verificationStatus": "VERIFIED"
+  }
+]

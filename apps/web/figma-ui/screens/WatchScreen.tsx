@@ -12,6 +12,7 @@ import { TvIcons } from "./watch-icons";
 import { EmptyState, Skeleton } from "../components/DesignSystem";
 import type { AppState, WatchTarget } from "../components/appState";
 import { PlayerControls, YouTubePlayer } from "../components/YouTubePlayer";
+import { LicensedMediaPlayer } from "../components/LicensedMediaPlayer";
 import type { RubySegment, TranscriptItem } from "../data/mockData";
 import { ApiError, endpoints, errorMessage, type ApiDictionary } from "../lib/api";
 import { useAsync } from "../lib/hooks";
@@ -160,7 +161,7 @@ CueText.displayName = "CueText";
 const PlayIcon = () => <TvIcons.Play />;
 
 const TranscriptCue = React.memo(function TranscriptCue({
-  item, index, color, active, saved, handlers, highlight, onSeek, onSave, onAsk,
+  item, index, color, active, saved, handlers, highlight, onSeek, sourceLink, onSave, onAsk,
 }: {
   item: TranscriptItem;
   index: number;
@@ -169,7 +170,8 @@ const TranscriptCue = React.memo(function TranscriptCue({
   saved: boolean;
   handlers: WordHandlers;
   highlight?: string;
-  onSeek: (index: number) => void;
+  onSeek?: (index: number) => void;
+  sourceLink?: string;
   onSave: (item: TranscriptItem) => void;
   onAsk: (item: TranscriptItem) => void;
 }) {
@@ -179,7 +181,7 @@ const TranscriptCue = React.memo(function TranscriptCue({
       aria-current={active || undefined}
       className={`tv-cue${active ? " active" : ""}${color === NONSPEECH_COLOR ? " nonspeech" : ""}`}
     >
-      <button
+      {onSeek ? <button
         type="button"
         className="tv-play"
         style={{ backgroundColor: color ?? SPEAKER_FALLBACK }}
@@ -188,7 +190,9 @@ const TranscriptCue = React.memo(function TranscriptCue({
         aria-label={`Phát câu ${index + 1} từ ${item.startTime}`}
       >
         <PlayIcon />
-      </button>
+      </button> : sourceLink ? (
+        <a href={sourceLink} target="_blank" rel="noreferrer">{item.startTime}</a>
+      ) : <span>{item.startTime}</span>}
       <div>
         <div className="ja"><CueText item={item} color={color} handlers={handlers} highlight={highlight} /></div>
         {item.vi && <div className="tr">{item.vi}</div>}
@@ -213,7 +217,7 @@ const TranscriptCue = React.memo(function TranscriptCue({
 });
 
 const TranscriptCues = React.memo(function TranscriptCues({
-  transcript, episodeId, activeIndex, savedKeys, speakerColor, handlers, highlight, onSeek, onSave, onAsk,
+  transcript, episodeId, activeIndex, savedKeys, speakerColor, handlers, highlight, onSeek, externalTime, onSave, onAsk,
 }: {
   transcript: TranscriptItem[];
   episodeId: string;
@@ -222,7 +226,8 @@ const TranscriptCues = React.memo(function TranscriptCues({
   speakerColor: Record<string, string>;
   handlers: WordHandlers;
   highlight?: string;
-  onSeek: (index: number) => void;
+  onSeek?: (index: number) => void;
+  externalTime?: (seconds: number) => string | undefined;
   onSave: (item: TranscriptItem) => void;
   onAsk: (item: TranscriptItem) => void;
 }) {
@@ -237,6 +242,7 @@ const TranscriptCues = React.memo(function TranscriptCues({
       handlers={handlers}
       highlight={highlight && item.words?.[highlight] ? highlight : undefined}
       onSeek={onSeek}
+      sourceLink={externalTime?.(item.seconds)}
       onSave={onSave}
       onAsk={onAsk}
     />
@@ -289,6 +295,11 @@ const WatchInner: React.FC<{ state: AppState; target: WatchTarget; isMobile: boo
     () => (detail.data ? detail.data.cues.map(toTranscript) : []),
     [detail.data],
   );
+  const externalMedia = detail.data?.externalMedia;
+  const licensedPlayable = !!externalMedia && detail.data?.videoStatus === "VIDEO_PLAYABLE";
+  const externalTime = (seconds: number) => externalMedia
+    ? `${externalMedia.url}#t=${(detail.data?.startSeconds ?? 0) + seconds}`
+    : detail.data?.youtubeUrl?.replace(/&t=\d+s$/, `&t=${Math.floor((detail.data.startSeconds ?? 0) + seconds)}s`);
   const speakerColor = useMemo(() => {
     const map: Record<string, string> = {};
     for (const cue of detail.data?.cues ?? []) {
@@ -687,7 +698,7 @@ const WatchInner: React.FC<{ state: AppState; target: WatchTarget; isMobile: boo
     </div>
   );
 
-  const episodes = siblings.data?.episodes ?? [];
+  const episodes = siblings.data?.episodes.filter((item) => item.videoStatus === "VIDEO_PLAYABLE") ?? [];
   const episodeCount = seriesSlug ? episodes.length || 1 : 1;
   const analysis = active ?? transcript[0];
 
@@ -700,10 +711,12 @@ const WatchInner: React.FC<{ state: AppState; target: WatchTarget; isMobile: boo
       <div className={`tv-grid${S.panel ? "" : " panel-off"}`}>
         <section className="tv-main" ref={mainRef}>
           <div className="tv-player">
-            {ready && detail.data ? (
+            {ready && detail.data?.youtubeId ? (
               <YouTubePlayer
                 videoId={detail.data.youtubeId}
                 startSeconds={startSeconds}
+                segmentStart={detail.data.startSeconds}
+                segmentEnd={detail.data.endSeconds}
                 nativeControls
                 onReady={(controls, duration) => {
                   controlsRef.current = controls;
@@ -715,16 +728,50 @@ const WatchInner: React.FC<{ state: AppState; target: WatchTarget; isMobile: boo
                 onPlayingChange={setPlaying}
                 onError={setPlayerError}
               />
+            ) : ready && detail.data && externalMedia && licensedPlayable ? (
+              <LicensedMediaPlayer url={externalMedia.url} startSeconds={startSeconds}
+                segmentStart={detail.data.startSeconds} segmentEnd={detail.data.endSeconds}
+                onReady={(controls, duration) => {
+                  controlsRef.current = controls;
+                  setPlayerReady(true);
+                  setPlayerDuration(duration);
+                }}
+                onTime={setTime} onPlayingChange={setPlaying} onError={setPlayerError} />
+            ) : detail.data && !detail.data.youtubeId ? (
+              <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-white">
+                <p>Chế độ đọc phụ đề. Không có đồng bộ video tự động.</p>
+                {detail.data.youtubeUrl &&
+                  <a href={detail.data.youtubeUrl} target="_blank" rel="noreferrer">Mở video trên YouTube</a>}
+                {externalMedia && (
+                  <>
+                    <a className="underline" href={externalTime(0)} target="_blank" rel="noreferrer">Mở video nguồn</a>
+                    <p className="max-w-lg px-4 text-center text-xs">{externalMedia.attribution}{" "}
+                      <a className="underline" href={externalMedia.licenseUrl}>Giấy phép Creative Commons</a>
+                    </p>
+                  </>
+                )}
+              </div>
             ) : (
               <Skeleton className="absolute inset-0 h-full w-full rounded-none" />
             )}
             {playerError && (
               <p role="alert" className="tv-player-error">
                 {playerError}
+                {detail.data?.youtubeUrl && <> <a href={detail.data.youtubeUrl}>Mở trên YouTube</a></>}
               </p>
             )}
             {S.subMode === "overlay" && shown && <div className="tv-overlay">{lineFor(shown)}</div>}
           </div>
+          {externalMedia && licensedPlayable && (
+            <p className="py-2 text-xs text-muted">{externalMedia.attribution}{" "}
+              <a className="underline" href={externalMedia.licenseUrl}>Giấy phép Creative Commons</a>
+            </p>
+          )}
+          {detail.data?.subtitleStatus !== "SUBTITLE_READY" && detail.data && (
+            <p className="text-sm text-muted py-2">
+              {detail.data.subtitleStatus === "SUBTITLE_PENDING" ? "Đang chuẩn bị phụ đề học tập." : "Chưa có phụ đề học tập."}
+            </p>
+          )}
 
           {(S.subMode === "box" || hint) && (
             <div className="tv-subbox">
@@ -932,7 +979,8 @@ const WatchInner: React.FC<{ state: AppState; target: WatchTarget; isMobile: boo
                   speakerColor={speakerColor}
                   handlers={handlers}
                   highlight={popup?.key}
-                  onSeek={seekToCue}
+                  onSeek={detail.data?.youtubeId || licensedPlayable ? seekToCue : undefined}
+                  externalTime={detail.data?.youtubeId || licensedPlayable ? undefined : externalTime}
                   onSave={saveCue}
                   onAsk={askCue}
                 />

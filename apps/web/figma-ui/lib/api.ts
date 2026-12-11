@@ -92,6 +92,17 @@ export interface ApiEpisode {
   title: string;
   visibility: Visibility;
   episodeNumber: number | null;
+  seasonNumber: number;
+  sourceUrl: string | null;
+  youtubeUrl: string | null;
+  startSeconds: number;
+  endSeconds: number | null;
+  videoStatus: "VIDEO_PLAYABLE" | "VIDEO_EXTERNAL_ONLY" | "VIDEO_PENDING_VERIFICATION" | "VIDEO_UNAVAILABLE";
+  releaseStatus?: string | null;
+  subtitleStatus: "SUBTITLE_READY" | "SUBTITLE_PENDING" | "SUBTITLE_NOT_AVAILABLE";
+  canReadTranscript: boolean;
+  externalMedia?: { url: string; attribution: string; licenseUrl: string } | null;
+  learningPriority?: "HIGH" | "MEDIUM" | "LOW";
   seriesTitle: string | null;
   seriesSlug: string | null;
   channelName: string | null;
@@ -103,13 +114,20 @@ export interface ApiEpisode {
 }
 
 export interface ApiSeries {
+  youtubePlaylistId?: string | null;
   id: string;
   slug: string;
   title: string;
+  titleRomaji: string | null;
+  titleEn: string | null;
+  animeNarrative: "SERIALIZED" | "EPISODIC" | "MIXED" | null;
+  animeJlpt: string[];
+  availability?: ApiEpisode["videoStatus"];
+  sourceUrl: string | null;
   language: string;
   level: string | null;
   genre: string | null;
-  channel: { name: string } | null;
+  channel: { id: string; name: string } | null;
   description: string | null;
   episodeCount: number;
   thumbnailUrl: string | null;
@@ -146,8 +164,8 @@ export interface ApiCue {
   level?: string;
 }
 export interface ApiEpisodeDetail extends ApiEpisode {
-  youtubeId: string;
-  revisionId: string;
+  youtubeId: string | null;
+  revisionId: string | null;
   cues: ApiCue[];
 }
 

@@ -79,6 +79,24 @@ model Channel {
   @@map("channels")
 }
 
+enum AnimeNarrative {
+  SERIALIZED
+  EPISODIC
+  MIXED
+}
+
+enum AnimeStatus {
+  DISCOVERED
+  PENDING_VERIFICATION
+  VERIFIED
+  PENDING_EDITORIAL
+  PUBLISHED
+  EXPIRED
+  UNAVAILABLE
+  EXTERNAL_ONLY
+  REJECTED
+}
+
 model Series {
   id          String    @id @default(uuid()) @db.Uuid
   slug        String    @unique
@@ -87,6 +105,11 @@ model Series {
   language    String    @default("ja")
   level       String?
   genre       String?
+  titleRomaji String? @map("title_romaji")
+  titleEn     String? @map("title_en")
+  youtubePlaylistId String? @map("youtube_playlist_id")
+  animeNarrative AnimeNarrative? @map("anime_narrative")
+  animeJlpt JlptLevel[] @default([]) @map("anime_jlpt")
   channelId   String?   @map("channel_id") @db.Uuid
   channel     Channel?  @relation(fields: [channelId], references: [id])
   episodes    Episode[]
@@ -106,6 +129,14 @@ model Episode {
   channelId          String? @map("channel_id") @db.Uuid
   channel            Channel? @relation(fields: [channelId], references: [id])
   episodeNumber      Int? @map("episode_number")
+  seasonNumber       Int @default(1) @map("season_number")
+  startSeconds       Int @default(0) @map("start_seconds")
+  endSeconds         Int? @map("end_seconds")
+  animeStatus        AnimeStatus? @map("anime_status")
+  animeVerifiedUntil DateTime? @map("anime_verified_until")
+  animeExpiresAt     DateTime? @map("anime_expires_at")
+  animeEvidence      Json? @map("anime_evidence")
+  animeTranscriptRights Json? @map("anime_transcript_rights")
   durationMs         Int? @map("duration_ms")
   level              String?
   genre              String?
@@ -119,8 +150,9 @@ model Episode {
   checkpoints        Checkpoint[]
   speakers           Speaker[]
   subtitleCues       SubtitleCue[]
+  transcriptIngest   TranscriptIngest?
 
-  @@unique([seriesId, episodeNumber])
+  @@unique([seriesId, seasonNumber, episodeNumber])
   @@index([channelId])
   @@map("episodes")
 }
@@ -161,6 +193,8 @@ model SubtitleRevision {
   authorId         String? @map("author_id") @db.Uuid
   author           Account? @relation(fields: [authorId], references: [id], onDelete: SetNull)
   legacyCues       Json @default("[]") @map("cues")
+  provenance       Json?
+  independentRead  Boolean @default(false) @map("independent_read")
   lines            SubtitleLine[]
   nlpStatus        NlpStatus @default(PENDING) @map("nlp_status")
   nextDispatchAt   DateTime @default(now()) @map("next_dispatch_at")
@@ -169,6 +203,33 @@ model SubtitleRevision {
   @@index([nlpStatus, nextDispatchAt])
   @@unique([episodeId, id])
   @@map("subtitle_revisions")
+}
+
+enum TranscriptImportStatus {
+  NOT_CHECKED
+  CAPTIONS_DETECTED
+  IMPORT_AUTHORIZED
+  IMPORTED
+  NEEDS_PERMISSION
+  NO_CAPTIONS
+  IMPORT_FAILED
+  REVIEW_REQUIRED
+  PUBLISHED
+}
+
+model TranscriptIngest {
+  episodeId String @id @map("episode_id") @db.Uuid
+  episode Episode @relation(fields: [episodeId], references: [id], onDelete: Cascade)
+  status TranscriptImportStatus @default(NOT_CHECKED)
+  discovery Json?
+  job Json?
+  attempts Int @default(0)
+  nextAttemptAt DateTime @default(now()) @map("next_attempt_at")
+  lastError String? @map("last_error")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@index([status, nextAttemptAt])
+  @@map("transcript_ingest")
 }
 
 model SubtitleLine {

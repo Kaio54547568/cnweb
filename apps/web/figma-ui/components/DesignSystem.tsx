@@ -987,7 +987,7 @@ export const ContentCard: React.FC<{
       <button
         type="button"
         onClick={() => onWatch(series)}
-        aria-label={`Xem các tập của series ${series.title}`}
+        aria-label={`Xem thông tin series ${series.title}`}
         className="relative block aspect-video w-full bg-canvas overflow-hidden text-left cursor-pointer"
       >
         <Thumb src={series.thumbnail} />
@@ -1003,7 +1003,7 @@ export const ContentCard: React.FC<{
         )}
         <span className="absolute inset-0 flex items-center justify-center bg-black/25 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity">
           <span className="kotoba-glass-control w-11 h-11 rounded-full bg-black/40 border border-white/40 text-white flex items-center justify-center">
-            <Play className="w-5 h-5 fill-current ml-0.5" />
+            {series.episodeCount === 0 ? <span aria-hidden="true">i</span> : <Play className="w-5 h-5 fill-current ml-0.5" />}
           </span>
         </span>
         {started && (
@@ -1093,10 +1093,9 @@ export const EpisodeRow: React.FC<{
         <div className="min-w-0 flex-1">
           <p className="text-xs text-muted">
             {[
-              episode.number > 0 ? `Tập ${episode.number}` : "Tập lẻ",
+              episode.number > 0 ? `Tập ${episode.number}` : episode.seriesTitle ? undefined : "Tập lẻ",
               episode.level,
               episode.seriesTitle,
-              episode.visibility === "SAMPLE" ? "Xem thử" : undefined,
             ]
               .filter(Boolean)
               .join(" · ")}

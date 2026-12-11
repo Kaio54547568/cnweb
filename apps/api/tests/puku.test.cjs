@@ -2,6 +2,7 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 const { Puku } = require('../dist/puku/puku.js');
 const { ApiProblem } = require('../dist/http.js');
+const { readableEpisodes } = require('../dist/catalog/access.js');
 
 const episodeId = '00000000-0000-4000-8000-000000000001';
 const cueId = '00000000-0000-4000-8000-000000000002';
@@ -38,10 +39,12 @@ test('Puku requires a session for language questions and validates context IDs',
 
 test('Puku looks up the published cue and forwards only its learning context to Gemini', async (t) => {
   configureGemini(t);
+  const now = new Date('2026-12-11T00:00:00Z');
+  t.mock.timers.enable({ apis: ['Date'], now });
   const rateChecks = [];
   const puku = service({
     db: { episode: { findFirst: async (query) => {
-      assert.deepEqual(query.where, { id: episodeId, publishedId: { not: null } });
+      assert.deepEqual(query.where, { id: episodeId, ...readableEpisodes(true) });
       assert.equal(query.select.published.select.lines.where.cueId, cueId);
       return { published: { lines: [{ text: '魚を食べる。', translationVi: 'Ăn cá.' }] } };
     } } },

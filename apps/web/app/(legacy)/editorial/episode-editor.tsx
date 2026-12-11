@@ -1,10 +1,14 @@
 'use client';
 
 import { useState, type FormEvent } from 'react';
+import { YouTubePlayer } from '../../../figma-ui/components/YouTubePlayer';
 
 type Episode = { id: string; title: string; visibility: 'SAMPLE' | 'MEMBER';
   publishedId: string | null; seriesId: string | null; episodeNumber: number | null; channelId: string | null;
-  durationMs?: number | null; level?: string | null; genre?: string | null };
+  durationMs?: number | null; level?: string | null; genre?: string | null;
+  animeStatus?: string | null; animeVerifiedUntil?: string | null; seasonNumber?: number; youtubeId?: string;
+  animeEvidence?: { reason?: string; checkedAt?: string; method?: string; evidence?: { channelId?: string } };
+  transcriptIngest?: { status: string; attempts: number; lastError: string | null } | null };
 type EpisodePage = { episodes: Episode[]; page: number; hasMore: boolean };
 type Channel = { id: string; name: string };
 type Series = { id: string; title: string; slug: string; level: string | null; genre: string | null;
@@ -18,6 +22,37 @@ type Revision = { id: string; nlpStatus: string };
 type Draft = Revision & { cues: Cue[] };
 type Format = 'srt' | 'vtt' | 'json';
 const base = '/api/v1/editorial';
+
+function EmbedCheck({ videoId, evidence }: { videoId: string; evidence: Episode['animeEvidence'] }) {
+  const [opened, setOpened] = useState(false);
+  const [time, setTime] = useState(0);
+  const [duration, setDuration] = useState(0);
+  const [error, setError] = useState('');
+  const [code, setCode] = useState<number>();
+  return (
+    <div className="my-3 space-y-2">
+      <p>ID {videoId}{evidence?.evidence?.channelId && ` · Kênh ${evidence.evidence.channelId}`}</p>
+      <a href={`https://www.youtube.com/watch?v=${videoId}`} target="_blank" rel="noreferrer">Kiểm tra phát trực tiếp trên YouTube</a>
+      {evidence?.checkedAt && <p>Kiểm chứng đã lưu {new Date(evidence.checkedAt).toLocaleString('vi-VN')} · {evidence.reason}</p>}
+      <button type="button" onClick={() => setOpened(!opened)}>{opened ? 'Đóng kiểm tra' : 'Kiểm tra IFrame'}</button>
+      {opened && (
+        <>
+          <div className="relative aspect-video max-w-2xl">
+            <YouTubePlayer videoId={videoId} autoplay={false} nativeControls
+              onReady={(_, length) => setDuration(length)} onDuration={setDuration}
+              onTime={setTime} onPlayingChange={() => undefined} onError={(message, playerCode) => {
+                setError(message);
+                setCode(playerCode);
+              }} />
+          </div>
+          <p>Vị trí {Math.floor(time)} / {Math.round(duration)} giây. Ghi nhận kết quả từ trình duyệt tại Việt Nam.</p>
+          {error && <p role="alert">{code && `IFrame ${code} · `}{error}
+            {(code === 101 || code === 150) && ' Đối chiếu thông báo YouTube và thử phát trực tiếp để xác định nguyên nhân.'}</p>}
+        </>
+      )}
+    </div>
+  );
+}
 // Bản nháp gửi lại mà thiếu grammarNote/level sẽ bị xóa giá trị cũ, nên luôn giữ cả hai.
 const editableCue = ({ id, startMs, endMs, text, translation, speakerId, grammarNote, level }: Cue): Cue => ({
   id, startMs, endMs, text, translation: translation.trim(), speakerId,
@@ -525,6 +560,17 @@ export function EpisodeEditor({ initialPage, initialSeries, initialChannels }: {
           <p>{current.publishedId ? 'Đã xuất bản.' : 'Chưa xuất bản.'}{' '}
             {current.publishedId && <a href={'/api/v1/preview?episode=' + episodeId}>Xem bản công khai</a>}
           </p>
+          {current.animeStatus && (
+            <p className="text-sm">
+              Mùa {current.seasonNumber ?? 1} · Kiểm chứng anime {current.animeStatus}
+              {current.animeVerifiedUntil && ` · Hiệu lực đến ${new Date(current.animeVerifiedUntil).toLocaleString('vi-VN')}`}
+            </p>
+          )}
+          {current.youtubeId && /^[\w-]{11}$/.test(current.youtubeId) &&
+            <EmbedCheck key={current.id} videoId={current.youtubeId} evidence={current.animeEvidence} />}
+          {current.transcriptIngest && <p>Hàng chờ phụ đề {current.transcriptIngest.status} · {current.transcriptIngest.attempts} lần thử
+            {current.transcriptIngest.lastError && ` · ${current.transcriptIngest.lastError}`}</p>}
+          <a href="/editorial/local-audio" className="underline">Thử ghi audio từ tệp local được cấp quyền</a>
           <p>
             <button type="button" onClick={() => { if (confirmDiscard()) void run(reloadDraft); }}>Tải lại bản nháp</button>{' '}
             <button type="button" disabled={!draft} onClick={downloadDraft}>Tải JSON bản đã lưu</button>{' '}

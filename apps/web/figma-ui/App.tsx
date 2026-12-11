@@ -7,7 +7,7 @@ import { ScreenViewport } from "./components/MVPScreens";
 import { PukuChat, type PukuTarget } from "./components/puku-chat";
 import type { AppState, ScreenId, WatchTarget } from "./components/appState";
 import { ApiBookmarkBody, ApiBookmarkSummary, ApiCheckpoint, ApiError, ApiMe, endpoints, errorMessage } from "./lib/api";
-import { cueKey, wordKey } from "./lib/mappers";
+import { cueKey, toEpisode, wordKey } from "./lib/mappers";
 
 const WireframesWorkspace = dynamic(() =>
   import("./wireframes/WireframesWorkspace").then((module) => module.WireframesWorkspace),
@@ -116,6 +116,25 @@ export default function App() {
     setScreen("Watch");
     window.scrollTo({ top: 0 });
   }, []);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const episodeId = params.get("episode");
+    const seriesSlug = params.get("series");
+    if (!episodeId && seriesSlug && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(seriesSlug)) {
+      setSeriesFilter(seriesSlug);
+      navigate("Library");
+      return;
+    }
+    if (!episodeId || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(episodeId)) return;
+    const controller = new AbortController();
+    void endpoints.episode(episodeId, controller.signal).then((episode) => {
+      if (!controller.signal.aborted) openEpisode(toEpisode(episode));
+    }).catch((error: unknown) => {
+      if (!controller.signal.aborted) fail(error);
+    });
+    return () => controller.abort();
+  }, [fail, navigate, openEpisode]);
 
   /* ------------------------------ Hồ sơ, Sổ tay ------------------------------ */
   const [profile, setProfile] = useState<ApiMe | null>(null);
