@@ -5,6 +5,7 @@ import { clientKey } from '@/lib/login-rate';
 const uuid = '[a-f\\d]{8}-(?:[a-f\\d]{4}-){3}[a-f\\d]{12}';
 const episode = new RegExp('^/episodes/' + uuid + '$', 'i');
 const seriesMetadata = new RegExp('^/editorial/series/' + uuid + '$', 'i');
+const transcriptImport = new RegExp('^/editorial/imports/' + uuid + '(?:/(discover|queue|retry|transcript-rights))?$', 'i');
 const editorial = new RegExp('^/editorial/episodes/' + uuid + '/(draft|publish|approval|visibility|publication|grouping|speakers)$', 'i');
 const seriesDetail = /^\/series\/[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const checkpoint = new RegExp('^/learning/checkpoints/' + uuid + '$', 'i');
@@ -49,6 +50,13 @@ function allowed(path: string, method: string): boolean {
   if (bookmark.test(path)) return method === 'DELETE';
   if (['/editorial/episodes', '/editorial/channels', '/editorial/series'].includes(path)) {
     return method === 'GET' || method === 'POST';
+  }
+  if (path === '/editorial/imports') return method === 'POST';
+  const importMatch = transcriptImport.exec(path);
+  if (importMatch) {
+    const step = importMatch[1];
+    if (!step) return method === 'GET';
+    return step === 'transcript-rights' ? method === 'PUT' : method === 'POST';
   }
   const action = editorial.exec(path)?.[1];
   if (action === 'draft') return method === 'GET' || method === 'PUT';

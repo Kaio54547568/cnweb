@@ -3,7 +3,9 @@ import { NlpStatus } from '@prisma/client';
 import { Job, Queue, Worker } from 'bullmq';
 import { redisConnection } from '../config';
 import { Database, DatabaseModule } from '../database';
+import { Editorial } from './editorial';
 import { Furigana } from './furigana';
+import { TranscriptImportWorker, TranscriptIngestService } from './transcript-ingest';
 
 const queueName = 'subtitle-enrichment';
 const jobName = 'furigana';
@@ -129,5 +131,9 @@ export class EditorialWorker implements BeforeApplicationShutdown {
   }
 }
 
-@Module({ imports: [DatabaseModule], providers: [Furigana, EditorialWorker], exports: [EditorialWorker] })
+@Module({
+  imports: [DatabaseModule],
+  providers: [Furigana, EditorialWorker, Editorial, TranscriptIngestService, TranscriptImportWorker],
+  exports: [EditorialWorker, TranscriptImportWorker],
+})
 export class EditorialWorkerModule {}

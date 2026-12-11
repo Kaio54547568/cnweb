@@ -13,6 +13,7 @@
     "test:puku": "node --test tests/puku.test.cjs",
     "test:study-api": "node --test tests/study-api.test.cjs",
     "test:anime": "node --test tests/anime-catalog.test.cjs",
+    "test:ingest": "node --test tests/transcript-ingest.test.cjs",
     "anime:catalog": "node dist/anime-catalog.js",
     "transcript:batch": "node dist/transcript-import.js",
     "start:api": "node dist/api.js",

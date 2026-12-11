@@ -228,6 +228,8 @@ model TranscriptIngest {
   attempts Int @default(0)
   nextAttemptAt DateTime @default(now()) @map("next_attempt_at")
   lastError String? @map("last_error")
+  requestedById String? @map("requested_by") @db.Uuid
+  requestId String? @map("request_id")
   updatedAt DateTime @updatedAt @map("updated_at")
 
   @@index([status, nextAttemptAt])

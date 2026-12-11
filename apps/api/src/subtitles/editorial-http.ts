@@ -10,6 +10,8 @@ import { EditorGuard, IdentityModule } from '../identity/identity';
 import type { EditorRequest } from '../identity/identity';
 import { Editorial } from './editorial';
 import { RateLimit, RateLimitModule } from '../rate-limit';
+import { ApiProblem } from '../http';
+import { TranscriptIngestService, watchUrl, youtubeIdFromUrl } from './transcript-ingest';
 
 @ApiTags('Editorial')
 @ApiBearerAuth()
@@ -127,6 +129,76 @@ class MetadataController {
   }
 }
 
+@ApiTags('Editorial')
+@ApiBearerAuth()
+@UseGuards(EditorGuard)
+@Controller('editorial/imports')
+class ImportsController {
+  constructor(private readonly editorial: Editorial, private readonly ingest: TranscriptIngestService,
+    private readonly limit: RateLimit) {}
+
+  /** Starts an import from a YouTube link: creates the episode when needed and checks which Japanese captions exist. */
+  @Post()
+  @ApiBody({ schema: { example: { youtubeUrl: 'https://www.youtube.com/watch?v=M7lc1UVf-VE', title: 'Tập mẫu' } } })
+  async start(@Body() body: unknown, @Req() request: EditorRequest, @Res({ passthrough: true }) response: Response) {
+    await this.limit.check('transcript_import', request.actor.id, 20, 60, true);
+    const input = (body && typeof body === 'object' ? body : {}) as Record<string, unknown>;
+    const youtubeId = youtubeIdFromUrl(input.youtubeUrl);
+    if (!youtubeId) throw new ApiProblem(400, 'INVALID_IMPORT', 'Supply a YouTube link to a single video');
+    const requestId: string = response.locals.requestId;
+    const episode = await this.editorial.createEpisode({ ...input, youtubeId }, request.actor.id, requestId);
+    response.status(201);
+    return { episode, import: await this.ingest.discoverEpisode(episode.id, { by: request.actor.id, requestId }),
+      watchUrl: watchUrl(youtubeId) };
+  }
+
+  @Get(':episodeId')
+  async status(@Param('episodeId', ParseUUIDPipe) episodeId: string) {
+    return { import: await this.ingest.summary(episodeId) };
+  }
+
+  /** Checks YouTube again for caption tracks, for example after the video owner added captions. */
+  @Post(':episodeId/discover')
+  @HttpCode(200)
+  async discover(@Param('episodeId', ParseUUIDPipe) episodeId: string, @Req() request: EditorRequest,
+    @Res({ passthrough: true }) response: Response) {
+    await this.limit.check('transcript_import', request.actor.id, 20, 60, true);
+    return { import: await this.ingest.discoverEpisode(episodeId,
+      { by: request.actor.id, requestId: response.locals.requestId }) };
+  }
+
+  /** Queues the import job. The worker turns it into a draft; the editor reviews it before approval. */
+  @Post(':episodeId/queue')
+  @HttpCode(202)
+  @ApiBody({ schema: { example: { sourceType: 'YOUTUBE', sourceUrl: 'https://www.youtube.com/watch?v=M7lc1UVf-VE',
+    rightsUrl: 'https://example.com/permission', language: 'ja', timeline: 'episode', format: 'vtt' } } })
+  async queue(@Param('episodeId', ParseUUIDPipe) episodeId: string, @Body() body: unknown,
+    @Req() request: EditorRequest, @Res({ passthrough: true }) response: Response) {
+    await this.limit.check('transcript_import', request.actor.id, 20, 60, true);
+    await this.ingest.queue(episodeId, body, { local: false,
+      requester: { by: request.actor.id, requestId: response.locals.requestId } });
+    return { import: await this.ingest.summary(episodeId) };
+  }
+
+  @Post(':episodeId/retry')
+  @HttpCode(202)
+  async retry(@Param('episodeId', ParseUUIDPipe) episodeId: string) {
+    if (!await this.ingest.retry(episodeId)) {
+      throw new ApiProblem(409, 'NOTHING_TO_RETRY', 'Only a failed or permission-blocked import can be retried');
+    }
+    return { import: await this.ingest.summary(episodeId) };
+  }
+
+  /** Records who may use the transcript and its translation for exactly this draft (needed to publish anime). */
+  @Put(':episodeId/transcript-rights')
+  @ApiBody({ schema: { type: 'object', required: ['draftId', 'transcriptSource', 'translationSource', 'permissionSource'],
+    properties: { draftId: { type: 'string', format: 'uuid' }, transcriptSource: { type: 'string', format: 'uri' },
+      translationSource: { type: 'string', format: 'uri' }, permissionSource: { type: 'string', format: 'uri' } } } })
+  rights(@Param('episodeId', ParseUUIDPipe) episodeId: string, @Body() body: unknown, @Req() request: EditorRequest) {
+    return this.ingest.rights(episodeId, body, request.actor.id);
+  }
+}
+
 @Controller('preview')
 class PreviewController {
   @Get()
@@ -145,7 +217,7 @@ class PreviewController {
 
 @Module({
   imports: [DatabaseModule, IdentityModule, RateLimitModule],
-  controllers: [EditorialController, MetadataController, PreviewController],
-  providers: [Editorial, CatalogMetadata],
+  controllers: [EditorialController, ImportsController, MetadataController, PreviewController],
+  providers: [Editorial, CatalogMetadata, TranscriptIngestService],
 })
 export class EditorialModule {}
