@@ -1,6 +1,7 @@
 import { ArrowUp, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent, KeyboardEvent } from "react";
+import Markdown from "react-markdown";
 import { GlassLayer, type GlassOptics } from "@/components/liquid-glass";
 import type { PukuContext, PukuReply, PukuRequest, PukuTurn } from "../../../../packages/shared/puku";
 import { ApiError, api, errorMessage } from "../lib/api";
@@ -13,6 +14,7 @@ export interface PukuTarget {
 }
 
 const suggestions = ["Làm sao để lưu từ vào Sổ tay?", "Làm sao để nghe lại một câu?"];
+const answerElements = ["p", "strong", "em", "h3", "ul", "ol", "li", "br", "code"];
 const pukuGlassOptics: GlassOptics = {
   dark: { tint: 0.28, tintColor: "#6f7a92", borderColor: "#dce8ff", borderAlpha: 0.56 },
 };
@@ -138,8 +140,12 @@ function PukuThread({ open, target, signedIn, onClose, onLogin }: Omit<PukuChatP
               {suggestions.map((question) => <button type="button" key={question} onClick={() => void send(question)}>{question}</button>)}
             </div>
           )}
-          {messages.map(({ role, text }, index) => (
-            <p key={index} className={`puku-message puku-${role}`}>{text}</p>
+          {messages.map(({ role, text }, index) => role === "assistant" ? (
+            <div key={index} className="puku-message puku-assistant puku-answer">
+              <Markdown allowedElements={answerElements} skipHtml unwrapDisallowed>{text}</Markdown>
+            </div>
+          ) : (
+            <p key={index} className="puku-message puku-user">{text}</p>
           ))}
           {pending && <>
             <p className="puku-message puku-user">{pending}</p>

@@ -113,6 +113,13 @@
   line-height: 1.5;
 }
 .puku-user { justify-self: end; background: var(--glass-elevated); }
+.puku-answer { white-space: normal; }
+.puku-answer > * + * { margin-top: .5em; }
+.puku-answer :is(h3, strong) { font-weight: 700; }
+.puku-answer :is(ul, ol) { padding-inline-start: 1.35em; }
+.puku-answer ul { list-style: disc; }
+.puku-answer ol { list-style: decimal; }
+.puku-answer li + li { margin-top: .2em; }
 .puku-error { padding: 3px; font-size: 13px; color: var(--text-secondary); }
 .puku-suggestions { display: flex; gap: 6px; flex-wrap: wrap; }
 .puku-suggestions button {
