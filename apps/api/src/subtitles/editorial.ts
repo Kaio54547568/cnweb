@@ -4,11 +4,22 @@ import { legacyEpisode } from '../catalog/access';
 import { catalogConflict, episodeData } from '../catalog/metadata';
 import { Database } from '../database';
 import { ApiProblem } from '../http';
-import { assignCueIds, importInput, publicationInput } from './input';
+import { assignCueIds, draftReferenceInput, importInput } from './input';
 import { cueView, lineView, writeLines } from './lines';
 
 function draftConflict(): never {
   throw new ApiProblem(409, 'REVISION_CONFLICT', 'Reload the current draft and try again');
+}
+
+/** The local read-only demo (CNWEB_SUBTITLED_DEMO=1) publishes Japanese-only drafts without translations or rights. */
+function localJapaneseDraft(provenance: Prisma.JsonValue | null): boolean {
+  const source = provenance as { language?: string; localOnly?: boolean } | null;
+  return process.env.CNWEB_SUBTITLED_DEMO === '1' && source?.language === 'ja' && source.localOnly === true;
+}
+
+/** Two-person rule: with EDITORIAL_FOUR_EYES=true an editor cannot approve a draft they wrote last. */
+function fourEyes(): boolean {
+  return process.env.EDITORIAL_FOUR_EYES === 'true';
 }
 
 @Injectable()
@@ -80,11 +91,12 @@ export class Editorial {
   async draft(episodeId: string) {
     const episode = await this.db.episode.findUnique({
       where: { id: episodeId },
-      select: { draft: { select: { id: true, nlpStatus: true, requestId: true, lines: lineView } } },
+      select: { draft: { select: { id: true, nlpStatus: true, requestId: true, approvedAt: true, approvedById: true,
+        lines: lineView } } },
     });
     if (!episode?.draft) throw new NotFoundException();
-    const { id, nlpStatus, lines, requestId } = episode.draft;
-    return { id, nlpStatus, cues: lines.map(cueView), requestId };
+    const { id, nlpStatus, lines, requestId, approvedAt, approvedById } = episode.draft;
+    return { id, nlpStatus, cues: lines.map(cueView), requestId, approvedAt, approvedById };
   }
 
   async replaceDraft(episodeId: string, body: unknown, requestId: string, authorId: string | null,
@@ -131,8 +143,53 @@ export class Editorial {
     return revision;
   }
 
+  /** Marks the current draft as reviewed. Saving a new draft creates a new revision, which starts unapproved. */
+  async approve(episodeId: string, body: unknown, requestId: string, approverId: string) {
+    const draftId = draftReferenceInput(body);
+    const approval = await this.db.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM episodes WHERE id = ${episodeId}::uuid FOR NO KEY UPDATE`;
+      const episode = await tx.episode.findUnique({ where: { id: episodeId }, select: { draftId: true } });
+      if (!episode) throw new NotFoundException();
+      if (episode.draftId !== draftId) draftConflict();
+
+      await tx.$queryRaw`SELECT id FROM subtitle_revisions WHERE id = ${draftId}::uuid FOR UPDATE`;
+      const draft = await tx.subtitleRevision.findUniqueOrThrow({
+        where: { id: draftId },
+        select: { approvedAt: true, approvedById: true, authorId: true, provenance: true, lines: lineView },
+      });
+      if (draft.approvedAt) return { draftId, approvedAt: draft.approvedAt, approvedById: draft.approvedById };
+      if (fourEyes() && draft.authorId === approverId) {
+        throw new ApiProblem(403, 'SELF_APPROVAL_FORBIDDEN', 'Another editor must approve this draft');
+      }
+      const cues = draft.lines.map(cueView);
+      if (!cues.length) throw new ApiProblem(422, 'EMPTY_TRANSCRIPT', 'Import a transcript before approving');
+      if (!localJapaneseDraft(draft.provenance) && cues.some((cue) => !cue.translation)) {
+        throw new ApiProblem(422, 'TRANSLATION_REQUIRED', 'Every cue needs a reviewed translation');
+      }
+      const approvedAt = new Date();
+      await tx.subtitleRevision.update({ where: { id: draftId }, data: { approvedAt, approvedById: approverId } });
+      return { draftId, approvedAt, approvedById: approverId };
+    });
+    this.logger.log({ service: 'api', operation: 'draft_approved', episodeId, revisionId: approval.draftId,
+      approverId, requestId });
+    return approval;
+  }
+
+  /** Withdraws the approval of the current draft. The published copy, if any, is unchanged; unpublish separately. */
+  async revokeApproval(episodeId: string, requestId: string, editorId: string) {
+    const draftId = await this.db.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM episodes WHERE id = ${episodeId}::uuid FOR NO KEY UPDATE`;
+      const episode = await tx.episode.findUnique({ where: { id: episodeId }, select: { draftId: true } });
+      if (!episode?.draftId) throw new NotFoundException();
+      await tx.subtitleRevision.update({ where: { id: episode.draftId }, data: { approvedAt: null, approvedById: null } });
+      return episode.draftId;
+    });
+    this.logger.log({ service: 'api', operation: 'draft_approval_revoked', episodeId, revisionId: draftId,
+      editorId, requestId });
+  }
+
   async publish(episodeId: string, body: unknown, requestId: string, authorId: string) {
-    const draftId = publicationInput(body);
+    const draftId = draftReferenceInput(body);
     const publication = await this.db.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM episodes WHERE id = ${episodeId}::uuid FOR NO KEY UPDATE`;
       const episode = await tx.episode.findUnique({
@@ -147,15 +204,15 @@ export class Editorial {
       // Copy the rows and NLP status from the same version, even when the worker completes concurrently.
       await tx.$queryRaw`SELECT id FROM subtitle_revisions WHERE id = ${draftId}::uuid FOR UPDATE`;
       const draft = await tx.subtitleRevision.findUniqueOrThrow({
-        where: { id: draftId }, select: { nlpStatus: true, provenance: true, lines: lineView },
+        where: { id: draftId },
+        select: { nlpStatus: true, provenance: true, approvedAt: true, approvedById: true, lines: lineView },
       });
       const rights = episode.animeTranscriptRights as { draftId?: string } | null;
-      const provenance = draft.provenance as { language?: string; localOnly?: boolean } | null;
-      const localJapanese = process.env.CNWEB_SUBTITLED_DEMO === '1' &&
-        provenance?.language === 'ja' && provenance.localOnly === true;
+      const localJapanese = localJapaneseDraft(draft.provenance);
       if ((anime || draft.provenance) && rights?.draftId !== draftId && !localJapanese) {
         throw new ApiProblem(422, 'ANIME_TRANSCRIPT_RIGHTS_REQUIRED', 'Record transcript and translation rights for this draft');
       }
+      if (!draft.approvedAt) throw new ApiProblem(422, 'APPROVAL_REQUIRED', 'Approve this draft before publishing');
       const cues = draft.lines.map(cueView);
       if (!cues.length) throw new ApiProblem(422, 'EMPTY_TRANSCRIPT', 'Import a transcript before publishing');
       if (!localJapanese && cues.some((cue) => !cue.translation)) {
@@ -168,7 +225,7 @@ export class Editorial {
       const revision = await tx.subtitleRevision.create({
         data: { episodeId, sourceDraftId: draftId,
           requestId, authorId, nlpStatus: draft.nlpStatus, provenance: draft.provenance ?? undefined,
-          independentRead: anime },
+          independentRead: anime, approvedAt: draft.approvedAt, approvedById: draft.approvedById },
       });
       await writeLines(tx, episodeId, revision.id, cues);
       const update = await tx.episode.updateMany({

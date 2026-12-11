@@ -5,7 +5,7 @@ import { clientKey } from '@/lib/login-rate';
 const uuid = '[a-f\\d]{8}-(?:[a-f\\d]{4}-){3}[a-f\\d]{12}';
 const episode = new RegExp('^/episodes/' + uuid + '$', 'i');
 const seriesMetadata = new RegExp('^/editorial/series/' + uuid + '$', 'i');
-const editorial = new RegExp('^/editorial/episodes/' + uuid + '/(draft|publish|visibility|publication|grouping|speakers)$', 'i');
+const editorial = new RegExp('^/editorial/episodes/' + uuid + '/(draft|publish|approval|visibility|publication|grouping|speakers)$', 'i');
 const seriesDetail = /^\/series\/[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const checkpoint = new RegExp('^/learning/checkpoints/' + uuid + '$', 'i');
 const bookmark = new RegExp('^/learning/bookmarks/(?:cue:' + uuid + ':' + uuid
@@ -53,6 +53,7 @@ function allowed(path: string, method: string): boolean {
   const action = editorial.exec(path)?.[1];
   if (action === 'draft') return method === 'GET' || method === 'PUT';
   if (action === 'publish') return method === 'POST';
+  if (action === 'approval') return method === 'POST' || method === 'DELETE';
   if (action === 'visibility') return method === 'PUT';
   if (action === 'publication') return method === 'DELETE';
   if (action === 'grouping') return method === 'PUT';

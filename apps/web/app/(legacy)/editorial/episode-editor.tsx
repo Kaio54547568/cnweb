@@ -370,7 +370,9 @@ export function EpisodeEditor({ initialPage, initialSeries, initialChannels }: {
       ' NLP chưa sẵn sàng. Các câu thiếu furigana sẽ hiển thị chữ gốc.';
     if (!window.confirm('Xác nhận đã kiểm tra bản dịch của tất cả các câu và xuất bản bản nháp này?' + warning)) return;
     await run(async () => {
-      const publication = await send<Revision>(path + '/publish', 'POST', { draftId: draft.id, reviewed: true });
+      // "Duyệt và xuất bản": the editor's confirmation above is the approval; the API records it before publishing.
+      await send(path + '/approval', 'POST', { draftId: draft.id });
+      const publication = await send<Revision>(path + '/publish', 'POST', { draftId: draft.id });
       updateEpisode({ publishedId: publication.id });
       setDraft({ ...draft, nlpStatus: publication.nlpStatus });
       setMessage('Đã xuất bản.');

@@ -59,10 +59,27 @@ class EditorialController {
     await this.editorial.unpublish(episodeId, request.actor.id, response.locals.requestId);
   }
 
+  @Post(':episodeId/approval')
+  @HttpCode(200)
+  @ApiBody({ schema: { type: 'object', required: ['draftId'], properties: {
+    draftId: { type: 'string', format: 'uuid' },
+  } } })
+  approve(@Param('episodeId', ParseUUIDPipe) episodeId: string, @Body() body: unknown,
+    @Req() request: EditorRequest, @Res({ passthrough: true }) response: Response) {
+    return this.editorial.approve(episodeId, body, response.locals.requestId, request.actor.id);
+  }
+
+  @Delete(':episodeId/approval')
+  @HttpCode(204)
+  async revokeApproval(@Param('episodeId', ParseUUIDPipe) episodeId: string,
+    @Req() request: EditorRequest, @Res({ passthrough: true }) response: Response) {
+    await this.editorial.revokeApproval(episodeId, response.locals.requestId, request.actor.id);
+  }
+
   @Post(':episodeId/publish')
   @HttpCode(200)
-  @ApiBody({ schema: { type: 'object', required: ['draftId', 'reviewed'], properties: {
-    draftId: { type: 'string', format: 'uuid' }, reviewed: { type: 'boolean', enum: [true] },
+  @ApiBody({ schema: { type: 'object', required: ['draftId'], properties: {
+    draftId: { type: 'string', format: 'uuid' },
   } } })
   publish(@Param('episodeId', ParseUUIDPipe) episodeId: string, @Body() body: unknown,
     @Req() request: EditorRequest, @Res({ passthrough: true }) response: Response) {

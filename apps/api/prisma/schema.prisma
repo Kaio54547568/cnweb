@@ -195,6 +195,8 @@ model SubtitleRevision {
   legacyCues       Json @default("[]") @map("cues")
   provenance       Json?
   independentRead  Boolean @default(false) @map("independent_read")
+  approvedAt       DateTime? @map("approved_at")
+  approvedById     String? @map("approved_by") @db.Uuid
   lines            SubtitleLine[]
   nlpStatus        NlpStatus @default(PENDING) @map("nlp_status")
   nextDispatchAt   DateTime @default(now()) @map("next_dispatch_at")
