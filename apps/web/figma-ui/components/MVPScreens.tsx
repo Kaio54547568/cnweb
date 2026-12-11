@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from "react";
+import dynamic from "next/dynamic";
 import {
   BarChart3,
   BookOpen,
@@ -12,6 +13,7 @@ import {
 } from "lucide-react";
 import { GlassButton } from "@/components/liquid-glass";
 import { GlassPanel } from "./GlassPanel";
+import { KanjiDriftBackdrop } from "./kotoba-visuals";
 import {
   Brand,
   Button,
@@ -21,15 +23,18 @@ import {
   SidebarItem,
 } from "./DesignSystem";
 import type { AppState, ScreenId } from "./appState";
-import { AuthScreen } from "../screens/AuthScreen";
 import { HomeScreen } from "../screens/HomeScreen";
 import { LibraryScreen } from "../screens/LibraryScreen";
-import { NotebookScreen } from "../screens/NotebookScreen";
-import { WatchScreen } from "../screens/WatchScreen";
-import { FlashcardsScreen } from "../screens/FlashcardsScreen";
-import { ExamsScreen } from "../screens/ExamsScreen";
-import { ProgressScreen } from "../screens/ProgressScreen";
+import { GridSkeleton } from "../screens/common";
 import { checkpointEpisode, formatTime } from "../lib/mappers";
+
+const screenLoading = () => <div className="p-4 md:p-6"><GridSkeleton /></div>;
+const AuthScreen = dynamic(() => import("../screens/AuthScreen").then((module) => module.AuthScreen), { loading: screenLoading });
+const NotebookScreen = dynamic(() => import("../screens/NotebookScreen").then((module) => module.NotebookScreen), { loading: screenLoading });
+const WatchScreen = dynamic(() => import("../screens/WatchScreen").then((module) => module.WatchScreen), { loading: screenLoading });
+const FlashcardsScreen = dynamic(() => import("../screens/FlashcardsScreen").then((module) => module.FlashcardsScreen), { loading: screenLoading });
+const ExamsScreen = dynamic(() => import("../screens/ExamsScreen").then((module) => module.ExamsScreen), { loading: screenLoading });
+const ProgressScreen = dynamic(() => import("../screens/ProgressScreen").then((module) => module.ProgressScreen), { loading: screenLoading });
 
 export type { ScreenId } from "./appState";
 
@@ -44,7 +49,7 @@ const DesktopSidebar: React.FC<{
   state: AppState;
   collapsed: boolean;
   onToggleCollapse: () => void;
-}> = ({ screen, state, collapsed, onToggleCollapse }) => {
+}> = React.memo(({ screen, state, collapsed, onToggleCollapse }) => {
   const resume = state.checkpoints[0];
   const showResume = !collapsed && Boolean(resume) && screen !== "Home" && screen !== "Watch";
   return (
@@ -52,7 +57,7 @@ const DesktopSidebar: React.FC<{
       aria-label="Điều hướng chính"
       className={`${
         collapsed ? "w-[88px] px-3" : "w-[252px] px-4"
-      } kotoba-glass kotoba-glass-chrome shrink-0 border-y-0 border-l-0 flex flex-col justify-between py-4 select-none sticky top-0 h-screen overflow-y-auto`}
+      } kotoba-glass kotoba-glass-chrome shrink-0 border-y-0 border-l-0 hidden md:flex flex-col justify-between py-4 select-none sticky top-0 h-screen overflow-y-auto`}
     >
       <div className="flex flex-col gap-6">
         <div
@@ -62,7 +67,7 @@ const DesktopSidebar: React.FC<{
         >
           <Brand size={collapsed ? "sm" : "md"} compact={collapsed} onClick={() => state.navigate("Home")} />
           <GlassButton
-            material="tinted"
+            material="clear"
             size="sm"
             pull={false}
             onClick={onToggleCollapse}
@@ -70,13 +75,14 @@ const DesktopSidebar: React.FC<{
             title={collapsed ? "Mở rộng thanh bên" : "Thu gọn thanh bên"}
             icon={collapsed ? <PanelLeftOpen /> : <PanelLeftClose />}
             iconPosition="start"
-            className="w-8 !px-0 shrink-0 bg-surface text-fg"
+            className="w-8 !px-0 shrink-0 text-fg"
           />
         </div>
 
         <nav className="flex flex-col gap-2" aria-label="Menu chính">
           <SidebarItem
             icon={<Home className="w-4 h-4" />}
+            iconTone="brand"
             label="Trang chủ"
             collapsed={collapsed}
             selected={screen === "Home"}
@@ -84,13 +90,16 @@ const DesktopSidebar: React.FC<{
           />
           <SidebarItem
             icon={<Library className="w-4 h-4" />}
+            iconTone="sky"
             label="Kho nội dung"
+            dataTour="library"
             collapsed={collapsed}
             selected={screen === "Library" || screen === "Watch"}
             onClick={() => state.navigate("Library")}
           />
           <SidebarItem
             icon={<BookOpen className="w-4 h-4" />}
+            iconTone="rose"
             label="Sổ tay"
             collapsed={collapsed}
             selected={screen === "Notebook"}
@@ -103,25 +112,31 @@ const DesktopSidebar: React.FC<{
           {collapsed ? (
             <div className="mx-2 my-1 border-t border-[var(--glass-border)]" aria-hidden="true" />
           ) : (
-            <div className="px-3 text-xs font-semibold text-muted">Luyện tập</div>
+            <div className="px-3 text-xs font-bold uppercase tracking-wider text-muted">Luyện tập</div>
           )}
           <SidebarItem
             icon={<Layers3 className="w-4 h-4" />}
+            iconTone="emerald"
             label="Ôn tập"
+            dataTour="review"
             collapsed={collapsed}
             selected={screen === "Review"}
             onClick={() => state.navigate("Review")}
           />
           <SidebarItem
             icon={<ClipboardCheck className="w-4 h-4" />}
+            iconTone="violet"
             label="Luyện thi JLPT"
+            dataTour="exams"
             collapsed={collapsed}
             selected={screen === "Exams"}
             onClick={() => state.navigate("Exams")}
           />
           <SidebarItem
             icon={<BarChart3 className="w-4 h-4" />}
+            iconTone="amber"
             label="Tiến độ"
+            dataTour="progress"
             collapsed={collapsed}
             selected={screen === "Progress"}
             onClick={() => state.navigate("Progress")}
@@ -150,13 +165,14 @@ const DesktopSidebar: React.FC<{
       )}
     </aside>
   );
-};
+});
+DesktopSidebar.displayName = "DesktopSidebar";
 
 /* ============================================================================
  * KHUNG ỨNG DỤNG (Desktop & Mobile) + 5 màn hình nối API
  * ========================================================================== */
 export const ScreenViewport: React.FC<{ screen: ScreenId; state: AppState }> = ({ screen, state }) => {
-  const [isMobile, setIsMobile] = useState(() => typeof window !== "undefined" && window.innerWidth < 768);
+  const [isMobile, setIsMobile] = useState(false);
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
 
@@ -215,24 +231,40 @@ export const ScreenViewport: React.FC<{ screen: ScreenId; state: AppState }> = (
     }
   })();
 
-  if (isMobile) {
-    return (
-      <div className="flex-1 flex flex-col justify-between bg-transparent relative">
-        <Header
-          isMobile
-          searchQuery={state.searchQuery}
-          onSearchChange={handleSearchChange}
-          onOpenMobileSearch={() => setMobileSearchOpen((v) => !v)}
-          isLoggedIn={state.isLoggedIn}
-          userName={state.userName}
-          onOpenAuth={() => state.navigate("Auth")}
-          onNavigateHome={() => state.navigate("Home")}
-          theme={state.theme}
-          onToggleTheme={state.toggleTheme}
-        />
+  if (screen === "Auth") {
+    return <AuthScreen state={state} />;
+  }
 
+  const headerProps = {
+    searchQuery: state.searchQuery,
+    onSearchChange: handleSearchChange,
+    isLoggedIn: state.isLoggedIn,
+    userName: state.userName,
+    onOpenAuth: () => state.navigate("Auth"),
+    onNavigateHome: () => state.navigate("Home"),
+    theme: state.theme,
+    onToggleTheme: state.toggleTheme,
+    onOpenSettings: state.openSettings,
+  };
+
+  return (
+    <div className="flex-1 flex bg-transparent w-full relative">
+      <DesktopSidebar
+        screen={screen}
+        state={state}
+        collapsed={sidebarCollapsed}
+        onToggleCollapse={toggleSidebar}
+      />
+      <div className="flex-1 flex flex-col min-w-0 relative">
+        {state.siteSettings.kanjiBackground && <KanjiDriftBackdrop />}
+        <div className="contents md:hidden">
+          <Header {...headerProps} isMobile onOpenMobileSearch={() => setMobileSearchOpen((v) => !v)} />
+        </div>
+        <div className="hidden md:contents">
+          <Header {...headerProps} />
+        </div>
         {mobileSearchOpen && (
-          <div className="p-3 bg-surface border-b border-line flex items-center gap-2">
+          <div className="kotoba-glass kotoba-glass-chrome p-3 border-x-0 border-t-0 flex items-center gap-2 md:hidden relative z-20">
             <SearchField
               autoFocus
               value={state.searchQuery}
@@ -249,54 +281,31 @@ export const ScreenViewport: React.FC<{ screen: ScreenId; state: AppState }> = (
           </div>
         )}
 
-        <main className="flex-1">{body}</main>
+        <main className="flex-1 relative z-10">{body}</main>
 
-        <MobileNavigation
-          activeTab={
-            screen === "Notebook"
-              ? "notebook"
-              : screen === "Library" || screen === "Watch"
-                ? "library"
-                : screen === "Review"
-                  ? "review"
-                  : screen === "Exams"
-                    ? "exams"
-                    : "home"
-          }
-          onSelectTab={(tab) => {
-            if (tab === "home") state.navigate("Home");
-            if (tab === "library") state.navigate("Library");
-            if (tab === "review") state.navigate("Review");
-            if (tab === "exams") state.navigate("Exams");
-            if (tab === "notebook") state.navigate("Notebook");
-          }}
-          savedCount={state.summary ? state.summary.words + state.summary.cues : 0}
-        />
-      </div>
-    );
-  }
-
-  // Desktop: Sidebar (thu gọn được) + Header 72px + nội dung
-  return (
-    <div className="flex-1 flex bg-transparent w-full">
-      <DesktopSidebar
-        screen={screen}
-        state={state}
-        collapsed={sidebarCollapsed}
-        onToggleCollapse={toggleSidebar}
-      />
-      <div className="flex-1 flex flex-col min-w-0">
-        <Header
-          searchQuery={state.searchQuery}
-          onSearchChange={handleSearchChange}
-          isLoggedIn={state.isLoggedIn}
-          userName={state.userName}
-          onOpenAuth={() => state.navigate("Auth")}
-          onNavigateHome={() => state.navigate("Home")}
-          theme={state.theme}
-          onToggleTheme={state.toggleTheme}
-        />
-        <main className="flex-1">{body}</main>
+        <div className="contents md:hidden">
+          <MobileNavigation
+            activeTab={
+              screen === "Notebook"
+                ? "notebook"
+                : screen === "Library" || screen === "Watch"
+                  ? "library"
+                  : screen === "Review"
+                    ? "review"
+                    : screen === "Exams"
+                      ? "exams"
+                      : "home"
+            }
+            onSelectTab={(tab) => {
+              if (tab === "home") state.navigate("Home");
+              if (tab === "library") state.navigate("Library");
+              if (tab === "review") state.navigate("Review");
+              if (tab === "exams") state.navigate("Exams");
+              if (tab === "notebook") state.navigate("Notebook");
+            }}
+            savedCount={state.summary ? state.summary.words + state.summary.cues : 0}
+          />
+        </div>
       </div>
     </div>
   );

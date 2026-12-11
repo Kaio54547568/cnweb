@@ -15,6 +15,7 @@ export interface ApiOptions {
   method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   body?: unknown;
   signal?: AbortSignal;
+  cache?: RequestCache;
 }
 
 export async function api<T>(path: string, options: ApiOptions = {}): Promise<T> {
@@ -25,7 +26,7 @@ export async function api<T>(path: string, options: ApiOptions = {}): Promise<T>
       method,
       headers: options.body === undefined ? undefined : { "Content-Type": "application/json" },
       body: options.body === undefined ? undefined : JSON.stringify(options.body),
-      cache: "no-store",
+      cache: options.cache ?? "no-store",
       credentials: "same-origin",
       signal: options.signal,
     });
@@ -89,6 +90,7 @@ export type Visibility = "SAMPLE" | "MEMBER";
 
 export interface ApiEpisode {
   id: string;
+  youtubeId?: string | null;
   title: string;
   visibility: Visibility;
   episodeNumber: number | null;
@@ -380,14 +382,89 @@ export interface ApiDashboard {
   };
 }
 
+/* ---------------------- Bộ nhớ đệm client (TTL + dedup in-flight) ---------------------- */
+const CACHE_TTL_MS = 60_000;
+const CACHE_MAX = 80;
+const responseCache = new Map<string, { value: unknown; expiresAt: number }>();
+const inflight = new Map<string, Promise<unknown>>();
+
+function cachedGet<T>(key: string, fetcher: () => Promise<T>, ttlMs = CACHE_TTL_MS): Promise<T> {
+  const now = Date.now();
+  const hit = responseCache.get(key);
+  if (hit && hit.expiresAt > now) {
+    return Promise.resolve(hit.value as T);
+  }
+  const running = inflight.get(key);
+  if (running) return running as Promise<T>;
+  const promise = fetcher()
+    .then((value) => {
+      if (responseCache.size >= CACHE_MAX) {
+        const oldest = responseCache.keys().next().value;
+        if (oldest) responseCache.delete(oldest);
+      }
+      responseCache.set(key, { value, expiresAt: Date.now() + ttlMs });
+      return value;
+    })
+    .finally(() => {
+      inflight.delete(key);
+    });
+  inflight.set(key, promise);
+  return promise;
+}
+
 export const endpoints = {
-  episodes: (params: URLSearchParams, signal?: AbortSignal) =>
-    api<{ episodes: ApiEpisode[]; page: number; hasMore: boolean }>("/episodes?" + params, { signal }),
-  series: (signal?: AbortSignal) => api<ApiSeries[]>("/series", { signal }),
-  seriesDetail: (slug: string, signal?: AbortSignal) =>
-    api<ApiSeriesDetail>("/series/" + encodeURIComponent(slug), { signal }),
-  filters: (signal?: AbortSignal) => api<ApiFilters>("/episodes/filters", { signal }),
-  episode: (id: string, signal?: AbortSignal) => api<ApiEpisodeDetail>("/episodes/" + id, { signal }),
+  episodes: (params: URLSearchParams, signal?: AbortSignal) => {
+    const query = params.toString();
+    const key = `/episodes?${query}`;
+    return cachedGet(
+      key,
+      () =>
+        api<{ episodes: ApiEpisode[]; page: number; hasMore: boolean }>(key, {
+          cache: "default",
+        }),
+      30_000,
+    ).then((res) => {
+      if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
+      return res;
+    });
+  },
+  series: (signal?: AbortSignal) =>
+    cachedGet("/series", () => api<ApiSeries[]>("/series", { cache: "default" }), 60_000).then((res) => {
+      if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
+      return res;
+    }),
+  seriesDetail: (slug: string, signal?: AbortSignal) => {
+    const key = "/series/" + encodeURIComponent(slug);
+    return cachedGet(key, () => api<ApiSeriesDetail>(key, { cache: "default" }), 60_000).then((res) => {
+      if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
+      return res;
+    });
+  },
+  filters: (signal?: AbortSignal) =>
+    cachedGet("/episodes/filters", () => api<ApiFilters>("/episodes/filters", { cache: "default" }), 120_000).then(
+      (res) => {
+        if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
+        return res;
+      },
+    ),
+  episode: (id: string, signal?: AbortSignal) => {
+    const key = "/episodes/" + id;
+    return cachedGet(key, () => api<ApiEpisodeDetail>(key, { cache: "default" }), 120_000).then((res) => {
+      if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
+      return res;
+    });
+  },
+  prefetchEpisode: (id: string) => {
+    if (!id) return;
+    void cachedGet("/episodes/" + id, () => api<ApiEpisodeDetail>("/episodes/" + id, { cache: "default" }), 120_000).catch(
+      () => undefined,
+    );
+  },
+  prefetchSeriesDetail: (slug: string) => {
+    if (!slug) return;
+    const key = "/series/" + encodeURIComponent(slug);
+    void cachedGet(key, () => api<ApiSeriesDetail>(key, { cache: "default" }), 60_000).catch(() => undefined);
+  },
   dictionary: (q: string, surface?: string, signal?: AbortSignal) => {
     const params = new URLSearchParams({ q });
     if (surface && surface !== q) params.set("surface", surface);

@@ -1,14 +1,9 @@
 import React, { useEffect, useState } from "react";
-import { ArrowLeft } from "lucide-react";
+import { createPortal } from "react-dom";
+import { ArrowLeft, X } from "lucide-react";
 import { GlassButton } from "@/components/liquid-glass";
 import { GlassPanel } from "../components/GlassPanel";
-import {
-  GlassDialog,
-  GlassDialogContent,
-  GlassDialogDescription,
-  GlassDialogFooter,
-  GlassDialogTitle,
-} from "@/components/liquid-glass/glass-dialog";
+import { IconButton } from "../components/DesignSystem";
 
 /* Mảnh giao diện dùng chung cho Ôn tập, Luyện thi và Tiến độ (port từ HackKanji, theo token Kaio). */
 
@@ -66,20 +61,32 @@ export const StatTile: React.FC<{ label: string; value: React.ReactNode; icon?: 
 
 export const BackButton: React.FC<{ label: string; onClick: () => void }> = ({ label, onClick }) => (
   <GlassButton
-    material="tinted"
+    material="clear"
     size="md"
     onClick={onClick}
     icon={<ArrowLeft />}
     iconPosition="start"
-    className="self-start bg-surface text-fg"
+    className="self-start text-fg"
   >
     {label}
   </GlassButton>
 );
 
+const LEVEL_BADGE_TONE: Record<string, string> = {
+  N5: "bg-emerald-500/16 text-emerald-800 border-emerald-400/45 dark:bg-emerald-400/20 dark:text-emerald-200",
+  N4: "bg-sky-500/16 text-sky-800 border-sky-400/45 dark:bg-sky-400/20 dark:text-sky-200",
+  N3: "bg-amber-500/16 text-amber-800 border-amber-400/45 dark:bg-amber-400/20 dark:text-amber-200",
+  N2: "bg-rose-500/16 text-rose-800 border-rose-400/45 dark:bg-rose-400/20 dark:text-rose-200",
+  N1: "bg-violet-500/16 text-violet-800 border-violet-400/45 dark:bg-violet-400/20 dark:text-violet-200",
+};
+
 export const LevelBadge: React.FC<{ level: string | null | undefined }> = ({ level }) =>
   level ? (
-    <span className="inline-flex items-center px-2 py-0.5 rounded-[8px] text-xs font-bold border border-line bg-brand-tint text-on-brand-tint">
+    <span
+      className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold border ${
+        LEVEL_BADGE_TONE[level.toUpperCase()] ?? "border-[var(--glass-border)] bg-brand-tint text-on-brand-tint"
+      }`}
+    >
       {level}
     </span>
   ) : null;
@@ -92,20 +99,44 @@ export const Modal: React.FC<{
   children?: React.ReactNode;
   footer?: React.ReactNode;
 }> = ({ title, description, onClose, children, footer }) => {
-  return (
-    <GlassDialog
-      open
-      onOpenChange={(open) => {
-        if (!open) onClose();
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  if (typeof document === "undefined") return null;
+
+  return createPortal(
+    <div
+      className="kotoba-animate-backdrop fixed inset-0 z-[80] flex items-center justify-center bg-slate-950/35 dark:bg-black/65 backdrop-blur-[4px] p-4"
+      onClick={(event) => {
+        if (event.target === event.currentTarget) onClose();
       }}
     >
-      <GlassDialogContent className="w-[min(28rem,calc(100vw-2rem))] text-fg">
-        <GlassDialogTitle>{title}</GlassDialogTitle>
-        {description && <GlassDialogDescription>{description}</GlassDialogDescription>}
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        className="kotoba-glass-modal kotoba-animate-modal flex max-h-[88dvh] w-full max-w-md flex-col gap-4 overflow-hidden rounded-[28px] p-6 text-fg"
+      >
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <h2 className="md-title-large md-em text-ink">{title}</h2>
+            {description && <p className="mt-1 text-sm text-muted leading-relaxed">{description}</p>}
+          </div>
+          <IconButton size="sm" ariaLabel="Đóng hộp thoại" icon={<X className="w-4 h-4" />} onClick={onClose} />
+        </div>
         {children && <div className="min-h-0 overflow-y-auto">{children}</div>}
-        {footer && <GlassDialogFooter>{footer}</GlassDialogFooter>}
-      </GlassDialogContent>
-    </GlassDialog>
+        {footer && <div className="flex flex-wrap items-center justify-end gap-2.5 pt-1">{footer}</div>}
+      </div>
+    </div>,
+    document.body,
   );
 };
 

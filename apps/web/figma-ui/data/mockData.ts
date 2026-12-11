@@ -61,6 +61,9 @@ export interface Episode {
   subtitleCount: number;
   description: string;
   visibility?: "SAMPLE" | "MEMBER";
+  youtubeId?: string | null;
+  startSeconds?: number;
+  endSeconds?: number | null;
 }
 
 export interface SeriesItem {

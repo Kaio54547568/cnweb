@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { GlassButton, GlassButtonGroup, GlassButtonGroupItem, GlassTabs } from "@/components/liquid-glass";
+import { GlassButton, GlassButtonGroup, GlassButtonGroupItem, GlassSelect, GlassTabs } from "@/components/liquid-glass";
 import {
   ArrowLeft, ArrowRight, BarChart3, ChevronRight, Clock3, ListChecks, Pause, Play, RotateCcw, SlidersHorizontal,
   Trophy, X,
@@ -122,7 +122,6 @@ const LevelPicker: React.FC<{ levels: string[]; value: string; onChange: (level:
     value={value}
     onValueChange={onChange}
     highlightClassName="bg-brand text-on-brand"
-    className="bg-surface/90 border border-line"
     options={levels.map((l) => ({ value: l, label: l }))}
   />
 );
@@ -243,7 +242,7 @@ export const PastPapersSection: React.FC<{ go: Go }> = ({ go }) => {
                             key={p}
                             type="button"
                             onClick={() => start(tag, p)}
-                            className="rounded-[8px] border border-line bg-elevated/60 px-1 py-2 text-center cursor-pointer hover:border-brand/50"
+                            className="kotoba-glass-control kotoba-glass-button rounded-[12px] px-1 py-2 text-center cursor-pointer"
                           >
                             <span lang="ja" className="font-jp block text-xs font-bold text-fg">
                               {PAST_SECTION_JP[p]}
@@ -514,8 +513,8 @@ const Runner: React.FC<{ bank: PastBank; session: Session; wrapper: string; go: 
                   onClick={() => pastActions.setTab(x.key)}
                   aria-pressed={x.key === tab?.key}
                   className={cx(
-                    "font-jp rounded-full border px-3 py-1 text-sm font-semibold cursor-pointer",
-                    x.key === tab?.key ? "border-brand bg-brand-tint text-on-brand-tint" : "border-line bg-surface text-fg",
+                    "kotoba-glass-control kotoba-glass-button font-jp rounded-full px-3.5 py-1.5 text-sm font-semibold cursor-pointer",
+                    x.key === tab?.key ? "kotoba-glass-selected bg-brand-tint text-on-brand-tint" : "text-fg",
                   )}
                 >
                   {x.label}
@@ -543,7 +542,7 @@ const Runner: React.FC<{ bank: PastBank; session: Session; wrapper: string; go: 
             </Button>
           </div>
         </div>
-        <aside className="fixed inset-x-0 bottom-16 z-40 max-h-[60vh] overflow-auto rounded-t-[16px] border border-line bg-surface p-4 shadow-lg lg:sticky lg:top-24 lg:z-auto lg:max-h-[calc(100vh-7rem)] lg:rounded-[16px] lg:shadow-none self-start">
+        <aside className="kotoba-glass kotoba-glass-elevated fixed inset-x-0 bottom-16 z-40 max-h-[60vh] overflow-auto rounded-t-[22px] p-4 lg:sticky lg:top-24 lg:z-auto lg:max-h-[calc(100vh-7rem)] lg:rounded-[20px] self-start">
           <div className="flex flex-wrap items-center gap-2 lg:flex-col lg:items-stretch">
             <Timer
               session={session}
@@ -595,14 +594,14 @@ const Runner: React.FC<{ bank: PastBank; session: Session; wrapper: string; go: 
                         onClick={() => jump(id)}
                         title={`${tagLabel(q.tag)} · 問題${q.no} · ${q.sec === "cho" ? q.q : q.n}`}
                         className={cx(
-                          "h-8 rounded-[6px] border text-xs font-semibold tabular-nums cursor-pointer",
+                          "kotoba-glass-control kotoba-glass-button h-8 rounded-[8px] text-xs font-semibold tabular-nums cursor-pointer",
                           show
                             ? a === q.a
                               ? "border-success bg-success text-canvas"
                               : "border-danger bg-danger text-canvas"
                             : a !== undefined
                               ? "border-brand bg-brand text-on-brand"
-                              : "border-line bg-canvas text-fg",
+                              : "text-fg",
                         )}
                       >
                         {q.sec === "cho" ? q.n.replace("-", "·") : q.n}
@@ -662,7 +661,7 @@ const Runner: React.FC<{ bank: PastBank; session: Session; wrapper: string; go: 
 const Passage: React.FC<{ html: string }> = ({ html }) => (
   <div
     lang="ja"
-    className="pp-passage font-jp mt-2 rounded-[12px] border border-line bg-surface p-4 sm:p-5 text-[15.5px] leading-8 text-fg"
+    className="kotoba-glass pp-passage font-jp mt-2 rounded-[16px] p-4 sm:p-5 text-[15.5px] leading-8 text-fg"
     dangerouslySetInnerHTML={{ __html: examHtml(html) }}
   />
 );
@@ -736,12 +735,11 @@ const QuestionBlock: React.FC<{
                   disabled={show}
                   onClick={() => onPick(k)}
                   className={cx(
-                    "flex items-start gap-2.5 rounded-[12px] border p-3 text-left cursor-pointer disabled:cursor-default",
+                    "kotoba-glass-control kotoba-glass-button flex items-start gap-2.5 rounded-[14px] p-3 text-left cursor-pointer disabled:cursor-default",
                     listening && "min-w-12 justify-center px-4",
-                    tone === "sel" && "border-brand bg-brand-tint",
+                    tone === "sel" && "kotoba-glass-selected border-brand bg-brand-tint",
                     tone === "right" && "border-success bg-success-tint",
                     tone === "wrong" && "border-danger bg-danger-tint",
-                    !tone && "border-line bg-surface hover:border-brand/40",
                   )}
                 >
                   <span
@@ -806,7 +804,7 @@ const ResultCard: React.FC<{
       </div>
       <div className="grid gap-2 sm:grid-cols-2">
         {s.byType.map((x) => (
-          <div key={x.type} className="rounded-[12px] border border-line p-3 flex flex-col gap-2">
+          <div key={x.type} className="kotoba-glass rounded-[14px] p-3 flex flex-col gap-2">
             <div className="flex justify-between gap-2 text-sm text-fg">
               <span>
                 <span lang="ja" className="font-jp font-semibold">
@@ -867,8 +865,8 @@ const Timer: React.FC<{ session: Session; onStart: () => void; onStop: () => voi
   return (
     <div
       className={cx(
-        "flex items-center gap-3 rounded-[12px] border px-3 py-2",
-        left < 300 ? "border-danger bg-danger-tint text-on-danger-tint" : "border-line bg-canvas text-fg",
+        "kotoba-glass flex items-center gap-3 rounded-[14px] px-3 py-2",
+        left < 300 ? "border-danger bg-danger-tint text-on-danger-tint" : "text-fg",
       )}
     >
       <Clock3 className="w-4 h-4" />
@@ -1000,7 +998,7 @@ const Player: React.FC<{ tag: string; level: string; listen: NonNullable<RawExam
   };
   return (
     <div className="kotoba-glass kotoba-glass-chrome sticky top-0 z-30 border-x-0 border-t-0 py-2">
-      <div className="flex flex-wrap items-center gap-3 rounded-[16px] border border-line bg-surface p-3">
+      <div className="kotoba-glass flex flex-wrap items-center gap-3 rounded-[18px] p-3">
         <GlassButton
           material="tinted"
           size="lg"
@@ -1038,25 +1036,22 @@ const Player: React.FC<{ tag: string; level: string; listen: NonNullable<RawExam
           />
         </div>
         <div className="flex items-center gap-2">
-          <GlassButtonGroup aria-label="Tua âm thanh" size="sm" material="tinted" className="bg-surface text-fg border border-line">
+          <GlassButtonGroup aria-label="Tua âm thanh" size="sm" material="tinted" className="bg-surface text-fg">
             {[-10, -5, 5].map((d) => (
               <GlassButtonGroupItem key={d} onClick={() => seek(time + d)}>
                 {d > 0 ? `+${d}` : `−${-d}`}s
               </GlassButtonGroupItem>
             ))}
           </GlassButtonGroup>
-          <select
+          <GlassSelect
             aria-label="Tốc độ"
-            value={rate}
-            onChange={(e) => setRate(Number(e.target.value))}
-            className="min-h-9 rounded-[8px] border border-line bg-surface px-2 text-sm text-fg"
-          >
-            {[0.8, 0.9, 1, 1.1, 1.25].map((r) => (
-              <option key={r} value={r}>
-                {r}×
-              </option>
-            ))}
-          </select>
+            size="sm"
+            value={String(rate)}
+            active={rate !== 1}
+            onValueChange={(next) => next && setRate(Number(next))}
+            options={[0.8, 0.9, 1, 1.1, 1.25].map((r) => ({ value: String(r), label: `${r}×` }))}
+            className="w-24"
+          />
         </div>
       </div>
     </div>
@@ -1105,22 +1100,18 @@ export const PastCustom: React.FC<{ wrapper: string; go: Go }> = ({ wrapper, go 
       types: filter.types.includes(type) ? filter.types.filter((x) => x !== type) : [...filter.types, type],
     });
   const seg = <V extends string | number>(items: [V, string][], value: V, on: (v: V) => void) => (
-    <div className="inline-flex flex-wrap gap-1 rounded-[12px] bg-elevated p-1">
-      {items.map(([v, l]) => (
-        <button
-          key={String(v)}
-          type="button"
-          aria-pressed={v === value}
-          onClick={() => on(v)}
-          className={cx(
-            "rounded-[8px] px-3 py-1.5 text-sm font-medium cursor-pointer",
-            v === value ? "bg-surface text-brand-ink shadow-sm" : "text-muted hover:text-fg",
-          )}
-        >
-          {l}
-        </button>
-      ))}
-    </div>
+    <GlassTabs
+      aria-label="Tùy chọn luyện tập"
+      size="sm"
+      value={String(value)}
+      onValueChange={(next) => {
+        const match = items.find(([v]) => String(v) === next);
+        if (match) on(match[0]);
+      }}
+      highlightClassName="bg-tonal text-on-tonal"
+      className="flex-wrap"
+      options={items.map(([v, l]) => ({ value: String(v), label: l }))}
+    />
   );
   const begin = () => {
     const ids = buildSessionIds(bank, pool, filter.n, filter.order);
@@ -1175,8 +1166,8 @@ export const PastCustom: React.FC<{ wrapper: string; go: Go }> = ({ wrapper, go 
                     <label
                       key={x.type}
                       className={cx(
-                        "inline-flex cursor-pointer items-center gap-2 rounded-full border px-3 py-1.5 text-sm text-fg",
-                        filter.types.includes(x.type) ? "border-brand bg-brand-tint" : "border-line bg-surface",
+                        "kotoba-glass-control kotoba-glass-button inline-flex cursor-pointer items-center gap-2 rounded-full px-3.5 py-1.5 text-sm text-fg",
+                        filter.types.includes(x.type) && "kotoba-glass-selected bg-brand-tint text-on-brand-tint",
                       )}
                     >
                       <input
@@ -1202,38 +1193,24 @@ export const PastCustom: React.FC<{ wrapper: string; go: Go }> = ({ wrapper, go 
           })}
         </div>
         <div className="grid gap-4 sm:grid-cols-2">
-          <label className="text-sm font-semibold text-fg">
-            Từ đề
-            <select
-              className={`${inputClass} mt-1.5`}
-              value={from}
-              onChange={(e) =>
-                pastActions.setFilter({ from: e.target.value, ...(e.target.value > to ? { to: e.target.value } : {}) })
-              }
-            >
-              {bank.tags.map((tag) => (
-                <option key={tag} value={tag}>
-                  {tagLabel(tag)}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="text-sm font-semibold text-fg">
-            Đến đề
-            <select
-              className={`${inputClass} mt-1.5`}
-              value={to}
-              onChange={(e) =>
-                pastActions.setFilter({ to: e.target.value, ...(e.target.value < from ? { from: e.target.value } : {}) })
-              }
-            >
-              {bank.tags.map((tag) => (
-                <option key={tag} value={tag}>
-                  {tagLabel(tag)}
-                </option>
-              ))}
-            </select>
-          </label>
+          <GlassSelect
+            label="Từ đề"
+            size="lg"
+            value={from}
+            onValueChange={(next) =>
+              next && pastActions.setFilter({ from: next, ...(next > to ? { to: next } : {}) })
+            }
+            options={bank.tags.map((tag) => ({ value: tag, label: tagLabel(tag) }))}
+          />
+          <GlassSelect
+            label="Đến đề"
+            size="lg"
+            value={to}
+            onValueChange={(next) =>
+              next && pastActions.setFilter({ to: next, ...(next < from ? { from: next } : {}) })
+            }
+            options={bank.tags.map((tag) => ({ value: tag, label: tagLabel(tag) }))}
+          />
         </div>
         <label className="text-sm font-semibold text-fg">
           Từ khóa

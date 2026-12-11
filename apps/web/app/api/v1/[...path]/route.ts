@@ -120,16 +120,29 @@ async function proxy(request: Request, context: { params: Promise<{ path: string
     return problem(401, 'UNAUTHENTICATED', 'Authentication required');
   }
 
+  // Cache public catalog endpoints (and guest-accessible SAMPLE episode details).
+  const search = new URL(request.url).search;
+  const cachePublicCatalog = method === 'GET' && (
+    pathname === '/series' ||
+    pathname === '/episodes/filters' ||
+    pathname === '/episodes' ||
+    seriesDetail.test(pathname) ||
+    (!accountId && episode.test(pathname))
+  );
   // Forward query strings only on routes that accept them.
   const query = method === 'GET' &&
     ['/episodes', '/dictionary', '/learning/bookmarks', '/learning/bookmarks/status', '/learning/checkpoints', '/editorial/episodes'].includes(pathname)
-    ? new URL(request.url).search : '';
+    ? search : '';
   try {
     const guestKey = pathname === '/dictionary' && !accountId ? clientKey(request.headers) : undefined;
     const upstream = await backendFetch(pathname + query, {
       method, body, accountId, guestKey, timeoutMs: pathname === '/puku' ? 25_000 : undefined,
     });
     const headers = new Headers({ 'Cache-Control': 'private, no-store' });
+    if (cachePublicCatalog && upstream.status === 200) {
+      headers.set('Cache-Control', 'public, max-age=30, stale-while-revalidate=120');
+      headers.set('Vercel-CDN-Cache-Control', 'public, s-maxage=60, stale-while-revalidate=300');
+    }
     for (const name of ['content-type', 'content-security-policy', 'x-request-id', 'retry-after']) {
       const value = upstream.headers.get(name);
       if (value) headers.set(name, value);

@@ -5,6 +5,7 @@ import {
   RotateCcw, Target, Trophy,
 } from "lucide-react";
 import { Badge, Button, EmptyState, ProgressBar } from "../components/DesignSystem";
+import { HankoStamp, JLPT_KANJI_META, JlptKanjiWatermark } from "../components/kotoba-visuals";
 import type { AppState } from "../components/appState";
 import { ApiAttemptResult, ApiExam, ApiExamSection, endpoints } from "../lib/api";
 import { useAsync } from "../lib/hooks";
@@ -125,24 +126,31 @@ const ExamLibrary: React.FC<{ state: AppState; wrapper: string; isMobile: boolea
       ) : (
         <>
           <div className={`grid gap-4 ${isMobile ? "grid-cols-2" : "md:grid-cols-3 xl:grid-cols-5"}`}>
-            {data.exams.map((exam) => (
-              <button
-                key={exam.id}
-                type="button"
-                onClick={() => go({ kind: "exam", id: exam.id })}
-                className="kotoba-glass kotoba-glass-button text-left p-5 rounded-[18px] hover:border-brand/50 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus flex flex-col gap-2"
-              >
-                <p className="text-xs font-bold tracking-[0.25em] text-muted">JLPT</p>
-                <p className="text-5xl font-bold text-brand-ink tracking-tight">{exam.level}</p>
-                <p className="text-xs text-muted inline-flex items-center gap-1.5">
-                  <ClipboardCheck className="w-3.5 h-3.5" /> {exam.questionCount} câu ·{" "}
-                  {Math.round(exam.durationSeconds / 60)} phút
-                </p>
-                <p className="text-xs text-muted">
-                  {exam.attempts ? `${exam.attempts} lần · cao nhất ${exam.best}%` : "Chưa làm"}
-                </p>
-              </button>
-            ))}
+            {data.exams.map((exam, idx) => {
+              const meta = JLPT_KANJI_META[exam.level.toUpperCase()];
+              return (
+                <button
+                  key={exam.id}
+                  type="button"
+                  onClick={() => go({ kind: "exam", id: exam.id })}
+                  style={{ "--stagger-i": idx } as React.CSSProperties}
+                  className="kotoba-glass kotoba-glass-button kotoba-stagger-item relative overflow-hidden text-left p-5 rounded-[20px] hover:border-brand/50 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus flex flex-col gap-2"
+                >
+                  <JlptKanjiWatermark level={exam.level} />
+                  <p className="relative z-10 text-xs font-bold tracking-[0.25em] text-muted">
+                    JLPT{meta ? ` · ${meta.meaning}` : ""}
+                  </p>
+                  <p className="relative z-10 text-5xl font-bold text-brand-ink tracking-tight">{exam.level}</p>
+                  <p className="relative z-10 text-xs text-muted inline-flex items-center gap-1.5">
+                    <ClipboardCheck className="w-3.5 h-3.5" /> {exam.questionCount} câu ·{" "}
+                    {Math.round(exam.durationSeconds / 60)} phút
+                  </p>
+                  <p className="relative z-10 text-xs text-muted">
+                    {exam.attempts ? `${exam.attempts} lần · cao nhất ${exam.best}%` : "Chưa làm"}
+                  </p>
+                </button>
+              );
+            })}
           </div>
           <p className="text-xs text-muted">
             Đề mẫu ngắn để làm quen dạng bài, không phải đề JLPT chính thức. Đạt khi đúng từ 60%.
@@ -409,7 +417,7 @@ const ExamRunner: React.FC<{
           <h1 className="mt-2 md-title-large md-em text-ink">Đề luyện JLPT {exam.level}</h1>
         </div>
         <div
-          className={`flex items-center gap-3 rounded-[12px] border px-4 py-3 ${remaining < 60 ? "border-danger bg-danger-tint text-on-danger-tint" : "border-line bg-surface text-fg"}`}
+          className={`kotoba-glass flex items-center gap-3 rounded-[16px] px-4 py-3 ${remaining < 60 ? "border-danger bg-danger-tint text-on-danger-tint" : "text-fg"}`}
         >
           <Clock3 className="w-5 h-5" />
           <div>
@@ -444,7 +452,7 @@ const ExamRunner: React.FC<{
                   role="radio"
                   aria-checked={selected}
                   onClick={() => answer(question.id, i)}
-                  className={`w-full !h-auto min-h-14 !justify-start rounded-[12px] border p-4 text-left whitespace-normal font-normal ${selected ? "border-brand bg-brand-tint text-on-brand-tint" : "border-line bg-surface text-fg"}`}
+                  className={`w-full !h-auto min-h-14 !justify-start rounded-[14px] p-4 text-left whitespace-normal font-normal ${selected ? "kotoba-glass-selected border-brand bg-brand-tint text-on-brand-tint" : "text-fg"}`}
                 >
                   <span className="flex w-full items-center gap-4">
                     <span
@@ -556,7 +564,12 @@ const ResultPage: React.FC<{
   return (
     <div className={`${wrapper} max-w-4xl`}>
       <BackButton label="Luyện thi JLPT" onClick={() => go({ kind: "library" })} />
-      <Panel className="p-6 sm:p-9 flex flex-col items-center text-center gap-3">
+      <Panel className="relative overflow-hidden p-6 sm:p-9 flex flex-col items-center text-center gap-3">
+        {result.passed && (
+          <div className="absolute top-5 right-5 sm:top-7 sm:right-8 pointer-events-none">
+            <HankoStamp text="合格" size={76} animated />
+          </div>
+        )}
         <span className="w-16 h-16 rounded-[16px] bg-brand-tint text-on-brand-tint flex items-center justify-center">
           <Trophy className="w-8 h-8" />
         </span>
@@ -576,7 +589,7 @@ const ResultPage: React.FC<{
           {(Object.keys(sectionLabel) as ApiExamSection[]).map((section) => {
             const part = result.sections[section];
             return (
-              <div key={section} className="rounded-[12px] border border-line p-4 text-left">
+              <div key={section} className="kotoba-glass rounded-[14px] p-4 text-left">
                 <p className="text-xs text-muted">{sectionLabel[section]}</p>
                 <p className="mt-1 text-xl font-bold text-fg">
                   {part.correct}/{part.total}
