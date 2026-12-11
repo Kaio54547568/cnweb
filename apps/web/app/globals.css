@@ -507,48 +507,47 @@
     transform: rotateY(180deg);
   }
 
-  /* ---- Diagonal drifting Kanji backdrop (main content area only, GPU-only transform) ---- */
-  .kotoba-kanji-stage {
+  /* ---- Diagonal drifting Sakura petals backdrop (main content area only, GPU-only transform) ---- */
+  .kotoba-sakura-stage {
     contain: strict;
     pointer-events: none;
     user-select: none;
   }
 
-  @keyframes kotoba-kanji-drift {
+  @keyframes kotoba-sakura-drift {
     0% {
-      transform: translate3d(0, 0, 0) rotate(var(--k-rot, -6deg));
+      transform: translate3d(0, 0, 0) rotate(var(--s-rot, -18deg));
       opacity: 0;
     }
-    8% {
-      opacity: var(--k-op, 0.085);
+    7% {
+      opacity: var(--s-op, 0.45);
     }
-    86% {
-      opacity: var(--k-op, 0.085);
+    88% {
+      opacity: var(--s-op, 0.45);
     }
     100% {
-      transform: translate3d(118vmax, 118vmax, 0) rotate(calc(var(--k-rot, -6deg) + 14deg));
+      transform: translate3d(118vmax, 118vmax, 0) rotate(calc(var(--s-rot, -18deg) + var(--s-spin, 190deg)));
       opacity: 0;
     }
   }
 
-  .kotoba-kanji-glyph {
+  .kotoba-sakura-petal {
     position: absolute;
-    font-family: "Noto Serif JP", "Yu Mincho", "Hiragino Mincho ProN", "Noto Sans JP", serif;
-    font-weight: 800;
-    line-height: 1;
+    display: block;
     will-change: transform, opacity;
-    animation: kotoba-kanji-drift var(--k-dur, 40s) linear var(--k-delay, 0s) infinite;
+    filter: drop-shadow(0 2px 5px rgb(225 76 118 / 16%));
+    animation: kotoba-sakura-drift var(--s-dur, 34s) linear var(--s-delay, 0s) infinite;
   }
 
-  :root[data-theme="dark"] .kotoba-kanji-glyph {
-    filter: brightness(1.55) saturate(1.15);
+  :root[data-theme="dark"] .kotoba-sakura-petal {
+    filter: drop-shadow(0 2px 8px rgb(255 130 175 / 26%)) brightness(1.12);
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .kotoba-kanji-glyph {
+    .kotoba-sakura-petal {
       animation: none !important;
-      opacity: calc(var(--k-op, 0.08) * 0.7) !important;
-      transform: translate3d(24vmax, 24vmax, 0) rotate(var(--k-rot, -6deg)) !important;
+      opacity: calc(var(--s-op, 0.4) * 0.65) !important;
+      transform: translate3d(24vmax, 24vmax, 0) rotate(var(--s-rot, -18deg)) !important;
     }
   }
 }

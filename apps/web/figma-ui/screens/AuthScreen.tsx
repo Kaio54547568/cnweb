@@ -3,7 +3,7 @@ import { ArrowLeft, BookOpen, CheckCircle2, Layers3, Settings, ShieldCheck, Subt
 import { GlassButton, GlassSelect } from "@/components/liquid-glass";
 import { GlassPanel } from "../components/GlassPanel";
 import { Brand, Button, IconButton, TextField, getInitials } from "../components/DesignSystem";
-import { KanjiDriftBackdrop, ScreentoneAccent } from "../components/kotoba-visuals";
+import { SakuraDriftBackdrop, ScreentoneAccent } from "../components/kotoba-visuals";
 import type { AppState } from "../components/appState";
 
 const LEVELS = ["", "N5", "N4", "N3", "N2", "N1"];
@@ -80,7 +80,7 @@ export const AuthScreen: React.FC<{ state: AppState }> = ({ state }) => {
 
   return (
     <div className="min-h-[100dvh] w-full relative flex flex-col overflow-x-clip">
-      {state.siteSettings.kanjiBackground && <KanjiDriftBackdrop />}
+      {state.siteSettings.kanjiBackground && <SakuraDriftBackdrop />}
 
       {/* Thanh điều hướng tối giản riêng của trang Đăng nhập */}
       <header className="relative z-20 flex items-center justify-between gap-4 px-5 sm:px-8 py-4 max-w-5xl w-full mx-auto">

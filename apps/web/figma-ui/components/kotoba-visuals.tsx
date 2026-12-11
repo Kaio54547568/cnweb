@@ -560,64 +560,108 @@ export function PukuEyes({ mood = 'idle', compact = false, scale = 1 }: PukuEyes
   );
 }
 
-type DriftGlyph = {
-  char: string;
+type SakuraItem = {
+  kind: 'petal' | 'blossom';
   left: string;
   top: string;
-  size: string;
+  size: number;
   duration: string;
   delay: string;
   rotate: string;
+  spin: string;
   opacity: number;
-  color: string;
+  fill: string;
+  highlight: string;
 };
 
-const DRIFT_GLYPHS: readonly DriftGlyph[] = [
-  { char: '語', left: '-10%', top: '-12%', size: 'clamp(4.2rem, 6.2vw, 6.5rem)', duration: '44s', delay: '-6s', rotate: '-9deg', opacity: 0.21, color: '#b91c1c' },
-  { char: '花', left: '10%', top: '-14%', size: 'clamp(2.8rem, 4vw, 4.2rem)', duration: '36s', delay: '-20s', rotate: '8deg', opacity: 0.23, color: '#be185d' },
-  { char: '学', left: '28%', top: '-13%', size: 'clamp(3.6rem, 5.2vw, 5.4rem)', duration: '48s', delay: '-33s', rotate: '-6deg', opacity: 0.22, color: '#0369a1' },
-  { char: '風', left: '48%', top: '-12%', size: 'clamp(2.5rem, 3.6vw, 3.8rem)', duration: '34s', delay: '-11s', rotate: '11deg', opacity: 0.23, color: '#047857' },
-  { char: '光', left: '66%', top: '-14%', size: 'clamp(4rem, 5.8vw, 6rem)', duration: '50s', delay: '-26s', rotate: '-11deg', opacity: 0.2, color: '#b45309' },
-  { char: '夢', left: '84%', top: '-12%', size: 'clamp(3rem, 4.2vw, 4.4rem)', duration: '38s', delay: '-4s', rotate: '6deg', opacity: 0.22, color: '#6d28d9' },
-  { char: '声', left: '-11%', top: '8%', size: 'clamp(3.2rem, 4.6vw, 4.8rem)', duration: '40s', delay: '-15s', rotate: '7deg', opacity: 0.21, color: '#0369a1' },
-  { char: '道', left: '-12%', top: '26%', size: 'clamp(4.6rem, 6.6vw, 6.8rem)', duration: '52s', delay: '-38s', rotate: '-8deg', opacity: 0.19, color: '#0b3c5d' },
-  { char: '空', left: '-10%', top: '44%', size: 'clamp(2.7rem, 3.8vw, 4rem)', duration: '35s', delay: '-24s', rotate: '10deg', opacity: 0.23, color: '#0284c7' },
-  { char: '旅', left: '-11%', top: '62%', size: 'clamp(3.5rem, 4.9vw, 5.1rem)', duration: '45s', delay: '-9s', rotate: '-7deg', opacity: 0.21, color: '#be185d' },
-  { char: '音', left: '-10%', top: '78%', size: 'clamp(2.6rem, 3.5vw, 3.7rem)', duration: '32s', delay: '-19s', rotate: '9deg', opacity: 0.22, color: '#b45309' },
-  { char: '心', left: '20%', top: '-16%', size: 'clamp(2.4rem, 3.2vw, 3.3rem)', duration: '31s', delay: '-28s', rotate: '-12deg', opacity: 0.24, color: '#b91c1c' },
-  { char: '星', left: '56%', top: '-15%', size: 'clamp(2.9rem, 4vw, 4.2rem)', duration: '42s', delay: '-36s', rotate: '5deg', opacity: 0.22, color: '#6d28d9' },
-  { char: '咲', left: '-12%', top: '36%', size: 'clamp(3.1rem, 4.2vw, 4.5rem)', duration: '46s', delay: '-42s', rotate: '-5deg', opacity: 0.22, color: '#047857' },
+const SAKURA_ITEMS: readonly SakuraItem[] = [
+  { kind: 'blossom', left: '-8%', top: '-10%', size: 46, duration: '42s', delay: '-5s', rotate: '-18deg', spin: '155deg', opacity: 0.42, fill: '#f472b6', highlight: '#fde2ee' },
+  { kind: 'petal', left: '8%', top: '-12%', size: 28, duration: '31s', delay: '-18s', rotate: '22deg', spin: '240deg', opacity: 0.52, fill: '#fb7185', highlight: '#ffe4e6' },
+  { kind: 'petal', left: '24%', top: '-11%', size: 36, duration: '38s', delay: '-29s', rotate: '-12deg', spin: '195deg', opacity: 0.48, fill: '#f9a8d4', highlight: '#fff1f5' },
+  { kind: 'petal', left: '42%', top: '-10%', size: 22, duration: '27s', delay: '-9s', rotate: '35deg', spin: '260deg', opacity: 0.5, fill: '#ec4899', highlight: '#fbcfe8' },
+  { kind: 'blossom', left: '58%', top: '-12%', size: 40, duration: '44s', delay: '-22s', rotate: '-25deg', spin: '140deg', opacity: 0.38, fill: '#fda4af', highlight: '#fff1f2' },
+  { kind: 'petal', left: '76%', top: '-11%', size: 30, duration: '33s', delay: '-3s', rotate: '14deg', spin: '215deg', opacity: 0.48, fill: '#f472b6', highlight: '#fce7f3' },
+  { kind: 'petal', left: '-9%', top: '8%', size: 34, duration: '36s', delay: '-14s', rotate: '18deg', spin: '225deg', opacity: 0.5, fill: '#fb7185', highlight: '#ffe4e6' },
+  { kind: 'blossom', left: '-10%', top: '26%', size: 50, duration: '46s', delay: '-34s', rotate: '-10deg', spin: '135deg', opacity: 0.36, fill: '#f9a8d4', highlight: '#fff0f6' },
+  { kind: 'petal', left: '-8%', top: '44%', size: 25, duration: '29s', delay: '-21s', rotate: '28deg', spin: '250deg', opacity: 0.52, fill: '#ec4899', highlight: '#fbcfe8' },
+  { kind: 'petal', left: '-9%', top: '62%', size: 38, duration: '40s', delay: '-8s', rotate: '-16deg', spin: '190deg', opacity: 0.46, fill: '#fda4af', highlight: '#fff1f2' },
+  { kind: 'petal', left: '-8%', top: '78%', size: 24, duration: '28s', delay: '-16s', rotate: '12deg', spin: '230deg', opacity: 0.48, fill: '#f472b6', highlight: '#fce7f3' },
+  { kind: 'petal', left: '16%', top: '-14%', size: 20, duration: '26s', delay: '-24s', rotate: '-30deg', spin: '270deg', opacity: 0.54, fill: '#fb7185', highlight: '#ffe4e6' },
+  { kind: 'petal', left: '50%', top: '-13%', size: 32, duration: '37s', delay: '-31s', rotate: '8deg', spin: '205deg', opacity: 0.46, fill: '#f472b6', highlight: '#fce7f3' },
+  { kind: 'petal', left: '-10%', top: '36%', size: 29, duration: '35s', delay: '-37s', rotate: '-22deg', spin: '220deg', opacity: 0.48, fill: '#f9a8d4', highlight: '#fff1f5' },
+  { kind: 'petal', left: '34%', top: '-14%', size: 26, duration: '32s', delay: '-12s', rotate: '40deg', spin: '235deg', opacity: 0.5, fill: '#fda4af', highlight: '#fff1f2' },
+  { kind: 'petal', left: '68%', top: '-13%', size: 23, duration: '30s', delay: '-27s', rotate: '-8deg', spin: '255deg', opacity: 0.5, fill: '#ec4899', highlight: '#fbcfe8' },
 ];
 
-/** Chữ Hán trôi chéo nhẹ nhàng từ góc trên-trái xuống dưới-phải trong vùng nội dung chính (không hiện ở sidebar). */
-export function KanjiDriftBackdrop() {
+function SakuraSvg({ kind, size, fill, highlight }: Pick<SakuraItem, 'kind' | 'size' | 'fill' | 'highlight'>) {
+  if (kind === 'blossom') {
+    return (
+      <svg aria-hidden="true" width={size} height={size} viewBox="0 0 64 64" fill="none">
+        {[0, 72, 144, 216, 288].map((angle) => (
+          <g key={angle} transform={`rotate(${angle} 32 32)`}>
+            <path
+              d="M32 30C25 22 23 11 28.2 5.4C29.8 3.7 31 6.4 32 9C33 6.4 34.2 3.7 35.8 5.4C41 11 39 22 32 30Z"
+              fill={fill}
+              fillOpacity="0.88"
+            />
+            <path
+              d="M32 27C28.5 21 27.6 14 30.2 10.2C31.2 12.2 31.8 14 32 16C32.2 14 32.8 12.2 33.8 10.2C36.4 14 35.5 21 32 27Z"
+              fill={highlight}
+              fillOpacity="0.58"
+            />
+          </g>
+        ))}
+        <circle cx="32" cy="32" r="4.2" fill="#f59e0b" fillOpacity="0.85" />
+        <circle cx="32" cy="32" r="1.9" fill="#fef3c7" />
+      </svg>
+    );
+  }
+  return (
+    <svg aria-hidden="true" width={size} height={Math.round(size * 1.15)} viewBox="0 0 32 36" fill="none">
+      <path
+        d="M16 34C6.5 26 2.5 14.5 7.4 5.8C9.2 2.6 12.6 3.2 14.7 6.8L16 9.2L17.3 6.8C19.4 3.2 22.8 2.6 24.6 5.8C29.5 14.5 25.5 26 16 34Z"
+        fill={fill}
+        fillOpacity="0.92"
+      />
+      <path
+        d="M16 30.5C10.5 24 8.2 15.5 11.2 9.4C12.8 11.4 14.6 13.8 16 17.5C17.4 13.8 19.2 11.4 20.8 9.4C23.8 15.5 21.5 24 16 30.5Z"
+        fill={highlight}
+        fillOpacity="0.62"
+      />
+    </svg>
+  );
+}
+
+/** Cánh hoa anh đào trôi chéo nhẹ nhàng từ góc trên-trái xuống dưới-phải trong vùng nội dung chính (không hiện ở sidebar). */
+export function SakuraDriftBackdrop() {
   return (
     <div
       aria-hidden="true"
       data-glass-skip=""
-      className="kotoba-kanji-stage pointer-events-none select-none sticky top-0 h-[100dvh] -mb-[100dvh] w-full overflow-hidden z-0"
+      className="kotoba-sakura-stage pointer-events-none select-none sticky top-0 h-[100dvh] -mb-[100dvh] w-full overflow-hidden z-0"
     >
-      {DRIFT_GLYPHS.map((item, idx) => (
+      {SAKURA_ITEMS.map((item, idx) => (
         <span
-          key={`${item.char}-${idx}`}
-          lang="ja"
-          className="kotoba-kanji-glyph"
+          key={`${item.kind}-${idx}`}
+          className="kotoba-sakura-petal"
           style={
             {
               left: item.left,
               top: item.top,
-              fontSize: item.size,
-              color: item.color,
-              '--k-dur': item.duration,
-              '--k-delay': item.delay,
-              '--k-rot': item.rotate,
-              '--k-op': item.opacity,
+              '--s-dur': item.duration,
+              '--s-delay': item.delay,
+              '--s-rot': item.rotate,
+              '--s-spin': item.spin,
+              '--s-op': item.opacity,
             } as CSSProperties
           }
         >
-          {item.char}
+          <SakuraSvg kind={item.kind} size={item.size} fill={item.fill} highlight={item.highlight} />
         </span>
       ))}
     </div>
   );
 }
+
+/** Giữ alias tương thích cũ. */
+export const KanjiDriftBackdrop = SakuraDriftBackdrop;

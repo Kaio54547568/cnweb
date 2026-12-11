@@ -13,7 +13,7 @@ import {
 } from "lucide-react";
 import { GlassButton } from "@/components/liquid-glass";
 import { GlassPanel } from "./GlassPanel";
-import { KanjiDriftBackdrop } from "./kotoba-visuals";
+import { SakuraDriftBackdrop } from "./kotoba-visuals";
 import {
   Brand,
   Button,
@@ -256,7 +256,7 @@ export const ScreenViewport: React.FC<{ screen: ScreenId; state: AppState }> = (
         onToggleCollapse={toggleSidebar}
       />
       <div className="flex-1 flex flex-col min-w-0 relative">
-        {state.siteSettings.kanjiBackground && <KanjiDriftBackdrop />}
+        {state.siteSettings.kanjiBackground && <SakuraDriftBackdrop />}
         <div className="contents md:hidden">
           <Header {...headerProps} isMobile onOpenMobileSearch={() => setMobileSearchOpen((v) => !v)} />
         </div>

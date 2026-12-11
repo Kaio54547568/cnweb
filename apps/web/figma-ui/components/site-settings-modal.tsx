@@ -195,8 +195,8 @@ export const SiteSettingsModal: React.FC<SiteSettingsModalProps> = ({
 
             <div className="flex items-center justify-between gap-4">
               <div className="min-w-0">
-                <p className="text-sm font-semibold text-fg">Chữ Hán trôi ở nền</p>
-                <p className="text-xs text-muted">Hiển thị chữ Hán thư pháp trôi chéo ở màn hình chính</p>
+                <p className="text-sm font-semibold text-fg">Hoa anh đào trôi ở nền</p>
+                <p className="text-xs text-muted">Hiển thị cánh hoa anh đào trôi chéo ở màn hình chính</p>
               </div>
               <GlassSwitch
                 checked={settings.kanjiBackground}
