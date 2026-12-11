@@ -32,7 +32,7 @@ function lookupTerm(value: unknown): string {
 }
 
 @Injectable()
-class Dictionary {
+export class Dictionary {
   constructor(private readonly db: Database) {}
 
   private byTerm(term: string) {
@@ -88,5 +88,6 @@ class DictionaryController {
   imports: [DatabaseModule, IdentityModule, RateLimitModule],
   controllers: [DictionaryController],
   providers: [Dictionary],
+  exports: [Dictionary],
 })
 export class DictionaryModule {}

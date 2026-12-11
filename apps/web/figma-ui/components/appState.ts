@@ -1,5 +1,6 @@
 import type { ApiBookmarkSummary, ApiCheckpoint, ApiMe } from "../lib/api";
 import type { Episode, TranscriptItem, WordEntry } from "../data/mockData";
+import type { PukuTarget } from "./puku-chat";
 
 /** Review = Ôn tập (flashcard), Exams = Luyện thi JLPT, Progress = Tiến độ — port từ HackKanji. */
 export type ScreenId = "Home" | "Library" | "Watch" | "Auth" | "Notebook" | "Review" | "Exams" | "Progress";
@@ -28,6 +29,7 @@ export interface AppState {
 
   watch: WatchTarget | null;
   openEpisode: (episode: Episode, options?: { startAt?: number }) => void;
+  openPuku: (target: PukuTarget) => void;
 
   searchQuery: string;
   setSearchQuery: (query: string) => void;

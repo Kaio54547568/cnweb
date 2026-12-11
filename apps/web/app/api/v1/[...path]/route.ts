@@ -37,6 +37,7 @@ function allowedStudy(path: string, method: string): boolean | undefined {
 }
 
 function allowed(path: string, method: string): boolean {
+  if (path === '/puku') return method === 'POST';
   const study = allowedStudy(path, method);
   if (study !== undefined) return study;
   if (seriesMetadata.test(path)) return method === 'PATCH';
@@ -125,7 +126,9 @@ async function proxy(request: Request, context: { params: Promise<{ path: string
     ? new URL(request.url).search : '';
   try {
     const guestKey = pathname === '/dictionary' && !accountId ? clientKey(request.headers) : undefined;
-    const upstream = await backendFetch(pathname + query, { method, body, accountId, guestKey });
+    const upstream = await backendFetch(pathname + query, {
+      method, body, accountId, guestKey, timeoutMs: pathname === '/puku' ? 25_000 : undefined,
+    });
     const headers = new Headers({ 'Cache-Control': 'private, no-store' });
     for (const name of ['content-type', 'content-security-policy', 'x-request-id', 'retry-after']) {
       const value = upstream.headers.get(name);

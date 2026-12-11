@@ -81,6 +81,9 @@ jobs:
       - name: Test study logic (SM-2, streak, content)
         run: pnpm --filter @cnweb/api run test:study
 
+      - name: Test Puku assistant
+        run: pnpm --filter @cnweb/api run test:puku
+
       - name: Test study API (flashcards, exams, dashboard)
         run: pnpm --filter @cnweb/api run test:study-api
 

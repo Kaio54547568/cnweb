@@ -10,6 +10,7 @@ COPY apps/api/package.json ./apps/api/
 COPY apps/api/prisma ./apps/api/prisma
 RUN pnpm --filter @cnweb/api... install --frozen-lockfile
 COPY apps/api/tsconfig.json ./apps/api/
+COPY packages/shared/puku.d.ts ./packages/shared/
 COPY apps/api/src ./apps/api/src
 RUN pnpm --filter @cnweb/api build
 
