@@ -139,10 +139,20 @@ async function proxy(request: Request, context: { params: Promise<{ path: string
     ? search : '';
   try {
     const guestKey = pathname === '/dictionary' && !accountId ? clientKey(request.headers) : undefined;
-    const upstream = await backendFetch(pathname + query, {
+    let upstream = await backendFetch(pathname + query, {
       method, body, accountId, guestKey, timeoutMs: pathname === '/puku' ? 25_000 : undefined,
       redirect: jlpt ? 'manual' : undefined,
     });
+    // Local previews may lack R2 credentials. Only request public JLPT assets,
+    // never forwarding browser cookies, query strings or backend assertions.
+    if (jlpt && upstream.status === 503 && !process.env.VERCEL &&
+        process.env.AUTH_URL?.replace(/\/$/, '') === 'http://localhost:3000' &&
+        /^\/jlpt\/(?:index\.json|n[1-5]\/(?:exams\/(?:index|\d{4}-\d{2})\.json|audio\/[\w.-]+\.mp3|(?:img|listen)\/[\w.-]+\.jpg))$/.test(pathname)) {
+      await upstream.body?.cancel();
+      upstream = await fetch('https://kotoba-lilac.vercel.app/api/v1' + pathname, {
+        redirect: 'manual', cache: 'no-store', signal: AbortSignal.timeout(15_000),
+      });
+    }
     const headers = new Headers({ 'Cache-Control': 'private, no-store' });
     if (jlpt && upstream.status === 307) {
       const location = new URL(upstream.headers.get('location') ?? '');
