@@ -81,7 +81,7 @@ const DesktopSidebar: React.FC<{
 
         <nav className="flex flex-col gap-2" aria-label="Menu chính">
           <SidebarItem
-            icon={<Home className="w-4 h-4" />}
+            icon={<Home className="w-4 h-4 nav-home" />}
             iconTone="brand"
             label="Trang chủ"
             collapsed={collapsed}
@@ -89,7 +89,7 @@ const DesktopSidebar: React.FC<{
             onClick={() => state.navigate("Home")}
           />
           <SidebarItem
-            icon={<Library className="w-4 h-4" />}
+            icon={<Library className="w-4 h-4 nav-library" />}
             iconTone="sky"
             label="Kho nội dung"
             dataTour="library"
@@ -98,7 +98,7 @@ const DesktopSidebar: React.FC<{
             onClick={() => state.navigate("Library")}
           />
           <SidebarItem
-            icon={<BookOpen className="w-4 h-4" />}
+            icon={<BookOpen className="w-4 h-4 nav-book" />}
             iconTone="rose"
             label="Sổ tay"
             collapsed={collapsed}
@@ -115,7 +115,7 @@ const DesktopSidebar: React.FC<{
             <div className="px-3 text-xs font-bold uppercase tracking-wider text-muted">Luyện tập</div>
           )}
           <SidebarItem
-            icon={<Layers3 className="w-4 h-4" />}
+            icon={<Layers3 className="w-4 h-4 nav-cards" />}
             iconTone="emerald"
             label="Ôn tập"
             dataTour="review"
@@ -124,7 +124,7 @@ const DesktopSidebar: React.FC<{
             onClick={() => state.navigate("Review")}
           />
           <SidebarItem
-            icon={<ClipboardCheck className="w-4 h-4" />}
+            icon={<ClipboardCheck className="w-4 h-4 nav-exam" />}
             iconTone="violet"
             label="Luyện thi JLPT"
             dataTour="exams"
@@ -133,7 +133,7 @@ const DesktopSidebar: React.FC<{
             onClick={() => state.navigate("Exams")}
           />
           <SidebarItem
-            icon={<BarChart3 className="w-4 h-4" />}
+            icon={<BarChart3 className="w-4 h-4 nav-progress" />}
             iconTone="amber"
             label="Tiến độ"
             dataTour="progress"

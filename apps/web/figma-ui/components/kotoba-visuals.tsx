@@ -66,13 +66,23 @@ function VisualStyles() {
             animation: kotoba-stamp-in var(--md-sys-motion-duration-long2, 450ms)
               var(--md-sys-motion-easing-emphasized-decelerate, ease-out) both;
           }
+          .kotoba-puku-excited {
+            transform-box: fill-box;
+            transform-origin: center;
+            animation: kotoba-excited-wiggle 900ms ease-in-out infinite;
+          }
+          .kotoba-puku-speak {
+            transform-box: fill-box;
+            transform-origin: center;
+            animation: kotoba-speak-bounce 320ms ease-in-out infinite;
+          }
           .kotoba-puku-blink {
             transform-box: fill-box;
             transform-origin: center;
             animation: kotoba-eye-blink 5s ease-in-out infinite;
           }
           .kotoba-puku-look { animation: kotoba-eye-look 3.4s ease-in-out infinite; }
-          .kotoba-puku-thought { animation: kotoba-thought-pulse 1.7s ease-in-out infinite; }
+          .kotoba-puku-thought { animation: kotoba-thought-pulse 1.1s ease-in-out infinite; }
         }
         @keyframes kotoba-stamp-in {
           0% { transform: scale(1.22); opacity: 0; }
@@ -89,8 +99,8 @@ function VisualStyles() {
           72% { transform: translateX(1.6px); }
         }
         @keyframes kotoba-thought-pulse {
-          0%, 100% { opacity: .32; }
-          50% { opacity: 1; }
+          0%, 60%, 100% { opacity: .35; }
+          30% { opacity: 1; }
         }
         @keyframes kotoba-excited-wiggle {
           0%, 100% { transform: scale(1) rotate(0deg); }
@@ -100,16 +110,6 @@ function VisualStyles() {
         @keyframes kotoba-speak-bounce {
           0%, 100% { transform: translateY(0) scaleY(1); }
           45% { transform: translateY(-1.2px) scaleY(1.06); }
-        }
-        .kotoba-puku-excited {
-          transform-box: fill-box;
-          transform-origin: center;
-          animation: kotoba-excited-wiggle 900ms ease-in-out infinite;
-        }
-        .kotoba-puku-speak {
-          transform-box: fill-box;
-          transform-origin: center;
-          animation: kotoba-speak-bounce 320ms ease-in-out infinite;
         }
       }
     `}</style>
@@ -471,6 +471,7 @@ export function PukuEyes({ mood = 'idle', compact = false, scale = 1 }: PukuEyes
       <svg
         aria-hidden="true"
         className="puku-face kotoba-puku-eyes"
+        data-mood={mood}
         width={Math.round(baseW * scale)}
         height={Math.round(baseH * scale)}
         viewBox="0 0 28 24"
@@ -554,7 +555,14 @@ export function PukuEyes({ mood = 'idle', compact = false, scale = 1 }: PukuEyes
             )}
           </g>
         )}
-        {mood === 'thinking' && <circle className="kotoba-puku-thought" cx="14" cy="21.5" r="1.5" fill={sky} />}
+        {mood === 'thinking' && (
+          <g fill={sky}>
+            {[10, 14, 18].map((cx, i) => (
+              <circle key={cx} className="kotoba-puku-thought" cx={cx} cy="22" r="1.25"
+                style={{ animationDelay: `${i * 130}ms` }} />
+            ))}
+          </g>
+        )}
       </svg>
     </>
   );

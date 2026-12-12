@@ -130,12 +130,20 @@ export const Brand: React.FC<{
       aria-label="Trang chủ Kotoba — Học tiếng Nhật qua video"
       className="inline-flex min-h-10 items-center gap-2.5 text-left group focus:outline-none focus-visible:ring-2 focus-visible:ring-focus rounded-[10px] cursor-pointer"
     >
-      <img
-        src="/kotoba-icon.png"
-        alt=""
-        aria-hidden="true"
-        className={`${boxSize} shrink-0 drop-shadow-[0_3px_8px_rgba(217,56,30,0.32)] transition-transform duration-200 group-hover:scale-105`}
-      />
+      <span className={`kotoba-mark relative ${boxSize} shrink-0 drop-shadow-[0_3px_8px_rgba(217,56,30,0.32)] motion-safe:transition-transform duration-200 motion-safe:group-hover:scale-105`} aria-hidden="true">
+        <img src="/kotoba-icon.png" alt="" className="size-full" />
+        {/* Trace the existing embossed 言 without replacing the glass artwork. */}
+        <svg viewBox="0 0 248 248" className="absolute inset-0 size-full pointer-events-none"
+          fill="none" stroke="white" strokeWidth="9" strokeLinecap="round" strokeLinejoin="round">
+          <path pathLength="1" d="M95 61H161" />
+          <path pathLength="1" d="M74 80H182" />
+          <path pathLength="1" d="M94 99H162" />
+          <path pathLength="1" d="M94 118H162" />
+          <path pathLength="1" d="M92 138V169" />
+          <path pathLength="1" d="M92 138H163V169" />
+          <path pathLength="1" d="M92 164H163" />
+        </svg>
+      </span>
       {!compact && (
         <div className="flex flex-col">
           <div className="flex items-center gap-1.5">

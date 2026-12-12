@@ -1,0 +1,78 @@
+/* The image beneath the strokes remains visible at every frame. */
+.kotoba-mark path { opacity: 0; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .kotoba-mark path {
+    stroke-dasharray: 1;
+    animation: mark-trace 360ms ease-out both;
+  }
+  .kotoba-mark path:nth-child(2) { animation-delay: 80ms; }
+  .kotoba-mark path:nth-child(3) { animation-delay: 170ms; }
+  .kotoba-mark path:nth-child(4) { animation-delay: 240ms; }
+  .kotoba-mark path:nth-child(5) { animation-delay: 320ms; }
+  .kotoba-mark path:nth-child(6) { animation-delay: 370ms; }
+  .kotoba-mark path:nth-child(7) { animation-delay: 470ms; }
+
+  .puku-dock .kotoba-puku-eyes[data-mood="curious"] > g {
+    transform-origin: 14px 12px;
+    animation: puku-peek 310ms ease-out both;
+  }
+  .puku-dock .kotoba-puku-eyes[data-mood="happy"] > path,
+  .puku-dock .kotoba-puku-eyes[data-mood="wink"] > path {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: puku-smile 240ms ease-out;
+  }
+  .puku-launcher.is-expanded .kotoba-puku-eyes { visibility: hidden; }
+  .puku-launcher.is-expanded .kotoba-puku-eyes * { animation-play-state: paused; }
+
+  aside nav button:active .lucide { scale: .94; }
+}
+
+/* Animate the Lucide strokes only, leaving glass optics and hit targets fixed. */
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  aside nav button:hover {
+    .nav-home { animation: nav-lift 260ms ease-out; }
+    .nav-library path:first-child {
+      transform-origin: 20px 20px;
+      animation: nav-shelve 300ms ease-out;
+    }
+    .nav-book {
+      transform-origin: bottom center;
+      animation: nav-open 280ms ease-out;
+    }
+    .nav-cards path { animation: nav-lift 230ms ease-out; }
+    .nav-cards path:nth-child(2) { animation-delay: 40ms; }
+    .nav-cards path:nth-child(3) { animation-delay: 80ms; }
+    .nav-exam path:last-child {
+      stroke-dasharray: 10;
+      animation: nav-check 260ms ease-out;
+    }
+    .nav-progress path:not(:first-child) {
+      transform-origin: 12px 17px;
+      animation: nav-grow 220ms ease-out;
+    }
+    .nav-progress path:nth-child(3) { animation-delay: 40ms; }
+    .nav-progress path:nth-child(2) { animation-delay: 80ms; }
+  }
+}
+
+@keyframes mark-trace {
+  0% { stroke-dashoffset: 1; opacity: 0; }
+  15% { opacity: 1; }
+  60% { stroke-dashoffset: 0; opacity: 1; }
+  100% { stroke-dashoffset: 0; opacity: 0; }
+}
+@keyframes nav-lift { 40% { transform: translateY(-1.6px); } }
+@keyframes nav-shelve { 45% { transform: rotate(14deg); } }
+@keyframes nav-open { 40% { transform: scaleX(.76) skewY(-5deg); } }
+@keyframes nav-check { from { stroke-dashoffset: 10; } }
+@keyframes nav-grow { 35% { transform: scaleY(.4); } }
+@keyframes puku-peek {
+  45% { transform: translate(-1.3px, -1px) rotate(-9deg); }
+  100% { transform: translate(-.6px, -.5px) rotate(-4deg); }
+}
+@keyframes puku-smile {
+  0% { transform: scaleY(.4); }
+  60% { transform: scaleY(1.14); }
+}
