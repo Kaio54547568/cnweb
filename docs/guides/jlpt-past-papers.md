@@ -47,7 +47,20 @@ Script tự tìm thư mục gốc repo nên chạy từ đâu cũng được; N2
 
 ## Lưu trữ ngoài `public/`
 
-Đặt `NEXT_PUBLIC_JLPT_BASE` (ví dụ `https://cdn.example.com/jlpt`) để đọc dữ liệu từ CDN/bucket riêng có giới hạn truy cập; mặc định `/jlpt`. Server cần hỗ trợ HTTP Range để tua audio.
+Trên Vercel, đặt bốn biến sau cho service **api** trong môi trường Production rồi triển khai lại:
+
+| Biến | Giá trị |
+| --- | --- |
+| `JLPT_R2_ACCOUNT_ID` | Account ID của Cloudflare |
+| `JLPT_R2_BUCKET` | `cnweb-jlpt` |
+| `JLPT_R2_ACCESS_KEY_ID` | Access Key ID của thông tin xác thực S3 |
+| `JLPT_R2_SECRET_ACCESS_KEY` | Secret Access Key của thông tin xác thực S3 |
+
+Tạo thông tin xác thực R2 với quyền **Object Read Only** cho riêng bucket này. Giữ Public Development URL tắt và lưu các đối tượng dưới prefix `jlpt/`. Để trống `NEXT_PUBLIC_JLPT_BASE` trên web để sử dụng đường dẫn mặc định.
+
+Next.js ưu tiên file local trong `public/jlpt/`. Khi không có, request đi qua BFF tới NestJS. NestJS đọc JSON và cấp URL có chữ ký cho ảnh/audio. URL có hiệu lực một giờ và R2 xử lý HTTP Range để tua audio. Mục đề thi giữ quyền truy cập của giao diện hiện tại, kể cả với khách. Khóa R2 chỉ nằm trong môi trường server.
+
+`NEXT_PUBLIC_JLPT_BASE` vẫn hỗ trợ URL CDN tùy chọn cho các môi trường đã cấu hình riêng.
 
 ## Tiến độ
 

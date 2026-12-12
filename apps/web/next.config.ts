@@ -9,6 +9,11 @@ const nextConfig: NextConfig = {
   experimental: {
     optimizePackageImports: ["lucide-react"],
   },
+  async rewrites() {
+    return {
+      fallback: [{ source: "/jlpt/:asset*", destination: "/api/v1/jlpt/:asset*" }],
+    };
+  },
 };
 
 export default nextConfig;

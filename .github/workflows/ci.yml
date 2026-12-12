@@ -84,6 +84,9 @@ jobs:
       - name: Test study logic (SM-2, streak, content)
         run: pnpm --filter @cnweb/api run test:study
 
+      - name: Test JLPT R2 assets
+        run: pnpm --filter @cnweb/api run test:jlpt
+
       - name: Test Puku assistant
         run: pnpm --filter @cnweb/api run test:puku
 

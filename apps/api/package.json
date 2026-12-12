@@ -10,6 +10,7 @@
     "test:smoke": "node --test tests/platform-smoke.test.cjs",
     "test:api": "node --test tests/catalog-learning.test.cjs",
     "test:study": "node --test tests/study-logic.test.cjs",
+    "test:jlpt": "node --test tests/jlpt-assets.test.cjs",
     "test:puku": "node --test tests/puku.test.cjs",
     "test:study-api": "node --test tests/study-api.test.cjs",
     "test:anime": "node --test tests/anime-catalog.test.cjs",
@@ -25,6 +26,8 @@
     "dictionary:import-vi": "node dist/dictionary-import-vi.js"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1189.0",
+    "@aws-sdk/s3-request-presigner": "^3.1189.0",
     "@nestjs/common": "^11.1.0",
     "@nestjs/core": "^11.1.0",
     "@nestjs/platform-express": "^11.1.0",
