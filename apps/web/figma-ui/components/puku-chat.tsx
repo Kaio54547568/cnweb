@@ -81,27 +81,33 @@ export function PukuChat({ open, target, signedIn, onOpen, onClose, onLogin }: P
     let resetTimer: number | null = null;
     let step = 0;
 
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
     const scheduleNext = () => {
       const waitMs = 5200 + ((step * 1700) % 3600);
       emoteTimer = window.setTimeout(() => {
-        if (!document.hidden) {
-          const nextMood = IDLE_EMOTES[step % IDLE_EMOTES.length];
-          step += 1;
-          setIdleEmote(nextMood);
-          resetTimer = window.setTimeout(() => {
-            setIdleEmote("idle");
-            scheduleNext();
-          }, 2300);
-        } else {
+        setIdleEmote(IDLE_EMOTES[step % IDLE_EMOTES.length]);
+        step += 1;
+        resetTimer = window.setTimeout(() => {
+          setIdleEmote("idle");
           scheduleNext();
-        }
+        }, 2300);
       }, waitMs);
     };
 
-    scheduleNext();
+    const syncActivity = () => {
+      if (emoteTimer !== null) window.clearTimeout(emoteTimer);
+      if (resetTimer !== null) window.clearTimeout(resetTimer);
+      setIdleEmote("idle");
+      if (!document.hidden && !reducedMotion.matches) scheduleNext();
+    };
+    syncActivity();
+    document.addEventListener("visibilitychange", syncActivity);
+    reducedMotion.addEventListener("change", syncActivity);
     return () => {
-      if (emoteTimer) window.clearTimeout(emoteTimer);
-      if (resetTimer) window.clearTimeout(resetTimer);
+      document.removeEventListener("visibilitychange", syncActivity);
+      reducedMotion.removeEventListener("change", syncActivity);
+      if (emoteTimer !== null) window.clearTimeout(emoteTimer);
+      if (resetTimer !== null) window.clearTimeout(resetTimer);
     };
   }, [hovered, threadMood]);
 
