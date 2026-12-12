@@ -1,14 +1,21 @@
-import React from "react";
-import { GlassButton, GlassTabs, type GlassOptics } from "@/components/liquid-glass";
+import React, { useEffect, useRef, useState } from "react";
+import { GlassButton, GlassSelect, GlassTabs, type GlassOptics } from "@/components/liquid-glass";
+import { endpoints } from "../lib/api";
+import { preloadYouTubeApi } from "./YouTubePlayer";
+import { EditorialIllustration, JapanesePoster, ScreentoneAccent } from "./kotoba-visuals";
 
-/** Viền kính phát sáng ổn định cho nút đang được chọn (không tắt đột ngột sau khi bấm). */
+/** Viền kính phát sáng ổn định cho nút đang được chọn (giảm nhẹ shadow theo style Apple Liquid Glass). */
 const SELECTED_GLASS_OPTICS: GlassOptics = {
-  rim: 1.45,
-  rimWidth: 1.25,
-  fresnel: 1.35,
+  rim: 1.38,
+  rimWidth: 1.2,
+  fresnel: 1.25,
+  shadow: 0.34,
+  shadowOffset: 0.55,
   borderColor: "#ffffff",
-  borderAlpha: 0.42,
+  borderAlpha: 0.48,
 };
+
+const HEART_SPARKS = [0, 60, 120, 180, 240, 300];
 import { Switch as GlassSwitch } from "@/components/liquid-glass/controls/Switch";
 import { GlassPanel } from "./GlassPanel";
 import {
@@ -20,7 +27,6 @@ import {
   BookOpen,
   Home,
   Library,
-  ChevronDown,
   Loader2,
   AlertCircle,
   CheckCircle2,
@@ -30,6 +36,7 @@ import {
   User,
   Sun,
   Moon,
+  Settings,
   Layers3,
   ClipboardCheck,
 } from "lucide-react";
@@ -113,8 +120,8 @@ export const Brand: React.FC<{
   onClick?: () => void;
 }> = ({ size = "md", showSubtitle = false, compact = false, onClick }) => {
   const boxSize =
-    size === "sm" ? "w-8 h-8" : size === "lg" ? "w-11 h-11" : "w-9 h-9";
-  const titleSize = size === "sm" ? "text-base" : size === "lg" ? "text-xl" : "text-lg";
+    size === "sm" ? "w-8 h-8" : size === "lg" ? "w-11 h-11" : "w-10 h-10";
+  const titleSize = size === "sm" ? "text-lg" : size === "lg" ? "text-2xl" : "text-xl";
 
   return (
     <button
@@ -189,11 +196,12 @@ export const Button: React.FC<{
   const isLoading = loading || forceState === "loading";
 
   if (forceState === "default") {
+    const isNeutral = variant === "secondary" || variant === "ghost";
     const glassVariant: Record<ButtonVariant, string> = {
       primary: "bg-brand text-on-brand",
       tonal: "bg-tonal text-on-tonal",
-      secondary: "bg-surface text-fg",
-      ghost: "bg-surface text-fg",
+      secondary: "text-fg",
+      ghost: "text-fg",
       destructive: "bg-danger-tint text-on-danger-tint",
     };
     const glassIcon = isLoading ? <Loader2 className="animate-spin" /> : iconLeft ?? iconRight;
@@ -201,7 +209,7 @@ export const Button: React.FC<{
     return (
       <GlassButton
         type={type}
-        material="tinted"
+        material={isNeutral ? "clear" : "tinted"}
         size={size}
         disabled={isDisabled || isLoading}
         onClick={onClick ? (event) => onClick(event as React.MouseEvent<HTMLButtonElement>) : undefined}
@@ -294,16 +302,15 @@ export const IconButton: React.FC<{
   const isSelected = active || forceState === "selected";
 
   if (forceState === "default" && !showAnnotation) {
+    const isTinted = isSelected || variant === "brand";
     const glassTone = isSelected
       ? "bg-brand-tint text-on-brand-tint"
       : variant === "brand"
         ? "bg-brand text-on-brand"
-        : variant === "elevated"
-          ? "bg-elevated text-fg"
-          : "bg-surface text-fg";
+        : "text-fg";
     return (
       <GlassButton
-        material="tinted"
+        material={isTinted ? "tinted" : "clear"}
         optics={isSelected ? SELECTED_GLASS_OPTICS : undefined}
         size={size === "sm" ? "md" : "lg"}
         disabled={isDisabled}
@@ -364,26 +371,84 @@ export const IconButton: React.FC<{
 /* ============================================================================
  * 5. SidebarItem - Mục điều hướng trên Sidebar 240px
  * ========================================================================== */
+export type SidebarIconTone = "brand" | "sky" | "rose" | "emerald" | "violet" | "amber";
+
+const SIDEBAR_TONE_STYLES: Record<SidebarIconTone, { idle: string; selected: string }> = {
+  brand: {
+    idle: "bg-rose-500/14 text-rose-600 dark:bg-rose-400/20 dark:text-rose-300",
+    selected: "bg-brand text-on-brand",
+  },
+  sky: {
+    idle: "bg-sky-500/14 text-sky-700 dark:bg-sky-400/20 dark:text-sky-300",
+    selected: "bg-sky-600 text-white",
+  },
+  rose: {
+    idle: "bg-pink-500/14 text-pink-700 dark:bg-pink-400/20 dark:text-pink-300",
+    selected: "bg-pink-600 text-white",
+  },
+  emerald: {
+    idle: "bg-emerald-500/14 text-emerald-700 dark:bg-emerald-400/20 dark:text-emerald-300",
+    selected: "bg-emerald-600 text-white",
+  },
+  violet: {
+    idle: "bg-violet-500/14 text-violet-700 dark:bg-violet-400/20 dark:text-violet-300",
+    selected: "bg-violet-600 text-white",
+  },
+  amber: {
+    idle: "bg-amber-500/15 text-amber-700 dark:bg-amber-400/20 dark:text-amber-300",
+    selected: "bg-amber-600 text-white",
+  },
+};
+
+const JLPT_PILL_STYLES: Record<string, string> = {
+  N5: "bg-emerald-600/90 text-white border-emerald-200/50",
+  N4: "bg-sky-600/90 text-white border-sky-200/50",
+  N3: "bg-amber-600/90 text-white border-amber-200/50",
+  N2: "bg-rose-600/90 text-white border-rose-200/50",
+  N1: "bg-violet-600/90 text-white border-violet-200/50",
+};
+
+const GENRE_PILL_STYLES: Record<string, string> = {
+  "đời thường": "bg-emerald-500/12 text-emerald-800 dark:bg-emerald-400/18 dark:text-emerald-200",
+  "đời sống": "bg-emerald-500/12 text-emerald-800 dark:bg-emerald-400/18 dark:text-emerald-200",
+  "hành động": "bg-rose-500/12 text-rose-800 dark:bg-rose-400/18 dark:text-rose-200",
+  "du lịch": "bg-sky-500/12 text-sky-800 dark:bg-sky-400/18 dark:text-sky-200",
+  "du lịch & đi lại": "bg-sky-500/12 text-sky-800 dark:bg-sky-400/18 dark:text-sky-200",
+  education: "bg-violet-500/12 text-violet-800 dark:bg-violet-400/18 dark:text-violet-200",
+  "giáo dục": "bg-violet-500/12 text-violet-800 dark:bg-violet-400/18 dark:text-violet-200",
+  anime: "bg-amber-500/14 text-amber-800 dark:bg-amber-400/18 dark:text-amber-200",
+};
+
 export const SidebarItem: React.FC<{
   icon: React.ReactNode;
+  iconTone?: SidebarIconTone;
   label: string;
   selected?: boolean;
   collapsed?: boolean;
   badgeCount?: number;
+  dataTour?: string;
   forceState?: InteractiveVisualState;
   onClick?: () => void;
-}> = ({ icon, label, selected = false, collapsed = false, badgeCount, forceState = "default", onClick }) => {
+}> = ({ icon, iconTone = "brand", label, selected = false, collapsed = false, badgeCount, dataTour, forceState = "default", onClick }) => {
   const isSelected = selected || forceState === "selected";
   const isHover = forceState === "hover";
   const isFocus = forceState === "focus";
   const isDisabled = forceState === "disabled";
+  const prevBadgeRef = useRef(badgeCount ?? 0);
+  const [badgePulse, setBadgePulse] = useState(0);
+
+  useEffect(() => {
+    const next = badgeCount ?? 0;
+    if (next > prevBadgeRef.current) setBadgePulse((p) => p + 1);
+    prevBadgeRef.current = next;
+  }, [badgeCount]);
 
   if (forceState === "default") {
     if (collapsed) {
       return (
-        <div className="relative flex justify-center">
+        <div className="relative flex justify-center" data-tour={dataTour}>
           <GlassButton
-            material="tinted"
+            material={isSelected ? "tinted" : "clear"}
             optics={isSelected ? SELECTED_GLASS_OPTICS : undefined}
             size="lg"
             pull={false}
@@ -395,11 +460,16 @@ export const SidebarItem: React.FC<{
             icon={icon}
             iconPosition="start"
             className={`w-12 !px-0 ${
-              isSelected ? "bg-brand-tint text-on-brand-tint" : "bg-surface text-fg"
+              isSelected ? "bg-brand-tint text-on-brand-tint" : "text-fg"
             }`}
           />
           {typeof badgeCount === "number" && badgeCount > 0 && (
-            <span className="pointer-events-none absolute -top-1 right-1 px-1.5 py-0.5 text-[10px] leading-none rounded-full bg-brand text-on-brand font-bold">
+            <span
+              key={badgePulse}
+              className={`pointer-events-none absolute -top-1 right-1 px-1.5 py-0.5 text-[10px] leading-none rounded-full bg-brand text-on-brand font-bold ${
+                badgePulse > 0 ? "kotoba-punch" : ""
+              }`}
+            >
               {badgeCount}
             </span>
           )}
@@ -407,32 +477,41 @@ export const SidebarItem: React.FC<{
       );
     }
     return (
-      <GlassButton
-        material="tinted"
-        optics={isSelected ? SELECTED_GLASS_OPTICS : undefined}
-        size="lg"
-        pull={false}
-        disabled={isDisabled}
-        onClick={onClick}
-        aria-current={isSelected ? "page" : undefined}
-        className={`w-full !justify-between !px-4 text-sm ${
-          isSelected ? "bg-brand-tint text-on-brand-tint font-semibold" : "bg-surface text-fg font-medium"
-        }`}
-      >
-        <span className="flex items-center gap-3">
-          <span className={isSelected ? "text-brand-ink" : "text-muted"}>{icon}</span>
-          <span>{label}</span>
-        </span>
-        {typeof badgeCount === "number" && badgeCount > 0 && (
-          <span
-            className={`px-2 py-0.5 text-xs rounded-[8px] font-semibold ${
-              isSelected ? "bg-brand text-on-brand" : "bg-elevated text-muted border border-line"
-            }`}
-          >
-            {badgeCount}
+      <div data-tour={dataTour} className="w-full">
+        <GlassButton
+          material={isSelected ? "tinted" : "clear"}
+          optics={isSelected ? SELECTED_GLASS_OPTICS : undefined}
+          size="lg"
+          pull={false}
+          disabled={isDisabled}
+          onClick={onClick}
+          aria-current={isSelected ? "page" : undefined}
+          className={`w-full !justify-between !px-4 text-[15px] ${
+            isSelected ? "bg-brand-tint text-on-brand-tint font-semibold" : "text-fg font-medium"
+          }`}
+        >
+          <span className="flex items-center gap-3">
+            <span
+              className={`w-7 h-7 rounded-[9px] inline-flex items-center justify-center shrink-0 transition-colors ${
+                isSelected ? SIDEBAR_TONE_STYLES[iconTone].selected : SIDEBAR_TONE_STYLES[iconTone].idle
+              }`}
+            >
+              {icon}
+            </span>
+            <span>{label}</span>
           </span>
-        )}
-      </GlassButton>
+          {typeof badgeCount === "number" && badgeCount > 0 && (
+            <span
+              key={badgePulse}
+              className={`px-2 py-0.5 text-xs rounded-[8px] font-semibold ${
+                isSelected ? "bg-brand text-on-brand" : "bg-elevated text-muted border border-line"
+              } ${badgePulse > 0 ? "kotoba-punch" : ""}`}
+            >
+              {badgeCount}
+            </span>
+          )}
+        </GlassButton>
+      </div>
     );
   }
 
@@ -514,7 +593,7 @@ export const TextField: React.FC<{
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
-        className={`h-12 px-3 rounded-[8px] bg-canvas text-base text-fg placeholder:text-muted/60 border transition-colors ${
+        className={`h-12 px-3.5 rounded-[12px] bg-surface text-base text-fg placeholder:text-muted/70 border transition-colors ${
           hasError
             ? "border-danger ring-1 ring-danger"
             : isFocus
@@ -582,7 +661,7 @@ export const SearchField: React.FC<{
       />
       {value && !isDisabled && (
         <GlassButton
-          material="tinted"
+          material="clear"
           size="sm"
           onClick={() => {
             onChange("");
@@ -590,7 +669,7 @@ export const SearchField: React.FC<{
             inputRef.current?.focus();
           }}
           aria-label="Xóa từ khóa tìm kiếm"
-          className="mr-2 w-8 !px-0 bg-surface text-muted hover:text-fg"
+          className="mr-2 w-8 !px-0 text-muted hover:text-fg"
           icon={<X />}
         />
       )}
@@ -608,25 +687,22 @@ export const Select: React.FC<{
   onChange: (val: string) => void;
   ariaLabel: string;
 }> = ({ label, value, options, onChange, ariaLabel }) => {
+  const sentinel = "__EMPTY__";
+  const mappedOptions = options.map((opt) => ({
+    value: opt.value === "" ? sentinel : opt.value,
+    label: opt.label,
+  }));
   return (
-    <div className="inline-flex flex-col gap-1">
-      {label && <span className="text-xs font-medium text-muted">{label}</span>}
-      <div className="relative inline-flex items-center">
-        <select
-          aria-label={ariaLabel}
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-          className="h-12 pl-3 pr-9 rounded-[8px] bg-surface border border-line hover:border-muted/60 text-sm text-fg appearance-none cursor-pointer focus:outline-none focus:ring-2 focus:ring-focus"
-        >
-          {options.map((opt) => (
-            <option key={opt.value} value={opt.value} className="bg-surface text-fg">
-              {opt.label}
-            </option>
-          ))}
-        </select>
-        <ChevronDown className="w-4 h-4 text-muted absolute right-3 pointer-events-none" />
-      </div>
-    </div>
+    <GlassSelect
+      label={label}
+      aria-label={ariaLabel}
+      size="lg"
+      value={value === "" ? sentinel : value}
+      active={Boolean(value)}
+      onValueChange={(next) => onChange(!next || next === sentinel ? "" : next)}
+      options={mappedOptions}
+      className="min-w-[10rem]"
+    />
   );
 };
 
@@ -646,10 +722,12 @@ export const FilterChip: React.FC<{
   if (forceState === "default") {
     return (
       <GlassButton
+        material={isSelected ? "tinted" : "clear"}
+        optics={isSelected ? SELECTED_GLASS_OPTICS : undefined}
         size="md"
         onClick={onClick}
         aria-pressed={isSelected}
-        className={isSelected ? "bg-tonal text-on-tonal" : "text-fg"}
+        className={isSelected ? "kotoba-glass-selected bg-tonal text-on-tonal" : "text-fg"}
       >
         {label}
       </GlassButton>
@@ -687,14 +765,14 @@ export const Badge: React.FC<{
 }> = ({ children, tone = "neutral" }) => {
   const styles = {
     brand: "bg-brand text-on-brand border-transparent",
-    level: "bg-transparent text-muted border-line",
-    sub: "bg-canvas/80 text-fg border-line",
-    neutral: "bg-elevated text-muted border-line",
+    level: "kotoba-glass-control text-ink",
+    sub: "kotoba-glass-control text-fg",
+    neutral: "kotoba-glass-control text-muted",
   }[tone];
 
   return (
     <span
-      className={`inline-flex items-center px-2 py-0.5 rounded-[8px] text-xs font-medium border ${styles}`}
+      className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold border border-[var(--glass-border)] ${styles}`}
     >
       {children}
     </span>
@@ -722,14 +800,14 @@ export const ProgressBar: React.FC<{
         </div>
       )}
       <div
-        className={`w-full ${heightClass} rounded-[8px] bg-canvas border border-line/50 overflow-hidden`}
+        className={`w-full ${heightClass} rounded-full bg-[var(--glass-button)] border border-[var(--glass-border)] overflow-hidden`}
         role="progressbar"
         aria-valuenow={clamped}
         aria-valuemin={0}
         aria-valuemax={100}
       >
         <div
-          className="h-full w-full origin-left bg-brand transition-transform duration-300"
+          className="h-full w-full origin-left rounded-full bg-brand transition-transform duration-300"
           style={{ transform: `scaleX(${clamped / 100})` }}
         />
       </div>
@@ -752,14 +830,14 @@ export const Tab: React.FC<{
       value={activeId}
       onValueChange={onChange}
       highlightClassName="bg-tonal text-on-tonal"
-      className="max-w-full bg-surface/90 border border-line"
+      className="max-w-full"
       options={tabs.map((t) => ({
         value: t.id,
         label: (
           <span className="inline-flex items-center gap-2">
             <span>{t.label}</span>
             {typeof t.count === "number" && (
-              <span className="px-2 rounded-full text-xs bg-surface/80 text-fg">{t.count}</span>
+              <span className="px-2 rounded-full text-xs bg-white/70 dark:bg-white/15 text-fg">{t.count}</span>
             )}
           </span>
         ),
@@ -813,6 +891,7 @@ export const Header: React.FC<{
   showAnnotation?: boolean;
   theme?: "dark" | "light";
   onToggleTheme?: () => void;
+  onOpenSettings?: () => void;
 }> = ({
   isMobile = false,
   searchQuery,
@@ -825,6 +904,7 @@ export const Header: React.FC<{
   showAnnotation = false,
   theme,
   onToggleTheme,
+  onOpenSettings,
 }) => {
   const initials = getInitials(userName);
 
@@ -840,22 +920,33 @@ export const Header: React.FC<{
             onClick={onOpenMobileSearch}
             showAnnotation={showAnnotation}
           />
-          {theme && onToggleTheme && <ThemeToggle size="sm" theme={theme} onToggle={onToggleTheme} />}
-          {isLoggedIn ? (
-            <GlassButton
-              material="tinted"
-              size="md"
-              onClick={onOpenAuth}
-              aria-label={`Tài khoản ${userName}`}
-              className="w-10 !px-0 bg-brand-tint text-on-brand-tint text-xs font-bold"
-            >
-              {initials}
-            </GlassButton>
+          {onOpenSettings ? (
+            <IconButton
+              size="sm"
+              ariaLabel="Cài đặt trang web"
+              icon={<Settings className="w-4 h-4" />}
+              onClick={onOpenSettings}
+            />
           ) : (
-            <Button size="md" variant="tonal" onClick={onOpenAuth}>
-              Đăng nhập
-            </Button>
+            theme && onToggleTheme && <ThemeToggle size="sm" theme={theme} onToggle={onToggleTheme} />
           )}
+          <div data-tour="login" className="inline-flex">
+            {isLoggedIn ? (
+              <GlassButton
+                material="tinted"
+                size="md"
+                onClick={onOpenAuth}
+                aria-label={`Tài khoản ${userName}`}
+                className="w-10 !px-0 bg-brand-tint text-on-brand-tint text-xs font-bold"
+              >
+                {initials}
+              </GlassButton>
+            ) : (
+              <Button size="md" variant="tonal" onClick={onOpenAuth}>
+                Đăng nhập
+              </Button>
+            )}
+          </div>
         </div>
       </header>
     );
@@ -867,32 +958,42 @@ export const Header: React.FC<{
         <SearchField value={searchQuery} onChange={onSearchChange} />
       </div>
       <div className="flex items-center gap-3">
-        {theme && onToggleTheme && <ThemeToggle theme={theme} onToggle={onToggleTheme} />}
-        {isLoggedIn ? (
-          <GlassButton
-            material="tinted"
-            size="lg"
-            onClick={onOpenAuth}
-            aria-label={`Tài khoản ${userName}`}
-            className="!pl-2 !pr-4 text-fg font-medium"
-          >
-            <span className="inline-flex items-center gap-2.5">
-              <span className="w-8 h-8 rounded-full bg-brand-tint text-xs font-bold flex items-center justify-center text-on-brand-tint">
-                {initials}
-              </span>
-              <span>{userName}</span>
-            </span>
-          </GlassButton>
+        {onOpenSettings ? (
+          <IconButton
+            ariaLabel="Cài đặt trang web"
+            icon={<Settings className="w-4 h-4" />}
+            onClick={onOpenSettings}
+          />
         ) : (
-          <Button
-            variant="tonal"
-            size="lg"
-            onClick={onOpenAuth}
-            iconLeft={<User className="w-4 h-4" />}
-          >
-            Đăng nhập
-          </Button>
+          theme && onToggleTheme && <ThemeToggle theme={theme} onToggle={onToggleTheme} />
         )}
+        <div data-tour="login" className="inline-flex">
+          {isLoggedIn ? (
+            <GlassButton
+              material="clear"
+              size="lg"
+              onClick={onOpenAuth}
+              aria-label={`Tài khoản ${userName}`}
+              className="!pl-2 !pr-4 text-fg font-medium"
+            >
+              <span className="inline-flex items-center gap-2.5">
+                <span className="w-8 h-8 rounded-full bg-brand-tint text-xs font-bold flex items-center justify-center text-on-brand-tint">
+                  {initials}
+                </span>
+                <span>{userName}</span>
+              </span>
+            </GlassButton>
+          ) : (
+            <Button
+              variant="tonal"
+              size="lg"
+              onClick={onOpenAuth}
+              iconLeft={<User className="w-4 h-4" />}
+            >
+              Đăng nhập
+            </Button>
+          )}
+        </div>
       </div>
     </header>
   );
@@ -930,7 +1031,7 @@ export const MobileNavigation: React.FC<{
         value={activeTab}
         onValueChange={onSelectTab}
         highlightClassName="bg-tonal text-on-tonal"
-        className="w-full max-w-md justify-between bg-surface/90 border border-line"
+        className="w-full max-w-md justify-between"
         options={items.map((item) => ({
           value: item.id,
           "aria-label": item.label,
@@ -952,19 +1053,68 @@ export const MobileNavigation: React.FC<{
 };
 
 /* ----------------------------------------------------------------------------
- * Thumb - ảnh bìa; hiện khối giữ chỗ khi API chưa trả thumbnailUrl
+ * Thumb - ảnh bìa; tự động dùng JapanesePoster khi thiếu ảnh, URL YouTube không hợp lệ
+ * (ví dụ commons:...) hoặc YouTube trả ảnh placeholder xám 120x90 khi 404
  * -------------------------------------------------------------------------- */
-export const Thumb: React.FC<{ src?: string }> = ({ src }) =>
-  src ? (
-    <img src={src} alt="" className="w-full h-full object-cover" loading="lazy" />
-  ) : (
+const YT_THUMB_VALID_RE = /^https?:\/\/i\.ytimg\.com\/vi\/([\w-]{11})\//;
+function isBrokenThumbUrl(url?: string): boolean {
+  if (!url) return true;
+  if (url.includes("i.ytimg.com/vi/") && !YT_THUMB_VALID_RE.test(url)) return true;
+  return false;
+}
+
+export const Thumb: React.FC<{
+  src?: string;
+  title?: string;
+  subtitle?: string;
+  genre?: string | null;
+  level?: string | null;
+  seed?: string;
+  className?: string;
+}> = ({ src, title, subtitle, genre, level, seed, className = "" }) => {
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+  const broken = isBrokenThumbUrl(src) || failedSrc === src;
+
+  if (!broken && src) {
+    return (
+      <img
+        src={src}
+        alt=""
+        className={`w-full h-full object-cover ${className}`}
+        loading="lazy"
+        onError={() => setFailedSrc(src)}
+        onLoad={(e) => {
+          const img = e.currentTarget;
+          if (src.includes("i.ytimg.com") && img.naturalWidth <= 120 && img.naturalHeight <= 90) {
+            setFailedSrc(src);
+          }
+        }}
+      />
+    );
+  }
+
+  if (title) {
+    return (
+      <JapanesePoster
+        title={title}
+        subtitle={subtitle}
+        genre={genre}
+        level={level}
+        seed={seed}
+        className={`w-full h-full ${className}`}
+      />
+    );
+  }
+
+  return (
     <span
       aria-hidden="true"
-      className="w-full h-full flex items-center justify-center bg-gradient-to-br from-elevated to-canvas text-muted"
+      className={`w-full h-full flex items-center justify-center bg-gradient-to-br from-elevated to-canvas text-muted ${className}`}
     >
       <Play className="w-6 h-6 opacity-40" />
     </span>
   );
+};
 
 /* ============================================================================
  * 15. ContentCard - Thẻ Series tỷ lệ 16:9 chuẩn (cảm hứng lưới Akaiwa)
@@ -976,34 +1126,49 @@ export const ContentCard: React.FC<{
   onToggleSave?: (seriesId: string) => void;
   onWatch: (series: SeriesItem) => void;
   showAnnotation?: boolean;
-}> = ({ series, saved = false, onToggleSave, onWatch, showAnnotation = false }) => {
+}> = React.memo(({ series, saved = false, onToggleSave, onWatch, showAnnotation = false }) => {
   const started = series.progressPercent > 0;
   return (
     <GlassPanel
       variant="surface"
-      radius={18}
-      className="group overflow-hidden flex-col transition-transform duration-200 hover:-translate-y-0.5"
+      radius={20}
+      onMouseEnter={() => {
+        if (series.slug) endpoints.prefetchSeriesDetail(series.slug);
+      }}
+      className="group overflow-hidden flex-col transition-transform duration-200 hover:-translate-y-0.5 hover:border-[var(--glass-selected-border)]"
     >
       <button
         type="button"
         onClick={() => onWatch(series)}
-        aria-label={`Xem thông tin series ${series.title}`}
-        className="relative block aspect-video w-full bg-canvas overflow-hidden text-left cursor-pointer"
+        aria-label={`Xem danh sách tập của series ${series.title}`}
+        className="relative block aspect-video w-full bg-canvas/70 overflow-hidden text-left cursor-pointer"
       >
-        <Thumb src={series.thumbnail} />
+        <Thumb
+          src={series.thumbnail}
+          title={series.title}
+          subtitle={series.channelName || undefined}
+          genre={series.category}
+          level={series.level}
+          seed={series.slug || series.id}
+          className="transition-transform duration-300 ease-out group-hover:scale-[1.04]"
+        />
         {series.level && (
-          <span className="absolute top-2.5 left-2.5 px-2 py-0.5 rounded-[8px] bg-black/65 border border-white/25 text-white text-xs font-semibold">
+          <span
+            className={`absolute top-2.5 left-2.5 px-2.5 py-0.5 rounded-full backdrop-blur-sm border text-xs font-bold shadow-xs ${
+              JLPT_PILL_STYLES[series.level] ?? "bg-slate-950/65 border-white/25 text-white"
+            }`}
+          >
             {series.level}
           </span>
         )}
         {series.episodeCount !== undefined && (
-          <span className="absolute bottom-2.5 right-2.5 px-2 py-0.5 rounded-[8px] bg-black/65 border border-white/25 text-white text-xs">
+          <span className="absolute bottom-2.5 right-2.5 px-2.5 py-0.5 rounded-full bg-slate-950/65 backdrop-blur-sm border border-white/25 text-white text-xs font-semibold">
             {series.episodeCount} tập
           </span>
         )}
-        <span className="absolute inset-0 flex items-center justify-center bg-black/25 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity">
-          <span className="kotoba-glass-control w-11 h-11 rounded-full bg-black/40 border border-white/40 text-white flex items-center justify-center">
-            {series.episodeCount === 0 ? <span aria-hidden="true">i</span> : <Play className="w-5 h-5 fill-current ml-0.5" />}
+        <span className="absolute inset-0 flex items-center justify-center bg-slate-950/20 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity duration-200">
+          <span className="kotoba-glass-control w-12 h-12 rounded-full bg-slate-950/55 border border-white/40 text-white flex items-center justify-center scale-90 group-hover:scale-100 transition-transform duration-200 ease-out">
+            {series.episodeCount === 0 ? <span aria-hidden="true" className="font-bold">i</span> : <Play className="w-5 h-5 fill-current ml-0.5" />}
           </span>
         </span>
         {started && (
@@ -1014,19 +1179,37 @@ export const ContentCard: React.FC<{
       </button>
 
       <div className="p-4 flex-1 flex flex-col gap-3">
-        <div className="flex flex-col gap-1">
+        <button
+          type="button"
+          onClick={() => onWatch(series)}
+          className="flex flex-col gap-1.5 text-left cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus rounded-[8px]"
+        >
           {(series.category || series.channelName) && (
-            <span className="text-xs text-muted">
-              {[series.category, series.channelName].filter(Boolean).join(" · ")}
-            </span>
+            <div className="flex items-center gap-1.5 flex-wrap">
+              {series.category && (
+                <span
+                  className={`px-2 py-0.5 rounded-full text-xs font-bold ${
+                    GENRE_PILL_STYLES[series.category.trim().toLowerCase()] ??
+                    "bg-sky-500/12 text-sky-800 dark:bg-sky-400/18 dark:text-sky-200"
+                  }`}
+                >
+                  {series.category}
+                </span>
+              )}
+              {series.channelName && (
+                <span className="text-[13px] font-medium text-muted truncate">{series.channelName}</span>
+              )}
+            </div>
           )}
-          <h3 className="text-base font-semibold text-fg line-clamp-1">{series.title}</h3>
+          <h3 className="text-lg font-bold text-ink group-hover:text-focus transition-colors line-clamp-1">
+            {series.title}
+          </h3>
           {series.jpTitle.length > 0 && <RubyText segments={series.jpTitle} size="sm" />}
-          {series.description && <p className="text-sm text-muted line-clamp-2">{series.description}</p>}
-        </div>
+          {series.description && <p className="text-[15px] text-muted leading-relaxed line-clamp-2">{series.description}</p>}
+        </button>
 
         <div className="mt-auto flex items-center justify-between gap-2">
-          <span className="text-xs text-muted">{started ? `Đã học ${series.progressPercent}%` : ""}</span>
+          <span className="text-[13px] font-medium text-muted">{started ? `Đã học ${series.progressPercent}%` : ""}</span>
           {onToggleSave && (
             <IconButton
               size="sm"
@@ -1034,7 +1217,18 @@ export const ContentCard: React.FC<{
               ariaLabel={
                 saved ? `Bỏ lưu series ${series.title}` : `Lưu series ${series.title} vào Sổ tay`
               }
-              icon={<Heart className={`w-4 h-4 ${saved ? "fill-brand text-brand-ink" : ""}`} />}
+              icon={
+              <span className="relative inline-flex items-center justify-center">
+                <Heart className={`w-4 h-4 ${saved ? "fill-brand text-brand-ink kotoba-heart-pop" : ""}`} />
+                {saved && (
+                  <span className="kotoba-heart-sparks" aria-hidden="true">
+                    {HEART_SPARKS.map((deg) => (
+                      <i key={deg} style={{ "--spark-a": `${deg}deg` } as React.CSSProperties} />
+                    ))}
+                  </span>
+                )}
+              </span>
+            }
               onClick={() => onToggleSave(series.id)}
               showAnnotation={showAnnotation}
             />
@@ -1043,7 +1237,8 @@ export const ContentCard: React.FC<{
       </div>
     </GlassPanel>
   );
-};
+});
+ContentCard.displayName = "ContentCard";
 
 /* ============================================================================
  * 16. EpisodeRow - Hàng tập phim có thời lượng, tiến độ và nút xem tiếp
@@ -1055,7 +1250,7 @@ export const EpisodeRow: React.FC<{
   onWatch: (ep: Episode) => void;
   onToggleSave?: (epId: string) => void;
   showAnnotation?: boolean;
-}> = ({
+}> = React.memo(({
   episode,
   active = false,
   saved = false,
@@ -1072,26 +1267,37 @@ export const EpisodeRow: React.FC<{
     <GlassPanel
       variant={active ? "elevated" : "surface"}
       radius={18}
-      className={`p-3 transition-colors flex-col sm:flex-row sm:items-center justify-between gap-3 ${
-        active ? "ring-1 ring-brand" : ""
+      onMouseEnter={() => {
+        endpoints.prefetchEpisode(episode.id);
+        void preloadYouTubeApi().catch(() => undefined);
+      }}
+      className={`p-3.5 transition-colors flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+        active ? "ring-1 ring-brand" : "hover:border-[var(--glass-selected-border)]"
       }`}
     >
-      <div className="flex items-center gap-3 min-w-0">
+      <div className="flex items-center gap-3.5 min-w-0">
         <button
           type="button"
           onClick={() => onWatch(episode)}
           aria-label={`Xem tập: ${episode.title}`}
-          className="relative w-28 aspect-video rounded-[8px] overflow-hidden bg-canvas shrink-0 cursor-pointer border border-line"
+          className="relative w-32 aspect-video rounded-[10px] overflow-hidden bg-canvas shrink-0 cursor-pointer border border-[var(--glass-border)]"
         >
-          <Thumb src={episode.thumbnail} />
+          <Thumb
+            src={episode.thumbnail}
+            title={episode.title}
+            subtitle={episode.seriesTitle || undefined}
+            level={episode.level}
+            seed={episode.id}
+            className="transition-transform duration-300 ease-out hover:scale-[1.04]"
+          />
           {episode.duration && (
-            <span className="absolute bottom-1 right-1 px-1.5 py-0.5 rounded bg-black/70 text-xs font-mono text-white">
+            <span className="absolute bottom-1 right-1 px-1.5 py-0.5 rounded-full bg-slate-950/75 text-xs font-mono text-white">
               {episode.duration}
             </span>
           )}
         </button>
         <div className="min-w-0 flex-1">
-          <p className="text-xs text-muted">
+          <p className="text-[13px] font-medium text-muted">
             {[
               episode.number > 0 ? `Tập ${episode.number}` : episode.seriesTitle ? undefined : "Tập lẻ",
               episode.level,
@@ -1102,7 +1308,7 @@ export const EpisodeRow: React.FC<{
             {inProgress && ` · Xem dở ${resumeLabel}`}
             {done && " · Đã xem xong"}
           </p>
-          <h4 className="text-sm font-semibold text-fg mt-0.5 truncate">{episode.title}</h4>
+          <h4 className="text-base font-bold text-fg mt-0.5 truncate">{episode.title}</h4>
           {episode.jpTitle.length > 0 && (
             <div className="truncate">
               <RubyText segments={episode.jpTitle} size="sm" />
@@ -1130,7 +1336,18 @@ export const EpisodeRow: React.FC<{
             size="sm"
             active={saved}
             ariaLabel={saved ? `Đã lưu tập ${episode.title}` : `Lưu tập ${episode.title}`}
-            icon={<Heart className={`w-4 h-4 ${saved ? "fill-brand text-brand-ink" : ""}`} />}
+            icon={
+              <span className="relative inline-flex items-center justify-center">
+                <Heart className={`w-4 h-4 ${saved ? "fill-brand text-brand-ink kotoba-heart-pop" : ""}`} />
+                {saved && (
+                  <span className="kotoba-heart-sparks" aria-hidden="true">
+                    {HEART_SPARKS.map((deg) => (
+                      <i key={deg} style={{ "--spark-a": `${deg}deg` } as React.CSSProperties} />
+                    ))}
+                  </span>
+                )}
+              </span>
+            }
             onClick={() => onToggleSave(episode.id)}
             showAnnotation={showAnnotation}
           />
@@ -1138,7 +1355,8 @@ export const EpisodeRow: React.FC<{
       </div>
     </GlassPanel>
   );
-};
+});
+EpisodeRow.displayName = "EpisodeRow";
 
 /* ============================================================================
  * 17. TranscriptRow - Dòng phụ đề song ngữ Nhật (Furigana) – Việt + nút Tim lưu
@@ -1202,7 +1420,18 @@ export const TranscriptRow: React.FC<{
             variant="ghost"
             active={saved}
             ariaLabel={saved ? "Bỏ lưu câu khỏi Sổ tay" : "Lưu câu này vào Sổ tay"}
-            icon={<Heart className={`w-4 h-4 ${saved ? "fill-brand text-brand-ink" : ""}`} />}
+            icon={
+              <span className="relative inline-flex items-center justify-center">
+                <Heart className={`w-4 h-4 ${saved ? "fill-brand text-brand-ink kotoba-heart-pop" : ""}`} />
+                {saved && (
+                  <span className="kotoba-heart-sparks" aria-hidden="true">
+                    {HEART_SPARKS.map((deg) => (
+                      <i key={deg} style={{ "--spark-a": `${deg}deg` } as React.CSSProperties} />
+                    ))}
+                  </span>
+                )}
+              </span>
+            }
             onClick={() => onToggleSaveSentence(item)}
             showAnnotation={showAnnotation}
           />
@@ -1245,7 +1474,7 @@ export const DictionaryPopover: React.FC<{
     <div
       role="dialog"
       aria-label={`Tra từ điển: ${entry.word}`}
-      className="kaio-float p-4 rounded-[16px] border border-line flex flex-col gap-3"
+      className="kotoba-glass-popover p-4 rounded-[20px] flex flex-col gap-3"
     >
       <div className="flex items-start justify-between gap-3">
         <div>
@@ -1257,7 +1486,18 @@ export const DictionaryPopover: React.FC<{
             size="sm"
             active={saved}
             ariaLabel={saved ? `Bỏ lưu từ ${entry.word}` : `Lưu từ ${entry.word} vào Sổ tay`}
-            icon={<Heart className={`w-4 h-4 ${saved ? "fill-brand text-brand-ink" : ""}`} />}
+            icon={
+              <span className="relative inline-flex items-center justify-center">
+                <Heart className={`w-4 h-4 ${saved ? "fill-brand text-brand-ink kotoba-heart-pop" : ""}`} />
+                {saved && (
+                  <span className="kotoba-heart-sparks" aria-hidden="true">
+                    {HEART_SPARKS.map((deg) => (
+                      <i key={deg} style={{ "--spark-a": `${deg}deg` } as React.CSSProperties} />
+                    ))}
+                  </span>
+                )}
+              </span>
+            }
             onClick={() => onToggleSaveWord(entry)}
             showAnnotation={showAnnotation}
           />
@@ -1426,9 +1666,9 @@ export const Dialog: React.FC<{
       role="dialog"
       aria-modal="true"
       aria-label={title}
-      className="kaio-float w-full max-w-md rounded-[28px] border border-line overflow-hidden"
+      className="kotoba-glass-modal w-full max-w-md rounded-[28px] overflow-hidden"
     >
-      <div className="p-5 border-b border-line flex items-start justify-between gap-4">
+      <div className="p-5 border-b border-[var(--glass-border)] flex items-start justify-between gap-4">
         <div>
           <h3 className="md-title-large md-em text-ink">{title}</h3>
           {description && <p className="text-xs text-muted mt-1">{description}</p>}
@@ -1442,7 +1682,7 @@ export const Dialog: React.FC<{
       </div>
       <div className="p-5">{children}</div>
       {footer && (
-        <div className="px-5 py-3.5 bg-canvas border-t border-line flex items-center justify-end gap-2">
+        <div className="px-5 py-3.5 border-t border-[var(--glass-border)] flex items-center justify-end gap-2">
           {footer}
         </div>
       )}
@@ -1459,12 +1699,12 @@ export const BottomSheet: React.FC<{
   onClose: () => void;
 }> = ({ title, children, onClose }) => {
   return (
-    <div className="w-full rounded-t-[28px] bg-elevated border-t border-x border-line overflow-hidden">
+    <div className="kotoba-glass-modal w-full rounded-t-[28px] border-b-0 overflow-hidden">
       <div className="pt-2.5 pb-1 flex justify-center">
-        <span className="w-10 h-1 rounded-full bg-line" />
+        <span className="w-10 h-1 rounded-full bg-[var(--glass-border)]" />
       </div>
-      <div className="px-4 py-2.5 border-b border-line flex items-center justify-between">
-        <h4 className="text-sm font-bold text-fg">{title}</h4>
+      <div className="px-4 py-2.5 border-b border-[var(--glass-border)] flex items-center justify-between">
+        <h4 className="text-sm font-bold text-ink">{title}</h4>
         <IconButton
           size="sm"
           ariaLabel="Đóng khay thông tin"
@@ -1521,11 +1761,11 @@ export const Skeleton: React.FC<{ className?: string }> = ({ className = "h-32 w
   return (
     <div
       aria-hidden="true"
-      className={`animate-pulse rounded-[12px] bg-surface border border-line/50 p-4 flex flex-col gap-3 ${className}`}
+      className={`kotoba-glass animate-pulse rounded-[18px] p-4 flex flex-col gap-3 ${className}`}
     >
-      <div className="w-full aspect-video rounded-[8px] bg-elevated" />
-      <div className="h-4 w-2/3 rounded bg-elevated" />
-      <div className="h-3 w-1/2 rounded bg-elevated" />
+      <div className="w-full aspect-video rounded-[12px] bg-elevated/80" />
+      <div className="h-4 w-2/3 rounded-full bg-elevated/80" />
+      <div className="h-3 w-1/2 rounded-full bg-elevated/80" />
     </div>
   );
 };
@@ -1538,16 +1778,16 @@ export const EmptyState: React.FC<{
   description: string;
   actionLabel?: string;
   onAction?: () => void;
-}> = ({ title, description, actionLabel, onAction }) => {
+  illustration?: "study-desk" | "cinema-login" | "celebration" | "empty-video";
+}> = ({ title, description, actionLabel, onAction, illustration = "study-desk" }) => {
   return (
     <GlassPanel
       variant="surface"
-      radius={20}
-      className="p-8 flex-col items-center justify-center text-center gap-3"
+      radius={22}
+      className="relative overflow-hidden p-8 flex-col items-center justify-center text-center gap-3"
     >
-      <div className="w-12 h-12 rounded-[12px] bg-brand-tint flex items-center justify-center text-on-brand-tint">
-        <BookOpen className="w-6 h-6" />
-      </div>
+      <ScreentoneAccent className="absolute top-0 right-0 w-44 h-32" />
+      <EditorialIllustration variant={illustration} className="w-44 h-28 shrink-0" />
       <h4 className="md-title-large md-em text-ink">{title}</h4>
       <p className="text-sm font-medium text-fg max-w-sm leading-relaxed">{description}</p>
       {actionLabel && onAction && (

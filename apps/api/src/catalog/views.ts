@@ -57,6 +57,7 @@ export function episodeMeta({ youtubeId, series, channel, level, genre, animeEvi
     status === 'VIDEO_PLAYABLE' || status === 'VIDEO_EXTERNAL_ONLY' && publishedId || externalMedia ? 'MEDIUM' : 'LOW';
   return {
     ...episode,
+    youtubeId: status === 'VIDEO_PLAYABLE' && /^[\w-]{11}$/.test(youtubeId) ? youtubeId : null,
     thumbnailUrl: youtubeThumbnail(youtubeId),
     sourceUrl: officialChannelUrl(animeEvidence),
     youtubeUrl: /^[\w-]{11}$/.test(youtubeId) && animeStatus && (status === 'VIDEO_PLAYABLE' || status === 'VIDEO_EXTERNAL_ONLY')

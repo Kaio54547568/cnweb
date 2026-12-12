@@ -1,4 +1,3 @@
-@import url("https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;600;700;800&family=Quicksand:wght@500;600;700&display=swap");
 @import "tailwindcss";
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 /* CSS của skill phải nằm trong layer, nếu không sẽ đè mọi utility của Tailwind. */
@@ -21,12 +20,12 @@
  * mọi component dùng bg-canvas / text-fg / border-line… tự đổi theo.
  * ------------------------------------------------------------------------- */
 :root {
-  --bg-canvas: var(--md-sys-color-surface);
-  --bg-surface: var(--md-sys-color-surface-container-lowest);
-  --bg-elevated: var(--md-sys-color-surface-container-high);
-  --border-subtle: var(--md-sys-color-outline-variant);
-  --text-primary: var(--md-sys-color-on-surface);
-  --text-secondary: var(--md-sys-color-on-surface-variant);
+  --bg-canvas: #f6f8fc;
+  --bg-surface: #ffffff;
+  --bg-elevated: #eef3fa;
+  --border-subtle: rgba(11, 60, 93, 0.14);
+  --text-primary: #141923;
+  --text-secondary: #3f4859;
   --brand-primary: var(--md-sys-color-primary);
   --brand-on: var(--md-sys-color-on-primary);
   /* State layer của M3: trộn 8% / 12% màu "on" lên màu nền. */
@@ -37,27 +36,32 @@
   --brand-selected-on: var(--md-sys-color-on-primary-container);
   --state-focus: var(--md-sys-color-secondary);
   /* Đúng/đạt trong Ôn tập & Luyện thi (Kaio chưa có token success). */
-  --state-success: #1f7a3a;
-  --state-success-tint: #d7f2dc;
+  --state-success: #166c31;
+  --state-success-tint: #dcf6e1;
 
-  --ambient-base: #ebdfd1;
-  --glass-surface: rgb(255 253 251 / 62%);
-  --glass-elevated: rgb(255 252 248 / 80%);
-  --glass-chrome: rgb(255 251 246 / 84%);
-  --glass-button: rgb(255 253 251 / 62%);
-  --glass-border: rgb(127 95 75 / 23%);
-  --glass-sheen: linear-gradient(165deg, rgb(255 255 255 / 66%), rgb(255 255 255 / 8%) 44%, transparent 72%);
-  --glass-control-sheen: linear-gradient(175deg, rgb(255 255 255 / 28%), transparent 58%, rgb(101 60 40 / 7%));
-  --glass-rim: inset 0 1px 0 rgb(255 255 255 / 94%), inset 0 -1px 0 rgb(109 72 56 / 10%);
-  --glass-shadow: 0 10px 22px -13px rgb(68 40 27 / 34%), 0 2px 5px rgb(68 40 27 / 8%);
-  --glass-control-shadow: 0 2px 4px rgb(67 39 27 / 10%);
-  --glass-selected-border: color-mix(in srgb, var(--brand-primary) 48%, transparent);
-  --glass-selected-rim: inset 0 1px 0 #fff, inset 0 -1px 0 rgb(255 255 255 / 50%), 0 2px 7px rgb(188 70 46 / 22%);
-  --glass-hover: rgb(255 255 255 / 45%);
+  /* Kaio Liquid Glass — nền sáng pearl-sky-to-peach (tương phản AA/AAA cho chữ & làm nổi mặt kính trắng) */
+  --ambient-base: #f4f7fc;
+  --glass-surface: rgb(255 255 255 / 78%);
+  --glass-elevated: rgb(255 255 255 / 92%);
+  --glass-chrome: rgb(250 252 255 / 84%);
+  --glass-button: rgb(255 255 255 / 80%);
+  --glass-border: rgb(11 60 93 / 14%);
+  --glass-sheen: linear-gradient(180deg, rgb(255 255 255 / 82%) 0%, rgb(255 255 255 / 0%) 22%, rgb(255 255 255 / 0%) 78%, rgb(11 60 93 / 4%) 100%);
+  --glass-control-sheen: linear-gradient(180deg, rgb(255 255 255 / 58%) 0%, rgb(255 255 255 / 0%) 22%, rgb(255 255 255 / 0%) 78%, rgb(11 60 93 / 6%) 100%);
+  --glass-rim: inset 0 1px 0 rgb(255 255 255 / 96%), inset 0 -1px 0 rgb(11 60 93 / 7%);
+  --glass-shadow: 0 8px 20px -12px rgb(11 60 93 / 13%), 0 1px 4px rgb(11 60 93 / 4%);
+  --glass-control-shadow: 0 2px 6px -2px rgb(11 60 93 / 8%), 0 1px 2px rgb(11 60 93 / 4%);
+  --glass-selected-border: color-mix(in srgb, var(--state-focus) 52%, transparent);
+  --glass-selected-rim: inset 0 1px 0 rgb(255 255 255 / 96%), inset 0 -1px 0 rgb(11 60 93 / 10%), 0 4px 12px -4px rgb(15 121 173 / 24%);
+  --glass-hover: rgb(255 255 255 / 92%);
+  --glass-modal-bg: rgb(244 248 253 / 92%);
   --ambient-bg:
-    radial-gradient(ellipse at 4% 0%, rgb(225 77 52 / 49%), transparent 57%),
-    radial-gradient(ellipse at 97% 13%, rgb(68 152 225 / 48%), transparent 59%),
-    radial-gradient(ellipse at 55% 104%, rgb(228 151 49 / 42%), transparent 61%);
+    radial-gradient(64rem 42rem at 4% -6%, rgb(255 152 132 / 36%), transparent 58%),
+    radial-gradient(62rem 44rem at 96% 4%, rgb(96 186 255 / 40%), transparent 60%),
+    radial-gradient(46rem 34rem at 28% 58%, rgb(186 154 255 / 20%), transparent 60%),
+    radial-gradient(50rem 36rem at 12% 102%, rgb(134 224 186 / 22%), transparent 58%),
+    radial-gradient(56rem 38rem at 86% 104%, rgb(255 204 128 / 34%), transparent 60%),
+    linear-gradient(150deg, #e7f2ff 0%, #fff7f2 48%, #f3efff 100%);
 
   /* Spacing Scale: 4/8/12/16/24/32/48 */
   --space-4: 4px;
@@ -75,28 +79,37 @@
 }
 
 :root[data-theme="dark"] {
-  /* Chế độ tối: thẻ phải sáng hơn nền. */
-  --bg-surface: var(--md-sys-color-surface-container);
+  /* Chế độ tối: nền obsidian-indigo dịu, thẻ kính sáng hơn nền, chữ tương phản cao. */
+  --bg-canvas: #141620;
+  --bg-surface: #1e2130;
+  --bg-elevated: #282c3f;
+  --border-subtle: rgb(226 236 255 / 16%);
+  --text-primary: #f2f3f8;
+  --text-secondary: #b7bfd0;
   --state-success: #8fd9a0;
   --state-success-tint: #17361f;
 
-  --ambient-base: #191619;
-  --glass-surface: rgb(43 35 39 / 67%);
-  --glass-elevated: rgb(58 46 49 / 84%);
-  --glass-chrome: rgb(32 26 29 / 88%);
-  --glass-button: rgb(50 41 45 / 72%);
-  --glass-border: rgb(255 242 235 / 15%);
-  --glass-sheen: linear-gradient(165deg, rgb(255 231 225 / 12%), rgb(255 231 225 / 3%) 44%, transparent 72%);
-  --glass-control-sheen: linear-gradient(175deg, rgb(255 236 231 / 19%), transparent 55%, rgb(0 0 0 / 13%));
-  --glass-rim: inset 0 1px 0 rgb(255 235 229 / 25%), inset 0 -1px 0 rgb(0 0 0 / 30%);
-  --glass-shadow: 0 12px 24px -12px rgb(0 0 0 / 65%), 0 2px 5px rgb(0 0 0 / 25%);
-  --glass-control-shadow: 0 2px 4px rgb(0 0 0 / 25%);
-  --glass-selected-rim: inset 0 1px 0 rgb(255 218 201 / 75%), inset 0 -1px 0 rgb(255 162 133 / 24%), 0 2px 8px rgb(255 110 82 / 24%);
-  --glass-hover: rgb(255 238 230 / 28%);
+  --ambient-base: #13151e;
+  --glass-surface: rgb(32 35 48 / 74%);
+  --glass-elevated: rgb(42 46 62 / 88%);
+  --glass-chrome: rgb(23 25 35 / 86%);
+  --glass-button: rgb(40 44 60 / 78%);
+  --glass-border: rgb(226 238 255 / 16%);
+  --glass-sheen: linear-gradient(165deg, rgb(255 255 255 / 14%) 0%, rgb(255 255 255 / 0%) 24%, rgb(255 255 255 / 0%) 78%, rgb(163 203 242 / 7%) 100%);
+  --glass-control-sheen: linear-gradient(175deg, rgb(255 255 255 / 16%) 0%, rgb(255 255 255 / 0%) 24%, rgb(255 255 255 / 0%) 78%, rgb(0 0 0 / 16%) 100%);
+  --glass-rim: inset 0 1px 0 rgb(255 255 255 / 26%), inset 0 -1px 0 rgb(0 0 0 / 28%);
+  --glass-shadow: 0 10px 22px -12px rgb(0 0 0 / 50%), 0 2px 5px rgb(0 0 0 / 22%);
+  --glass-control-shadow: 0 2px 6px -2px rgb(0 0 0 / 26%);
+  --glass-selected-border: rgb(139 206 255 / 48%);
+  --glass-selected-rim: inset 0 1px 0 rgb(255 255 255 / 42%), inset 0 -1px 0 rgb(139 206 255 / 22%), 0 4px 12px -4px rgb(139 206 255 / 26%);
+  --glass-hover: rgb(255 255 255 / 28%);
+  --glass-modal-bg: rgb(28 31 43 / 92%);
   --ambient-bg:
-    radial-gradient(64rem 42rem at 8% -6%, rgba(220, 62, 42, 0.22), transparent 60%),
-    radial-gradient(56rem 38rem at 94% 6%, rgba(56, 139, 224, 0.2), transparent 58%),
-    radial-gradient(52rem 36rem at 52% 106%, rgba(196, 120, 68, 0.15), transparent 60%);
+    radial-gradient(64rem 42rem at 6% -6%, rgba(244, 86, 78, 0.24), transparent 58%),
+    radial-gradient(60rem 40rem at 94% 6%, rgba(56, 162, 248, 0.26), transparent 58%),
+    radial-gradient(48rem 34rem at 30% 62%, rgba(155, 110, 245, 0.16), transparent 60%),
+    radial-gradient(54rem 38rem at 82% 104%, rgba(245, 168, 72, 0.16), transparent 60%),
+    linear-gradient(152deg, #121728 0%, #191828 48%, #211822 100%);
 }
 
 @theme inline {
@@ -132,10 +145,20 @@
     isolation: isolate;
     color: var(--text-primary);
     font-family: var(--font-sans);
+    font-size: 16px;
+    line-height: 1.55;
     font-optical-sizing: auto;
     text-rendering: optimizeLegibility;
     -webkit-font-smoothing: antialiased;
     margin: 0;
+  }
+
+  :root[data-font-scale="sm"] {
+    font-size: 15px;
+  }
+
+  :root[data-font-scale="lg"] {
+    font-size: 17.5px;
   }
 
   body::before {
@@ -158,11 +181,32 @@
     color: var(--md-sys-color-ink);
   }
 
+  /* Cỡ chữ tiêu đề lớn hơn, rõ ràng, giữ line-height thoáng cho dấu tiếng Việt */
+  .md-headline-large {
+    font-size: clamp(2.15rem, 3.2vw, 2.75rem);
+    line-height: 1.2;
+  }
+
+  .md-headline-medium {
+    font-size: clamp(1.9rem, 2.5vw, 2.35rem);
+    line-height: 1.24;
+  }
+
+  .md-headline-small {
+    font-size: clamp(1.5rem, 2vw, 1.85rem);
+    line-height: 1.28;
+  }
+
+  .md-title-large {
+    font-size: clamp(1.375rem, 1.7vw, 1.625rem);
+    line-height: 1.3;
+  }
+
 
 }
 
 @layer components {
-  /* The canvas already provides a soft backdrop. Repeating surfaces only paint their own glass. */
+  /* Kaio Liquid Glass: floating chrome & overlays use optical backdrop blur; scrolling cards/controls stay zero-blur for 120fps. */
   .kotoba-glass {
     background-color: var(--glass-surface);
     background-image: var(--glass-sheen);
@@ -172,11 +216,38 @@
   }
 
   .kotoba-glass-elevated { background-color: var(--glass-elevated); }
-  .kotoba-glass-chrome { background-color: var(--glass-chrome); }
+
+  .kotoba-glass-chrome {
+    background-color: var(--glass-chrome);
+    backdrop-filter: blur(14px) saturate(1.35);
+    -webkit-backdrop-filter: blur(14px) saturate(1.35);
+  }
+
+  .kotoba-glass-popover,
+  .kotoba-glass-modal {
+    background-color: var(--glass-modal-bg);
+    background-image: var(--glass-sheen);
+    border: 1px solid var(--glass-border);
+    backdrop-filter: blur(16px) saturate(1.4);
+    -webkit-backdrop-filter: blur(16px) saturate(1.4);
+    box-shadow:
+      var(--glass-rim),
+      0 24px 56px -16px rgb(11 60 93 / 24%),
+      0 6px 16px -4px rgb(11 60 93 / 10%);
+  }
+
+  :root[data-theme="dark"] .kotoba-glass-popover,
+  :root[data-theme="dark"] .kotoba-glass-modal {
+    box-shadow:
+      var(--glass-rim),
+      0 28px 64px -16px rgb(0 0 0 / 72%),
+      0 6px 18px -4px rgb(0 0 0 / 42%);
+  }
 
   .kotoba-glass-control {
     background-color: var(--glass-button);
     background-image: var(--glass-control-sheen);
+    border: 1px solid var(--glass-border);
     --tw-shadow: var(--glass-rim), var(--glass-control-shadow);
     box-shadow: var(--tw-shadow);
   }
@@ -184,7 +255,7 @@
   .kotoba-glass-button {
     position: relative;
     border: 1px solid var(--glass-border);
-    transition: transform 140ms ease-out, border-color 140ms ease-out;
+    transition: transform 150ms cubic-bezier(0.22, 1, 0.36, 1), border-color 150ms ease-out, background-color 150ms ease-out, box-shadow 150ms ease-out;
   }
 
   .kotoba-glass-button::before {
@@ -195,11 +266,14 @@
     box-shadow: inset 0 0 0 1px var(--glass-hover);
     opacity: 0;
     pointer-events: none;
-    transition: opacity 140ms ease-out;
+    transition: opacity 150ms ease-out;
   }
 
   @media (hover: hover) and (pointer: fine) {
     .kotoba-glass-button:where(:not(:disabled, [aria-disabled="true"])):hover::before { opacity: 1; }
+    .kotoba-glass-button:where(:not(:disabled, [aria-disabled="true"])):hover {
+      border-color: color-mix(in srgb, var(--state-focus) 36%, var(--glass-border));
+    }
   }
 
   @media (prefers-reduced-motion: no-preference) {
@@ -211,6 +285,279 @@
     border-color: var(--glass-selected-border);
     --tw-shadow: var(--glass-selected-rim);
     box-shadow: var(--tw-shadow);
+  }
+
+  /* Tối ưu render danh sách dài: bỏ qua layout/paint cho phần tử ngoài khung nhìn */
+  .cv-card {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 320px;
+  }
+
+  .cv-row {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 96px;
+  }
+
+  @keyframes kotoba-modal-in {
+    from {
+      opacity: 0;
+      transform: translateY(10px) scale(0.96);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+  }
+
+  @keyframes kotoba-backdrop-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+
+  .kotoba-animate-modal {
+    animation: kotoba-modal-in 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  .kotoba-animate-backdrop {
+    animation: kotoba-backdrop-in 180ms ease-out both;
+  }
+
+  /* ---- Batch 1 60fps Animations (GPU transform/opacity only, reduced-motion safe) ---- */
+
+  @keyframes kotoba-stagger-in {
+    from {
+      opacity: 0;
+      transform: translateY(10px) scale(0.985);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+  }
+
+  .kotoba-stagger-item {
+    animation: kotoba-stagger-in 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation-delay: calc(min(var(--stagger-i, 0), 7) * 34ms);
+  }
+
+  @keyframes kotoba-sub-in {
+    from {
+      opacity: 0;
+      transform: translateY(6px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  .kotoba-sub-enter {
+    animation: kotoba-sub-in 190ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  @keyframes kotoba-pop-spring {
+    from {
+      opacity: 0;
+      transform: translateY(6px) scale(0.94);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+  }
+
+  .kotoba-pop-enter {
+    animation: kotoba-pop-spring 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  @keyframes kotoba-heart-bounce {
+    0% { transform: scale(1); }
+    35% { transform: scale(1.34); }
+    68% { transform: scale(0.92); }
+    100% { transform: scale(1); }
+  }
+
+  .kotoba-heart-pop {
+    animation: kotoba-heart-bounce 340ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  @keyframes kotoba-spark-burst {
+    0% {
+      opacity: 1;
+      transform: rotate(var(--spark-a, 0deg)) translateY(0) scale(1);
+    }
+    100% {
+      opacity: 0;
+      transform: rotate(var(--spark-a, 0deg)) translateY(-16px) scale(0.35);
+    }
+  }
+
+  .kotoba-heart-sparks {
+    pointer-events: none;
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+  }
+
+  .kotoba-heart-sparks > i {
+    position: absolute;
+    width: 4px;
+    height: 4px;
+    border-radius: 999px;
+    background: var(--brand-primary);
+    animation: kotoba-spark-burst 420ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  }
+
+  @keyframes kotoba-punch-in {
+    0% { transform: scale(1); }
+    40% { transform: scale(1.28); }
+    72% { transform: scale(0.94); }
+    100% { transform: scale(1); }
+  }
+
+  .kotoba-punch {
+    display: inline-flex;
+    animation: kotoba-punch-in 320ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  /* 3-bar mini equalizer for active subtitle cue */
+  @keyframes kotoba-eq-bar {
+    0%, 100% { transform: scaleY(0.28); }
+    50% { transform: scaleY(1); }
+  }
+
+  .kotoba-eq {
+    display: inline-flex;
+    align-items: flex-end;
+    justify-content: center;
+    gap: 2px;
+    width: 13px;
+    height: 12px;
+  }
+
+  .kotoba-eq > i {
+    display: block;
+    width: 2.5px;
+    height: 100%;
+    border-radius: 2px;
+    background: currentColor;
+    transform-origin: bottom;
+    animation: kotoba-eq-bar 680ms ease-in-out infinite;
+  }
+
+  .kotoba-eq > i:nth-child(2) { animation-delay: -240ms; animation-duration: 560ms; }
+  .kotoba-eq > i:nth-child(3) { animation-delay: -440ms; animation-duration: 740ms; }
+  .kotoba-eq.paused > i { animation-play-state: paused; transform: scaleY(0.45); }
+
+  /* 3D Flashcard Flip + Card Stack + Directional Exit + Genko Yoshi subtle paper texture */
+  .kotoba-genko-paper {
+    background-image:
+      linear-gradient(to right, rgb(11 60 93 / 5%) 1px, transparent 1px),
+      linear-gradient(to bottom, rgb(11 60 93 / 5%) 1px, transparent 1px),
+      var(--glass-sheen);
+    background-size: 32px 32px, 32px 32px, 100% 100%;
+    background-position: center, center, 0 0;
+  }
+
+  :root[data-theme="dark"] .kotoba-genko-paper {
+    background-image:
+      linear-gradient(to right, rgb(226 238 255 / 5%) 1px, transparent 1px),
+      linear-gradient(to bottom, rgb(226 238 255 / 5%) 1px, transparent 1px),
+      var(--glass-sheen);
+  }
+
+  .kotoba-flashcard-stack {
+    position: relative;
+    perspective: 1200px;
+  }
+
+  .kotoba-flashcard-inner {
+    position: relative;
+    width: 100%;
+    min-height: 320px;
+    transform-style: preserve-3d;
+    transition: transform 460ms cubic-bezier(0.22, 1, 0.36, 1), opacity 220ms ease-out;
+  }
+
+  .kotoba-flashcard-inner.is-flipped {
+    transform: rotateY(180deg);
+  }
+
+  .kotoba-flashcard-inner.is-exit-left {
+    transform: translateX(-54px) rotateZ(-4deg) scale(0.95);
+    opacity: 0;
+    transition: transform 210ms cubic-bezier(0.4, 0, 1, 1), opacity 190ms ease-out;
+  }
+
+  .kotoba-flashcard-inner.is-exit-right {
+    transform: translateX(54px) rotateZ(4deg) scale(0.95);
+    opacity: 0;
+    transition: transform 210ms cubic-bezier(0.4, 0, 1, 1), opacity 190ms ease-out;
+  }
+
+  .kotoba-flashcard-face {
+    position: absolute;
+    inset: 0;
+    backface-visibility: hidden;
+    -webkit-backface-visibility: hidden;
+  }
+
+  .kotoba-flashcard-back {
+    transform: rotateY(180deg);
+  }
+
+  /* ---- Diagonal drifting Sakura petals backdrop (main content area only, GPU-only transform) ---- */
+  .kotoba-sakura-stage {
+    contain: strict;
+    pointer-events: none;
+    user-select: none;
+  }
+
+  @keyframes kotoba-sakura-drift {
+    0% {
+      transform: translate3d(0, 0, 0) rotate(var(--s-rot, -18deg));
+      opacity: 0;
+    }
+    7% {
+      opacity: var(--s-op, 0.45);
+    }
+    88% {
+      opacity: var(--s-op, 0.45);
+    }
+    100% {
+      transform: translate3d(106vw, 114dvh, 0) rotate(calc(var(--s-rot, -18deg) + var(--s-spin, 190deg)));
+      opacity: 0;
+    }
+  }
+
+  .kotoba-sakura-petal {
+    position: absolute;
+    display: block;
+    contain: layout style paint;
+    will-change: transform;
+    animation: kotoba-sakura-drift var(--s-dur, 34s) linear var(--s-delay, 0s) infinite;
+  }
+
+  /* Giảm mật độ cánh hoa trên tablet/mobile để giữ 60fps ổn định */
+  @media (max-width: 1024px) {
+    .kotoba-sakura-petal:nth-of-type(3n) {
+      display: none;
+    }
+  }
+
+  @media (max-width: 768px) {
+    .kotoba-sakura-petal:nth-of-type(2n) {
+      display: none;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .kotoba-sakura-petal {
+      animation: none !important;
+      opacity: calc(var(--s-op, 0.4) * 0.65) !important;
+      transform: translate3d(24vmax, 24vmax, 0) rotate(var(--s-rot, -18deg)) !important;
+    }
   }
 }
 

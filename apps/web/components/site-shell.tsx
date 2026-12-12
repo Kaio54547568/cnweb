@@ -17,7 +17,7 @@ export function SiteShell({ children }: { children: ReactNode }) {
     <div className="min-h-screen md:flex">
       <aside
         aria-label="Điều hướng chính"
-        className="border-b border-line bg-canvas p-4 md:sticky md:top-0 md:h-screen md:w-60 md:shrink-0 md:border-b-0 md:border-r"
+        className="kotoba-glass kotoba-glass-chrome border-x-0 border-t-0 p-4 md:sticky md:top-0 md:h-screen md:w-60 md:shrink-0 md:border-b-0 md:border-r"
       >
         <a href="/" className="mb-3 flex min-h-12 items-center gap-2.5 px-2 text-xl font-bold text-ink">
           <img
@@ -38,10 +38,10 @@ export function SiteShell({ children }: { children: ReactNode }) {
                 key={href}
                 href={href}
                 aria-current={active ? 'page' : undefined}
-                className={`flex min-h-12 shrink-0 items-center gap-3 whitespace-nowrap rounded-full px-4 text-sm transition-colors ${
+                className={`kotoba-glass-control kotoba-glass-button flex min-h-11 shrink-0 items-center gap-3 whitespace-nowrap rounded-full px-4 text-sm ${
                   active
-                    ? 'bg-brand-tint font-semibold text-on-brand-tint'
-                    : 'font-medium text-muted hover:bg-elevated hover:text-fg'
+                    ? 'kotoba-glass-selected bg-brand-tint font-semibold text-on-brand-tint'
+                    : 'font-medium text-fg'
                 }`}
               >
                 <Icon className="h-4 w-4" aria-hidden />

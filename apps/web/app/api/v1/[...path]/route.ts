@@ -37,6 +37,9 @@ function allowedStudy(path: string, method: string): boolean | undefined {
 }
 
 function allowed(path: string, method: string): boolean {
+  if (path.startsWith('/jlpt/')) {
+    return method === 'GET' && /^\/jlpt\/(?:[\w.-]+\/)*[\w.-]+$/.test(path) && !path.includes('..');
+  }
   if (path === '/puku') return method === 'POST';
   const study = allowedStudy(path, method);
   if (study !== undefined) return study;
@@ -96,6 +99,7 @@ async function readBody(request: Request): Promise<Uint8Array<ArrayBuffer> | und
 async function proxy(request: Request, context: { params: Promise<{ path: string[] }> }) {
   const { path } = await context.params;
   const pathname = '/' + path.join('/');
+  const jlpt = pathname.startsWith('/jlpt/');
   const method = request.method;
   if (!allowed(pathname, method)) return problem(404, 'NOT_FOUND', 'Resource not found');
   const write = method !== 'GET';
@@ -112,7 +116,7 @@ async function proxy(request: Request, context: { params: Promise<{ path: string
       if (!body) return problem(413, 'PAYLOAD_TOO_LARGE', 'Payload too large');
     }
   }
-  const publicRoute = ['/episodes', '/episodes/filters', '/series', '/preview', '/preview/player.js'].includes(pathname) ||
+  const publicRoute = jlpt || ['/episodes', '/episodes/filters', '/series', '/preview', '/preview/player.js'].includes(pathname) ||
     seriesDetail.test(pathname);
   const accountId = publicRoute ? undefined : (await auth())?.accountId;
   if (!accountId && (pathname.startsWith('/editorial/') || pathname.startsWith('/learning/') ||
@@ -120,16 +124,38 @@ async function proxy(request: Request, context: { params: Promise<{ path: string
     return problem(401, 'UNAUTHENTICATED', 'Authentication required');
   }
 
+  // Cache public catalog endpoints (and guest-accessible SAMPLE episode details).
+  const search = new URL(request.url).search;
+  const cachePublicCatalog = method === 'GET' && (
+    pathname === '/series' ||
+    pathname === '/episodes/filters' ||
+    pathname === '/episodes' ||
+    seriesDetail.test(pathname) ||
+    (!accountId && episode.test(pathname))
+  );
   // Forward query strings only on routes that accept them.
   const query = method === 'GET' &&
     ['/episodes', '/dictionary', '/learning/bookmarks', '/learning/bookmarks/status', '/learning/checkpoints', '/editorial/episodes'].includes(pathname)
-    ? new URL(request.url).search : '';
+    ? search : '';
   try {
     const guestKey = pathname === '/dictionary' && !accountId ? clientKey(request.headers) : undefined;
     const upstream = await backendFetch(pathname + query, {
       method, body, accountId, guestKey, timeoutMs: pathname === '/puku' ? 25_000 : undefined,
+      redirect: jlpt ? 'manual' : undefined,
     });
     const headers = new Headers({ 'Cache-Control': 'private, no-store' });
+    if (jlpt && upstream.status === 307) {
+      const location = new URL(upstream.headers.get('location') ?? '');
+      if (location.protocol !== 'https:' || !/^[a-f0-9]{32}\.r2\.cloudflarestorage\.com$/i.test(location.hostname)) {
+        return problem(502, 'BACKEND_UNAVAILABLE', 'Backend unavailable');
+      }
+      headers.set('Location', location.href);
+      return new Response(null, { status: 307, headers });
+    }
+    if (cachePublicCatalog && upstream.status === 200) {
+      headers.set('Cache-Control', 'public, max-age=30, stale-while-revalidate=120');
+      headers.set('Vercel-CDN-Cache-Control', 'public, s-maxage=60, stale-while-revalidate=300');
+    }
     for (const name of ['content-type', 'content-security-policy', 'x-request-id', 'retry-after']) {
       const value = upstream.headers.get(name);
       if (value) headers.set(name, value);

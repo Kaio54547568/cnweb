@@ -28,6 +28,7 @@ export const LoginPrompt: React.FC<{ description: string; onLogin: () => void }>
   onLogin,
 }) => (
   <EmptyState
+    illustration="cinema-login"
     title="Đăng nhập để tiếp tục"
     description={description}
     actionLabel="Đăng nhập bằng Google"

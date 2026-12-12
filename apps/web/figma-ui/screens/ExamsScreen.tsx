@@ -5,6 +5,7 @@ import {
   RotateCcw, Target, Trophy,
 } from "lucide-react";
 import { Badge, Button, EmptyState, ProgressBar } from "../components/DesignSystem";
+import { HankoStamp } from "../components/kotoba-visuals";
 import type { AppState } from "../components/appState";
 import { ApiAttemptResult, ApiExam, ApiExamSection, endpoints } from "../lib/api";
 import { useAsync } from "../lib/hooks";
@@ -85,7 +86,7 @@ const ExamLibrary: React.FC<{ wrapper: string; go: (v: ExamView) => void }> = ({
     <div className={wrapper}>
       <PageHeading
         title="Luyện thi JLPT"
-        subtitle="Làm đề JLPT các năm theo từng phần hoặc cả bài, chấm điểm tức thì."
+        subtitle="Làm đề JLPT N5–N1 các năm theo từng phần hoặc cả bài, chấm điểm tức thì."
         actions={
           <>
             {active && (
@@ -94,7 +95,7 @@ const ExamLibrary: React.FC<{ wrapper: string; go: (v: ExamView) => void }> = ({
               </Button>
             )}
             <Button variant="secondary" iconLeft={<History className="w-4 h-4" />} onClick={() => go({ kind: "history" })}>
-              Lịch sử
+              Lịch sử làm bài
             </Button>
           </>
         }
@@ -113,7 +114,10 @@ const HistoryPage: React.FC<{ state: AppState; wrapper: string; go: (v: ExamView
 }) => (
   <div className={`${wrapper} max-w-4xl`}>
     <BackButton label="Luyện thi JLPT" onClick={() => go({ kind: "library" })} />
-    <PageHeading title="Lịch sử" subtitle="Kết quả các bài bạn đã làm." />
+    <PageHeading
+      title="Lịch sử luyện thi"
+      subtitle="Tổng hợp kết quả đề JLPT các năm trên trình duyệt và các bài luyện ngắn theo tài khoản."
+    />
     <PastHistory />
     {state.isLoggedIn ? (
       <ShortExamHistory go={go} />
@@ -134,10 +138,13 @@ const ShortExamHistory: React.FC<{ go: (v: ExamView) => void }> = ({ go }) => {
   if (data.attempts.length === 0) return null;
   return (
     <>
-      <Panel className="p-5 flex flex-col gap-4" id="exam-statistics">
-        <h2 className="md-title-large md-em text-ink inline-flex items-center gap-2">
-          <BarChart3 className="w-5 h-5 text-brand-ink" /> Thống kê đề luyện ngắn
-        </h2>
+      <Panel className="p-5 sm:p-6 flex flex-col gap-4" id="exam-statistics">
+        <div className="flex items-center gap-2.5">
+          <span className="w-9 h-9 rounded-[12px] bg-violet-500/14 text-violet-700 dark:text-violet-300 flex items-center justify-center">
+            <BarChart3 className="w-5 h-5" />
+          </span>
+          <h2 className="md-title-large md-em text-ink">Thống kê đề luyện ngắn</h2>
+        </div>
         <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
           <StatTile label="Đã làm" value={data.stats.taken} />
           <StatTile label="Đạt" value={`${data.stats.passed}/${data.stats.taken}`} />
@@ -159,26 +166,43 @@ const ShortExamHistory: React.FC<{ go: (v: ExamView) => void }> = ({ go }) => {
         </div>
       </Panel>
 
-      <Panel className="p-5 flex flex-col gap-2">
-        <h2 className="md-title-large md-em text-ink">Đề luyện ngắn</h2>
-        <div className="divide-y divide-line">
-          {data.attempts.map((attempt) => (
-            <div key={attempt.id} className="flex flex-wrap items-center gap-4 py-4">
+      <Panel className="p-5 sm:p-6 flex flex-col gap-3">
+        <div className="flex items-center gap-2.5">
+          <span className="w-9 h-9 rounded-[12px] bg-sky-500/14 text-sky-700 dark:text-sky-300 flex items-center justify-center">
+            <History className="w-5 h-5" />
+          </span>
+          <h2 className="md-title-large md-em text-ink">Đề luyện ngắn</h2>
+        </div>
+        <div className="flex flex-col gap-2.5">
+          {data.attempts.map((attempt, idx) => (
+            <div
+              key={attempt.id}
+              style={{ "--stagger-i": Math.min(idx, 10) } as React.CSSProperties}
+              className="kotoba-glass kotoba-stagger-item flex flex-wrap items-center gap-3.5 rounded-[16px] p-3.5 sm:px-4"
+            >
               <span
-                className={`rounded-full p-2.5 ${attempt.percent >= 60 ? "bg-success-tint text-success" : "bg-brand-tint text-on-brand-tint"}`}
+                className={`rounded-[12px] p-2.5 ${attempt.percent >= 60 ? "bg-success-tint text-success" : "bg-brand-tint text-on-brand-tint"}`}
               >
                 {attempt.percent >= 60 ? <CheckCircle2 className="w-5 h-5" /> : <Target className="w-5 h-5" />}
               </span>
               <div className="min-w-0 flex-1">
-                <p className="text-sm font-semibold text-fg">Đề luyện {attempt.level}</p>
-                <p className="text-xs text-muted">
+                <div className="flex flex-wrap items-center gap-2">
+                  <LevelBadge level={attempt.level} />
+                  <p className="text-sm font-semibold text-fg">Đề luyện ngắn</p>
+                </div>
+                <p className="mt-0.5 text-xs text-muted">
                   {formatDateTime(attempt.completedAt)} · {formatTime(attempt.durationSeconds)}
                   {attempt.timedOut ? " · hết giờ" : ""}
                 </p>
               </div>
-              <span className="font-mono text-lg font-bold text-fg">
-                {attempt.correct}/{attempt.total}
-              </span>
+              <div className="text-right">
+                <span className="font-mono text-lg font-bold tabular-nums text-fg">
+                  {attempt.correct}/{attempt.total}
+                </span>
+                <p className={`text-xs font-semibold tabular-nums ${attempt.percent >= 60 ? "text-success" : "text-danger"}`}>
+                  {attempt.percent}%
+                </p>
+              </div>
               <Button
                 variant="secondary"
                 size="sm"
@@ -385,7 +409,7 @@ const ExamRunner: React.FC<{
           <h1 className="mt-2 md-title-large md-em text-ink">Đề luyện JLPT {exam.level}</h1>
         </div>
         <div
-          className={`flex items-center gap-3 rounded-[12px] border px-4 py-3 ${remaining < 60 ? "border-danger bg-danger-tint text-on-danger-tint" : "border-line bg-surface text-fg"}`}
+          className={`kotoba-glass flex items-center gap-3 rounded-[16px] px-4 py-3 ${remaining < 60 ? "border-danger bg-danger-tint text-on-danger-tint" : "text-fg"}`}
         >
           <Clock3 className="w-5 h-5" />
           <div>
@@ -420,7 +444,7 @@ const ExamRunner: React.FC<{
                   role="radio"
                   aria-checked={selected}
                   onClick={() => answer(question.id, i)}
-                  className={`w-full !h-auto min-h-14 !justify-start rounded-[12px] border p-4 text-left whitespace-normal font-normal ${selected ? "border-brand bg-brand-tint text-on-brand-tint" : "border-line bg-surface text-fg"}`}
+                  className={`w-full !h-auto min-h-14 !justify-start rounded-[14px] p-4 text-left whitespace-normal font-normal ${selected ? "kotoba-glass-selected border-brand bg-brand-tint text-on-brand-tint" : "text-fg"}`}
                 >
                   <span className="flex w-full items-center gap-4">
                     <span
@@ -532,7 +556,12 @@ const ResultPage: React.FC<{
   return (
     <div className={`${wrapper} max-w-4xl`}>
       <BackButton label="Lịch sử" onClick={() => go({ kind: "history" })} />
-      <Panel className="p-6 sm:p-9 flex flex-col items-center text-center gap-3">
+      <Panel className="relative overflow-hidden p-6 sm:p-9 flex flex-col items-center text-center gap-3">
+        {result.passed && (
+          <div className="absolute top-5 right-5 sm:top-7 sm:right-8 pointer-events-none">
+            <HankoStamp text="合格" size={76} animated />
+          </div>
+        )}
         <span className="w-16 h-16 rounded-[16px] bg-brand-tint text-on-brand-tint flex items-center justify-center">
           <Trophy className="w-8 h-8" />
         </span>
@@ -552,7 +581,7 @@ const ResultPage: React.FC<{
           {(Object.keys(sectionLabel) as ApiExamSection[]).map((section) => {
             const part = result.sections[section];
             return (
-              <div key={section} className="rounded-[12px] border border-line p-4 text-left">
+              <div key={section} className="kotoba-glass rounded-[14px] p-4 text-left">
                 <p className="text-xs text-muted">{sectionLabel[section]}</p>
                 <p className="mt-1 text-xl font-bold text-fg">
                   {part.correct}/{part.total}
