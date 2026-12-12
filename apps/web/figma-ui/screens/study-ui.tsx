@@ -11,14 +11,20 @@ export const screenWrapper = (isMobile: boolean) =>
   `${isMobile ? "p-4 gap-5" : "p-6 gap-6"} flex flex-col w-full max-w-[1280px] mx-auto`;
 
 export const inputClass =
-  "w-full min-h-12 rounded-[8px] border border-line bg-surface px-3 py-2.5 text-sm text-fg outline-none focus:ring-2 focus:ring-focus";
+  "kotoba-glass-control w-full min-h-12 rounded-[14px] px-3.5 py-2.5 text-sm text-fg placeholder:text-muted outline-none focus:ring-2 focus:ring-focus transition-shadow";
 
-export const Panel: React.FC<{ children: React.ReactNode; className?: string; id?: string }> = ({
+export const Panel: React.FC<{
+  children: React.ReactNode;
+  className?: string;
+  id?: string;
+  style?: React.CSSProperties;
+}> = ({
   children,
   className = "",
   id,
+  style,
 }) => (
-  <GlassPanel id={id} variant="surface" radius={18} className={className}>
+  <GlassPanel id={id} variant="surface" radius={18} className={className} style={style}>
     {children}
   </GlassPanel>
 );
@@ -28,12 +34,12 @@ export const PageHeading: React.FC<{ title: string; subtitle?: string; actions?:
   subtitle,
   actions,
 }) => (
-  <header className="flex flex-wrap items-end justify-between gap-3">
-    <div>
+  <header className="flex flex-wrap items-start justify-between gap-3">
+    <div className="min-w-0 flex-1">
       <h1 className="md-headline-medium md-em text-ink">{title}</h1>
       {subtitle && <p className="text-sm text-muted mt-1">{subtitle}</p>}
     </div>
-    {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
+    {actions && <div className="flex shrink-0 flex-wrap gap-2">{actions}</div>}
   </header>
 );
 

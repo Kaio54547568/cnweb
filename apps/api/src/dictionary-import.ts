@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import { cliArgs } from './cli-args';
 import { PrismaClient } from '@prisma/client';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
@@ -28,7 +29,7 @@ async function save(db: PrismaClient, entries: Entry[]) {
 }
 
 async function main() {
-  const [kind, path] = process.argv.slice(2);
+  const [kind, path] = cliArgs();
   if (!path || (kind !== 'jmdict' && kind !== 'kanjidic')) {
     throw new Error('Usage: pnpm run dictionary:import -- <jmdict|kanjidic> <file.xml.gz>');
   }

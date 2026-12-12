@@ -1,8 +1,9 @@
 import 'dotenv/config';
+import { cliArgs } from './cli-args';
 import { AccountRole, PrismaClient } from '@prisma/client';
 
 async function main(): Promise<void> {
-  const [id, role] = process.argv.slice(2);
+  const [id, role] = cliArgs();
   if (!/^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i.test(id ?? '') ||
       (role !== AccountRole.EDITOR && role !== AccountRole.LEARNER)) {
     throw new Error('Usage: pnpm run account:role -- <account-id> <EDITOR|LEARNER>');
