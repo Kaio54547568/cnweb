@@ -684,7 +684,7 @@ export const SakuraDriftBackdrop = memo(function SakuraDriftBackdrop() {
           </symbol>
         </defs>
       </svg>
-      {SAKURA_ITEMS.map((item, idx) => (
+      {SAKURA_ITEMS.filter((_, i) => i % 4 === 0).map((item, idx) => (
         <span
           key={`${item.kind}-${idx}`}
           className="kotoba-sakura-petal"
@@ -697,7 +697,7 @@ export const SakuraDriftBackdrop = memo(function SakuraDriftBackdrop() {
               '--s-delay': item.delay,
               '--s-rot': item.rotate,
               '--s-spin': item.spin,
-              '--s-op': item.opacity,
+              '--s-op': item.opacity * 0.52,
             } as CSSProperties
           }
         >

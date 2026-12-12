@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { GlassButton, GlassSelect, GlassTabs, type GlassOptics } from "@/components/liquid-glass";
 import { endpoints } from "../lib/api";
-import { preloadYouTubeApi } from "./YouTubePlayer";
+import { preloadWatch } from "../lib/preload-watch";
 import { EditorialIllustration, JapanesePoster, ScreentoneAccent } from "./kotoba-visuals";
 
 /** Viền kính phát sáng ổn định cho nút đang được chọn (giảm nhẹ shadow theo style Apple Liquid Glass). */
@@ -1269,7 +1269,7 @@ export const EpisodeRow: React.FC<{
       radius={18}
       onMouseEnter={() => {
         endpoints.prefetchEpisode(episode.id);
-        void preloadYouTubeApi().catch(() => undefined);
+        preloadWatch();
       }}
       className={`p-3.5 transition-colors flex-col sm:flex-row sm:items-center justify-between gap-3 ${
         active ? "ring-1 ring-brand" : "hover:border-[var(--glass-selected-border)]"
