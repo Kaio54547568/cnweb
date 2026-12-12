@@ -28,6 +28,8 @@ export interface PastState {
   results: Record<string, [number, number, number]>;
   session: PastSession | null;
   filter: CustomFilter;
+  /** Cấp độ JLPT đang chọn ở mục Đề thi các năm (dùng chung cho luyện tùy chỉnh và câu sai). */
+  level?: string;
 }
 
 const storageKey = "cnweb-jlpt-past-v1";
@@ -114,5 +116,8 @@ export const pastActions = {
   },
   setFilter(patch: Partial<CustomFilter>) {
     set({ filter: { ...state.filter, ...patch } });
+  },
+  setLevel(level: string) {
+    set({ level });
   },
 };

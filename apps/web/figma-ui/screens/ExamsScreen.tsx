@@ -10,7 +10,7 @@ import { ApiAttemptResult, ApiExam, ApiExamSection, endpoints } from "../lib/api
 import { useAsync } from "../lib/hooks";
 import { formatTime } from "../lib/mappers";
 import { ErrorState, GridSkeleton, LoginPrompt } from "./common";
-import { PastCustom, PastPapersSection, PastReview, PastSession, type PastView } from "./PastPapers";
+import { PastCustom, PastHistory, PastPapersSection, PastReview, PastSession, type PastView } from "./PastPapers";
 import {
   BackButton, LevelBadge, Modal, PageHeading, Panel, SectionTitle, StatTile, formatDateTime, screenWrapper,
   useClock,
@@ -18,6 +18,7 @@ import {
 
 export type ExamView =
   | { kind: "library" }
+  | { kind: "history" }
   | { kind: "exam"; id: string }
   | { kind: "result"; attemptId: string; result?: ApiAttemptResult }
   | { kind: PastView };
@@ -65,157 +66,132 @@ export const ExamsScreen: React.FC<{ state: AppState; isMobile: boolean }> = ({ 
   if (view.kind === "past-session") return <PastSession wrapper={wrapper} go={go} />;
   if (view.kind === "past-custom") return <PastCustom wrapper={wrapper} go={go} />;
   if (view.kind === "past-review") return <PastReview wrapper={wrapper} go={go} />;
+  if (view.kind === "history") return <HistoryPage state={state} wrapper={wrapper} go={go} />;
+  if (view.kind === "library" || !state.isLoggedIn) return <ExamLibrary wrapper={wrapper} go={go} />;
 
-  if (!state.isLoggedIn) {
-    return (
-      <div className={wrapper}>
-        <PageHeading title="Luyện thi JLPT" />
-        {state.authStatus === "loading" ? (
-          <GridSkeleton count={3} />
-        ) : (
-          <LoginPrompt
-            description="Đăng nhập bằng Google để làm đề luyện, xem lịch sử điểm và thống kê phần còn yếu."
-            onLogin={state.login}
-          />
-        )}
-        <PastPapersSection go={go} />
-      </div>
-    );
+  // Đề luyện ngắn chấm trên máy chủ nên cần đăng nhập.
+  if (view.kind === "exam") return <ExamPage key={view.id} id={view.id} state={state} wrapper={wrapper} go={go} />;
+  if (view.kind === "result") {
+    return <ResultPage attemptId={view.attemptId} initial={view.result} state={state} wrapper={wrapper} go={go} />;
   }
-
-  switch (view.kind) {
-    case "exam":
-      return <ExamPage key={view.id} id={view.id} state={state} wrapper={wrapper} go={go} />;
-    case "result":
-      return <ResultPage attemptId={view.attemptId} initial={view.result} state={state} wrapper={wrapper} go={go} />;
-    default:
-      return <ExamLibrary state={state} wrapper={wrapper} isMobile={isMobile} go={go} />;
-  }
+  return <ExamLibrary wrapper={wrapper} go={go} />;
 };
 
-/* ------------------------------------------------------------------ Danh sách đề */
+/* ------------------------------------------------------------------ Trang chính */
 
-const ExamLibrary: React.FC<{ state: AppState; wrapper: string; isMobile: boolean; go: (v: ExamView) => void }> = ({
-  wrapper,
-  isMobile,
-  go,
-}) => {
-  const exams = useAsync((signal) => endpoints.exams(signal), []);
+const ExamLibrary: React.FC<{ wrapper: string; go: (v: ExamView) => void }> = ({ wrapper, go }) => {
   const active = typeof window === "undefined" ? null : readActive();
-  const data = exams.data;
-
   return (
     <div className={wrapper}>
       <PageHeading
         title="Luyện thi JLPT"
-        subtitle="Đề luyện ngắn có đồng hồ, chấm điểm trên máy chủ, lưu lịch sử theo tài khoản."
+        subtitle="Làm đề JLPT các năm theo từng phần hoặc cả bài, chấm điểm tức thì."
         actions={
-          active ? (
-            <Button iconLeft={<Play className="w-4 h-4" />} onClick={() => go({ kind: "exam", id: active.examId })}>
-              Tiếp tục bài đang làm
+          <>
+            {active && (
+              <Button iconLeft={<Play className="w-4 h-4" />} onClick={() => go({ kind: "exam", id: active.examId })}>
+                Tiếp tục bài đang làm
+              </Button>
+            )}
+            <Button variant="secondary" iconLeft={<History className="w-4 h-4" />} onClick={() => go({ kind: "history" })}>
+              Lịch sử
             </Button>
-          ) : undefined
+          </>
         }
       />
-
-      {exams.error ? (
-        <ErrorState error={exams.error} onRetry={exams.reload} />
-      ) : !data ? (
-        <GridSkeleton count={5} itemClassName="h-40 w-full" />
-      ) : (
-        <>
-          <div className={`grid gap-4 ${isMobile ? "grid-cols-2" : "md:grid-cols-3 xl:grid-cols-5"}`}>
-            {data.exams.map((exam) => (
-              <button
-                key={exam.id}
-                type="button"
-                onClick={() => go({ kind: "exam", id: exam.id })}
-                className="kotoba-glass kotoba-glass-button text-left p-5 rounded-[18px] hover:border-brand/50 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus flex flex-col gap-2"
-              >
-                <p className="text-xs font-bold tracking-[0.25em] text-muted">JLPT</p>
-                <p className="text-5xl font-bold text-brand-ink tracking-tight">{exam.level}</p>
-                <p className="text-xs text-muted inline-flex items-center gap-1.5">
-                  <ClipboardCheck className="w-3.5 h-3.5" /> {exam.questionCount} câu ·{" "}
-                  {Math.round(exam.durationSeconds / 60)} phút
-                </p>
-                <p className="text-xs text-muted">
-                  {exam.attempts ? `${exam.attempts} lần · cao nhất ${exam.best}%` : "Chưa làm"}
-                </p>
-              </button>
-            ))}
-          </div>
-          <p className="text-xs text-muted">
-            Đề mẫu ngắn để làm quen dạng bài, không phải đề JLPT chính thức. Đạt khi đúng từ 60%.
-          </p>
-
-          <Panel className="p-5 flex flex-col gap-4" id="exam-statistics">
-            <h2 className="md-title-large md-em text-ink inline-flex items-center gap-2">
-              <BarChart3 className="w-5 h-5 text-brand-ink" /> Thống kê
-            </h2>
-            <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
-              <StatTile label="Đã làm" value={data.stats.taken} />
-              <StatTile label="Đạt" value={`${data.stats.passed}/${data.stats.taken}`} />
-              <StatTile label="Trung bình" value={`${data.stats.average}%`} />
-              <StatTile label="Cao nhất" value={`${data.stats.best}%`} />
-              <StatTile label="Gần nhất" value={data.stats.latest === null ? "—" : `${data.stats.latest}%`} />
-            </div>
-            <div className="flex flex-wrap items-center gap-2 border-t border-line pt-4">
-              <span className="text-sm font-medium text-fg mr-2">Phần cần luyện thêm:</span>
-              {data.stats.weakSections.length ? (
-                data.stats.weakSections.map((part) => (
-                  <Badge key={part.section} tone="brand">
-                    {sectionLabel[part.section]} · {part.percent}%
-                  </Badge>
-                ))
-              ) : (
-                <span className="text-xs text-muted">Chưa có phần nào dưới 80%.</span>
-              )}
-            </div>
-          </Panel>
-
-          <Panel className="p-5 flex flex-col gap-2">
-            <h2 className="md-title-large md-em text-ink inline-flex items-center gap-2">
-              <History className="w-5 h-5 text-brand-ink" /> Lịch sử
-            </h2>
-            {data.attempts.length === 0 ? (
-              <p className="text-sm text-muted py-4">Chưa có bài nào. Chọn một đề ở trên để bắt đầu.</p>
-            ) : (
-              <div className="divide-y divide-line">
-                {data.attempts.map((attempt) => (
-                  <div key={attempt.id} className="flex flex-wrap items-center gap-4 py-4">
-                    <span
-                      className={`rounded-full p-2.5 ${attempt.percent >= 60 ? "bg-success-tint text-success" : "bg-brand-tint text-on-brand-tint"}`}
-                    >
-                      {attempt.percent >= 60 ? <CheckCircle2 className="w-5 h-5" /> : <Target className="w-5 h-5" />}
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <p className="text-sm font-semibold text-fg">Đề luyện {attempt.level}</p>
-                      <p className="text-xs text-muted">
-                        {formatDateTime(attempt.completedAt)} · {formatTime(attempt.durationSeconds)}
-                        {attempt.timedOut ? " · hết giờ" : ""}
-                      </p>
-                    </div>
-                    <span className="font-mono text-lg font-bold text-fg">
-                      {attempt.correct}/{attempt.total}
-                    </span>
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      iconRight={<ChevronRight className="w-4 h-4" />}
-                      onClick={() => go({ kind: "result", attemptId: attempt.id })}
-                    >
-                      Xem kết quả
-                    </Button>
-                  </div>
-                ))}
-              </div>
-            )}
-          </Panel>
-        </>
-      )}
-
       <PastPapersSection go={go} />
     </div>
+  );
+};
+
+/* ------------------------------------------------------------------ Lịch sử */
+
+const HistoryPage: React.FC<{ state: AppState; wrapper: string; go: (v: ExamView) => void }> = ({
+  state,
+  wrapper,
+  go,
+}) => (
+  <div className={`${wrapper} max-w-4xl`}>
+    <BackButton label="Luyện thi JLPT" onClick={() => go({ kind: "library" })} />
+    <PageHeading title="Lịch sử" subtitle="Kết quả các bài bạn đã làm." />
+    <PastHistory />
+    {state.isLoggedIn ? (
+      <ShortExamHistory go={go} />
+    ) : state.authStatus === "loading" ? (
+      <GridSkeleton count={1} itemClassName="h-32 w-full" />
+    ) : (
+      <LoginPrompt description="Đăng nhập bằng Google để xem các đề luyện ngắn đã lưu theo tài khoản." onLogin={state.login} />
+    )}
+  </div>
+);
+
+/** Đề luyện ngắn đã làm (chấm trên máy chủ, lưu theo tài khoản). */
+const ShortExamHistory: React.FC<{ go: (v: ExamView) => void }> = ({ go }) => {
+  const exams = useAsync((signal) => endpoints.exams(signal), []);
+  if (exams.error) return <ErrorState error={exams.error} onRetry={exams.reload} />;
+  const data = exams.data;
+  if (!data) return <GridSkeleton count={1} itemClassName="h-32 w-full" />;
+  if (data.attempts.length === 0) return null;
+  return (
+    <>
+      <Panel className="p-5 flex flex-col gap-4" id="exam-statistics">
+        <h2 className="md-title-large md-em text-ink inline-flex items-center gap-2">
+          <BarChart3 className="w-5 h-5 text-brand-ink" /> Thống kê đề luyện ngắn
+        </h2>
+        <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
+          <StatTile label="Đã làm" value={data.stats.taken} />
+          <StatTile label="Đạt" value={`${data.stats.passed}/${data.stats.taken}`} />
+          <StatTile label="Trung bình" value={`${data.stats.average}%`} />
+          <StatTile label="Cao nhất" value={`${data.stats.best}%`} />
+          <StatTile label="Gần nhất" value={data.stats.latest === null ? "—" : `${data.stats.latest}%`} />
+        </div>
+        <div className="flex flex-wrap items-center gap-2 border-t border-line pt-4">
+          <span className="text-sm font-medium text-fg mr-2">Phần cần luyện thêm:</span>
+          {data.stats.weakSections.length ? (
+            data.stats.weakSections.map((part) => (
+              <Badge key={part.section} tone="brand">
+                {sectionLabel[part.section]} · {part.percent}%
+              </Badge>
+            ))
+          ) : (
+            <span className="text-xs text-muted">Chưa có phần nào dưới 80%.</span>
+          )}
+        </div>
+      </Panel>
+
+      <Panel className="p-5 flex flex-col gap-2">
+        <h2 className="md-title-large md-em text-ink">Đề luyện ngắn</h2>
+        <div className="divide-y divide-line">
+          {data.attempts.map((attempt) => (
+            <div key={attempt.id} className="flex flex-wrap items-center gap-4 py-4">
+              <span
+                className={`rounded-full p-2.5 ${attempt.percent >= 60 ? "bg-success-tint text-success" : "bg-brand-tint text-on-brand-tint"}`}
+              >
+                {attempt.percent >= 60 ? <CheckCircle2 className="w-5 h-5" /> : <Target className="w-5 h-5" />}
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-semibold text-fg">Đề luyện {attempt.level}</p>
+                <p className="text-xs text-muted">
+                  {formatDateTime(attempt.completedAt)} · {formatTime(attempt.durationSeconds)}
+                  {attempt.timedOut ? " · hết giờ" : ""}
+                </p>
+              </div>
+              <span className="font-mono text-lg font-bold text-fg">
+                {attempt.correct}/{attempt.total}
+              </span>
+              <Button
+                variant="secondary"
+                size="sm"
+                iconRight={<ChevronRight className="w-4 h-4" />}
+                onClick={() => go({ kind: "result", attemptId: attempt.id })}
+              >
+                Xem kết quả
+              </Button>
+            </div>
+          ))}
+        </div>
+      </Panel>
+    </>
   );
 };
 
@@ -541,7 +517,7 @@ const ResultPage: React.FC<{
   if (loaded.error) {
     return (
       <div className={wrapper}>
-        <BackButton label="Luyện thi JLPT" onClick={() => go({ kind: "library" })} />
+        <BackButton label="Lịch sử" onClick={() => go({ kind: "history" })} />
         <ErrorState error={loaded.error} onRetry={loaded.reload} />
       </div>
     );
@@ -555,7 +531,7 @@ const ResultPage: React.FC<{
   }
   return (
     <div className={`${wrapper} max-w-4xl`}>
-      <BackButton label="Luyện thi JLPT" onClick={() => go({ kind: "library" })} />
+      <BackButton label="Lịch sử" onClick={() => go({ kind: "history" })} />
       <Panel className="p-6 sm:p-9 flex flex-col items-center text-center gap-3">
         <span className="w-16 h-16 rounded-[16px] bg-brand-tint text-on-brand-tint flex items-center justify-center">
           <Trophy className="w-8 h-8" />
