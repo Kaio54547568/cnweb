@@ -134,21 +134,18 @@ function loadBank(level: string) {
   return bankCache.get(key)!;
 }
 function usePastBank(level: string | undefined): BankState {
-  const [state, setState] = useState<BankState>({ status: "loading" });
+  const [result, setResult] = useState<{ level: string; bank: PastBank | null }>();
   useEffect(() => {
+    if (!level) return;
     let live = true;
-    if (!level) {
-      setState({ status: "missing" });
-      return;
-    }
     loadBank(level).then((bank) => {
-      if (live) setState(bank ? { status: "ready", bank } : { status: "missing" });
+      if (live) setResult({ level, bank: bank ?? null });
     });
-    return () => {
-      live = false;
-    };
+    return () => { live = false; };
   }, [level]);
-  return state;
+  if (!level) return { status: "missing" };
+  if (result?.level !== level) return { status: "loading" };
+  return result.bank ? { status: "ready", bank: result.bank } : { status: "missing" };
 }
 function useLevels() {
   const [levels, setLevels] = useState<string[] | null>(null);

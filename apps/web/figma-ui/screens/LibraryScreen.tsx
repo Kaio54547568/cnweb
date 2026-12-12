@@ -6,6 +6,7 @@ import { GlassPanel } from "../components/GlassPanel";
 import { SeriesEpisodesModal } from "../components/series-episodes-modal";
 import type { AppState } from "../components/appState";
 import { ApiEpisode, endpoints } from "../lib/api";
+import { useEpisodeProgress } from "../lib/use-episode-progress";
 import { useAsync, useDebounced } from "../lib/hooks";
 import { toEpisode, toSeries } from "../lib/mappers";
 import { ErrorState, GridSkeleton } from "./common";
@@ -93,27 +94,7 @@ export const LibraryScreen: React.FC<{ state: AppState; isMobile: boolean }> = (
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [paramsKey, page, tick]);
 
-  /* ---- Tiến độ của đúng các tập đang hiện (API nhận tối đa 32 id mỗi lần) ---- */
-  const [resumeById, setResumeById] = useState<ReadonlyMap<string, number>>(new Map());
-  const idsKey = useMemo(() => items.map((item) => item.id).join(","), [items]);
-  useEffect(() => {
-    if (!state.isLoggedIn || !idsKey) {
-      setResumeById(new Map());
-      return;
-    }
-    const controller = new AbortController();
-    const ids = idsKey.split(",");
-    const chunks = Array.from({ length: Math.ceil(ids.length / 32) }, (_, i) => ids.slice(i * 32, i * 32 + 32));
-    Promise.all(chunks.map((chunk) => endpoints.checkpoints(controller.signal, chunk)))
-      .then((results) =>
-        setResumeById(
-          new Map(results.flatMap((result) => result.items.map((cp) => [cp.episodeId, cp.positionMs / 1000] as const))),
-        ),
-      )
-      .catch(() => undefined);
-    return () => controller.abort();
-  }, [idsKey, state.isLoggedIn]);
-
+  const resumeById = useEpisodeProgress(items);
   const episodes = useMemo(
     () => items.map((item) => toEpisode(item, resumeById.get(item.id) ?? 0)),
     [items, resumeById],

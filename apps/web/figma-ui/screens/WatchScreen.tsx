@@ -264,9 +264,7 @@ const TranscriptCue = React.memo(function TranscriptCue({
   );
 });
 
-const TranscriptCues = React.memo(function TranscriptCues({
-  transcript, episodeId, activeIndex, playing, savedKeys, speakerColor, handlers, highlight, onSeek, externalTime, onSave, onAsk,
-}: {
+type TranscriptProps = {
   transcript: TranscriptItem[];
   episodeId: string;
   activeIndex: number;
@@ -279,14 +277,48 @@ const TranscriptCues = React.memo(function TranscriptCues({
   externalTime?: (seconds: number) => string | undefined;
   onSave: (item: TranscriptItem) => void;
   onAsk: (item: TranscriptItem) => void;
-}) {
+};
+
+const CUES_PER_BLOCK = 32;
+
+// Keep every cue in the DOM for search, scrolling and keyboard navigation.
+// Only blocks containing the previous or current cue update during playback.
+const TranscriptCues = React.memo(function TranscriptCues(props: TranscriptProps) {
+  const { transcript, activeIndex, playing } = props;
+  const blocks = useMemo(() => {
+    const groups: TranscriptItem[][] = [];
+    for (let i = 0; i < transcript.length; i += CUES_PER_BLOCK) {
+      groups.push(transcript.slice(i, i + CUES_PER_BLOCK));
+    }
+    return groups;
+  }, [transcript]);
+
+  return blocks.map((block, index) => {
+    const start = index * CUES_PER_BLOCK;
+    const active = activeIndex >= start && activeIndex < start + block.length;
+    return (
+      <TranscriptBlock
+        key={start}
+        {...props}
+        transcript={block}
+        start={start}
+        activeIndex={active ? activeIndex - start : -1}
+        playing={active && playing}
+      />
+    );
+  });
+});
+
+const TranscriptBlock = React.memo(function TranscriptBlock({
+  start, transcript, episodeId, activeIndex, playing, savedKeys, speakerColor, handlers, highlight, onSeek, externalTime, onSave, onAsk,
+}: TranscriptProps & { start: number }) {
   return transcript.map((item, index) => (
     <TranscriptCue
       key={item.id}
       item={item}
-      index={index}
+      index={start + index}
       active={index === activeIndex}
-      playing={playing}
+      playing={playing && index === activeIndex}
       saved={savedKeys.has(cueKey(episodeId, item.id))}
       color={speakerColor[item.id]}
       handlers={handlers}

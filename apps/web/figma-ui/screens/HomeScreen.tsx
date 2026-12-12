@@ -11,6 +11,7 @@ import {
   Subtitles,
 } from "lucide-react";
 import { GlassButton } from "@/components/liquid-glass";
+import { preloadWatch } from "../lib/preload-watch";
 import { GlassPanel } from "../components/GlassPanel";
 import {
   Button,
@@ -163,6 +164,7 @@ export const HomeScreen: React.FC<{ state: AppState; isMobile: boolean }> = ({ s
       >
         <img
           src="/kotoba-hero-puku.jpg"
+          fetchPriority="high"
           alt="Linh thú Puku học tiếng Nhật cùng sách, tai nghe và anime trên hiên nhà Nhật lúc hoàng hôn hoa anh đào"
           className="absolute inset-0 w-full h-full object-cover object-center select-none"
         />
@@ -234,6 +236,8 @@ export const HomeScreen: React.FC<{ state: AppState; isMobile: boolean }> = ({ s
   const continueCard = focus ? (
     <GlassPanel
       variant="surface"
+      onPointerEnter={preloadWatch}
+      onFocus={preloadWatch}
       radius={24}
       className="relative overflow-hidden p-5 sm:p-6 grid gap-5 items-center lg:grid-cols-[minmax(0,1fr)_340px]"
     >

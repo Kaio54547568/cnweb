@@ -7,6 +7,7 @@ import { Badge, Button, EmptyState, EpisodeRow, FilterChip, IconButton, Thumb } 
 import { GlassPanel } from "./GlassPanel";
 import type { AppState } from "./appState";
 import { ApiEpisode, ApiSeries, endpoints } from "../lib/api";
+import { useEpisodeProgress } from "../lib/use-episode-progress";
 import { checkpointEpisode, toEpisode } from "../lib/mappers";
 import { preloadYouTubeApi } from "./YouTubePlayer";
 import { ErrorState, GridSkeleton } from "../screens/common";
@@ -39,7 +40,6 @@ export const SeriesEpisodesModal: React.FC<SeriesEpisodesModalProps> = ({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<unknown>(null);
   const [tick, setTick] = useState(0);
-  const [resumeById, setResumeById] = useState<ReadonlyMap<string, number>>(new Map());
 
   /* Đóng bằng phím Esc và khóa cuộn nền khi popup đang mở */
   useEffect(() => {
@@ -91,25 +91,7 @@ export const SeriesEpisodesModal: React.FC<SeriesEpisodesModalProps> = ({
     [allItems, playableOnly],
   );
 
-  /* Tiến độ xem của các tập trong popup */
-  const idsKey = useMemo(() => items.map((item) => item.id).join(","), [items]);
-  useEffect(() => {
-    if (!state.isLoggedIn || !idsKey) {
-      setResumeById(new Map());
-      return;
-    }
-    const controller = new AbortController();
-    const ids = idsKey.split(",");
-    const chunks = Array.from({ length: Math.ceil(ids.length / 32) }, (_, i) => ids.slice(i * 32, i * 32 + 32));
-    Promise.all(chunks.map((chunk) => endpoints.checkpoints(controller.signal, chunk)))
-      .then((results) =>
-        setResumeById(
-          new Map(results.flatMap((result) => result.items.map((cp) => [cp.episodeId, cp.positionMs / 1000] as const))),
-        ),
-      )
-      .catch(() => undefined);
-    return () => controller.abort();
-  }, [idsKey, state.isLoggedIn]);
+  const resumeById = useEpisodeProgress(items);
 
   const orderedItems = useMemo(
     () =>
