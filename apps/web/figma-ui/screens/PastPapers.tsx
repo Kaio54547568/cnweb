@@ -8,11 +8,12 @@ import { Badge, Button, EmptyState, ProgressBar, Skeleton } from "../components/
 import { HankoStamp, JLPT_KANJI_META, JlptKanjiWatermark } from "../components/kotoba-visuals";
 import { formatTime } from "../lib/mappers";
 import {
-  PAST_SECTIONS, PAST_SECTION_JP, PAST_TYPES, buildBank, buildSessionIds, chunkAt, examHtml, examIds,
-  filterPool, imagesOf, instrOf, passageOf, pastMinutes, resolveExam, scoreSession, tabKeyOf, tabsFor, tagLabel, typeMeta,
+  PAST_SECTIONS, PAST_SECTION_JP, PAST_TYPES, buildSessionIds, chunkAt, examHtml, examIds,
+  filterPool, imagesOf, instrOf, passageOf, pastMinutes, scoreSession, tabKeyOf, tabsFor, tagLabel, typeMeta,
   type PastBank, type PastQuestion, type PastSection, type PastType, type RawExam, type StatusFilter,
 } from "../lib/past-papers";
-import { pastActions, usePastStore, type PastSession as Session } from "../lib/past-papers-store";
+import { loadBank, loadLevels } from "../lib/past-bank";
+import { canGrade, pastActions, usePastStore, type PastSession as Session } from "../lib/past-papers-store";
 import {
   BackButton, LevelBadge, Modal, PageHeading, Panel, SectionTitle, StatTile, formatDateTime, inputClass,
 } from "./study-ui";
@@ -22,7 +23,6 @@ import {
  * Nội dung đề có bản quyền nên KHÔNG nằm trong repo: tạo bằng scripts/jlpt/n2build.py vào apps/web/public/jlpt
  * (gitignore), hoặc đặt NEXT_PUBLIC_JLPT_BASE trỏ tới CDN riêng. Xem docs/guides/jlpt-past-papers.md.
  */
-const BASE = (process.env.NEXT_PUBLIC_JLPT_BASE || "/jlpt").replace(/\/$/, "");
 
 export type PastView = "past-session" | "past-custom" | "past-review";
 type Go = (view: { kind: "library" } | { kind: PastView }) => void;
@@ -98,53 +98,18 @@ const LEVEL_CARD_STYLE: Record<string, { selected: string; number: string; dot: 
 /* ------------------------------------------------------------------ tải dữ liệu */
 
 type BankState = { status: "loading" } | { status: "missing" } | { status: "ready"; bank: PastBank };
-const bankCache = new Map<string, Promise<PastBank | null>>();
-let levelsCache: Promise<string[]> | null = null;
-
-async function getJson<T>(url: string): Promise<T | null> {
-  try {
-    const response = await fetch(url);
-    return response.ok ? ((await response.json()) as T) : null;
-  } catch {
-    return null;
-  }
-}
-function loadLevels() {
-  levelsCache ??= getJson<{ levels: string[] }>(`${BASE}/index.json`).then((d) =>
-    (d?.levels ?? []).map((l) => l.toUpperCase()),
-  );
-  return levelsCache;
-}
-function loadBank(level: string) {
-  const key = level.toUpperCase();
-  if (!bankCache.has(key)) {
-    bankCache.set(
-      key,
-      (async () => {
-        const lv = `${BASE}/${key.toLowerCase()}`;
-        const index = await getJson<{ tags: string[] }>(`${lv}/exams/index.json`);
-        if (!index?.tags?.length) return null;
-        const exams = (await Promise.all(index.tags.map((t) => getJson<RawExam>(`${lv}/exams/${t}.json`)))).filter(
-          (e): e is RawExam => !!e,
-        );
-        return exams.length ? buildBank(key, exams.map((e) => resolveExam(e, lv))) : null;
-      })(),
-    );
-  }
-  return bankCache.get(key)!;
-}
-function usePastBank(level: string | undefined): BankState {
-  const [result, setResult] = useState<{ level: string; bank: PastBank | null }>();
+function usePastBank(level: string | undefined, attempt = 0): BankState {
+  const [result, setResult] = useState<{ level: string; attempt: number; bank: PastBank | null }>();
   useEffect(() => {
     if (!level) return;
     let live = true;
-    loadBank(level).then((bank) => {
-      if (live) setResult({ level, bank: bank ?? null });
+    loadBank(level, attempt > 0).then((bank) => {
+      if (live) setResult({ level, attempt, bank });
     });
     return () => { live = false; };
-  }, [level]);
+  }, [level, attempt]);
   if (!level) return { status: "missing" };
-  if (result?.level !== level) return { status: "loading" };
+  if (result?.level !== level || result.attempt !== attempt) return { status: "loading" };
   return result.bank ? { status: "ready", bank: result.bank } : { status: "missing" };
 }
 function useLevels() {
@@ -349,7 +314,7 @@ export const PastPapersSection: React.FC<{ go: Go }> = ({ go }) => {
   const accuracy = done.length ? Math.round((right / done.length) * 100) : 0;
   const years = [...new Set(bank.tags.map((tag) => tag.slice(0, 4)))].sort().reverse();
   const start = (tag: string, part: PastSection | "all") => {
-    pastActions.start({
+    const started = pastActions.start({
       level: bank.level,
       title: `${bank.level} ${tagLabel(tag)} · ${partLabel(part)}`,
       sub: "Làm hết rồi chấm",
@@ -358,7 +323,7 @@ export const PastPapersSection: React.FC<{ go: Go }> = ({ go }) => {
       minutes: pastMinutes(bank.level, part),
       resultKey: `${lv}|${tag}|${part}`,
     });
-    go({ kind: "past-session" });
+    if (started) go({ kind: "past-session" });
   };
   return (
     <section className="flex flex-col gap-5">
@@ -593,7 +558,8 @@ export const PastHistory: React.FC = () => {
 
 export const PastSession: React.FC<{ wrapper: string; go: Go }> = ({ wrapper, go }) => {
   const { session } = usePastStore();
-  const state = usePastBank(session?.level);
+  const [attempt, setAttempt] = useState(0);
+  const state = usePastBank(session?.level, attempt);
   const back = <BackButton label="Luyện thi JLPT" onClick={() => go({ kind: "library" })} />;
   if (!session) {
     return (
@@ -613,15 +579,22 @@ export const PastSession: React.FC<{ wrapper: string; go: Go }> = ({ wrapper, go
       </div>
     );
   }
-  if (state.status === "missing") {
+  if (state.status === "missing" || !canGrade(session.ids, state.bank.byId)) {
     return (
       <div className={wrapper}>
         {back}
-        <Missing />
+        <div role="alert">
+          <EmptyState
+            title="Chưa tải đủ câu hỏi"
+            description="Bài làm và kết quả trước đó vẫn được giữ nguyên. Hãy tải lại đề để tiếp tục. Nếu đã hết giờ, bài sẽ được chấm khi tải đủ câu hỏi."
+            actionLabel="Tải lại đề"
+            onAction={() => setAttempt((n) => n + 1)}
+          />
+        </div>
       </div>
     );
   }
-  return <Runner bank={state.bank} session={session} wrapper={wrapper} go={go} />;
+  return <Runner key={session.id} bank={state.bank} session={session} wrapper={wrapper} go={go} />;
 };
 
 const Runner: React.FC<{ bank: PastBank; session: Session; wrapper: string; go: Go }> = ({
@@ -630,7 +603,7 @@ const Runner: React.FC<{ bank: PastBank; session: Session; wrapper: string; go: 
   wrapper,
   go,
 }) => {
-  const ids = useMemo(() => session.ids.filter((id) => bank.byId[id]), [session.ids, bank]);
+  const ids = session.ids;
   const tabs = useMemo(() => tabsFor(bank, ids), [bank, ids]);
   const tab = tabs.find((x) => x.key === session.tab) ?? tabs[0];
   const [confirm, setConfirm] = useState(false);
@@ -645,9 +618,8 @@ const Runner: React.FC<{ bank: PastBank; session: Session; wrapper: string; go: 
   const answered = ids.filter((id) => session.answers[id] !== undefined).length;
   const score = scoreSession(bank, ids, session.answers);
   const doGrade = useCallback(() => {
-    pastActions.grade(bank.byId);
-    window.scrollTo({ top: 0, behavior: "smooth" });
-  }, [bank]);
+    if (pastActions.grade(session.id, bank.byId)) window.scrollTo({ top: 0, behavior: "smooth" });
+  }, [bank, session.id]);
   const multiSection = new Set(tabs.map((y) => y.sec)).size > 1;
 
   const jump = (id: string) => {
@@ -1492,14 +1464,14 @@ export const PastCustom: React.FC<{ wrapper: string; go: Go }> = ({ wrapper, go 
     const ids = buildSessionIds(bank, pool, filter.n, filter.order);
     const name =
       filter.types.length <= 3 ? filter.types.map((x) => typeMeta(x).jp).join("・") : `${filter.types.length} dạng bài`;
-    pastActions.start({
+    const started = pastActions.start({
       level: bank.level,
       title: `Luyện tùy chỉnh · ${name}`,
       sub: `${filter.kw ? `“${filter.kw}” · ` : ""}${tagLabel(from)}–${tagLabel(to)}`,
       mode: filter.mode,
       ids,
     });
-    go({ kind: "past-session" });
+    if (started) go({ kind: "past-session" });
   };
   return (
     <div className={`${wrapper} max-w-4xl`}>
@@ -1704,14 +1676,14 @@ export const PastReview: React.FC<{ wrapper: string; go: Go }> = ({ wrapper, go 
   const wrongIds = Object.keys(progress).filter((id) => bank.byId[id] && !progress[id][0]);
   const drill = (ids: string[], title: string) => {
     const units = new Set(ids.map((id) => bank.byId[id].unit));
-    pastActions.start({
+    const started = pastActions.start({
       level: bank.level,
       title,
       sub: "Câu sai & thống kê",
       mode: "instant",
       ids: bank.list.filter((q) => units.has(q.unit)).map((q) => q.id),
     });
-    go({ kind: "past-session" });
+    if (started) go({ kind: "past-session" });
   };
   const recent = [...wrongIds].sort((a, b) => progress[b][3] - progress[a][3]).slice(0, 30);
   return (

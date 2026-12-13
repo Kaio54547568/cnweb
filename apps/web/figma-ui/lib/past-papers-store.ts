@@ -73,11 +73,27 @@ export function usePastStore(): PastState {
   );
 }
 
+type AnswerKey = Record<string, { a: number; o: string[] }>;
+
+export function canGrade(ids: string[], byId: AnswerKey) {
+  return ids.length > 0 && ids.every((id) => {
+    const q = byId[id];
+    return q && Number.isInteger(q.a) && q.a >= 1 && Array.isArray(q.o) && q.a <= q.o.length;
+  });
+}
+
 export const pastActions = {
   start(s: Omit<PastSession, "id" | "answers" | "graded" | "timerEnd" | "startedAt">) {
+    load();
+    if (!s.ids.length) return false;
+    const current = state.session;
+    if (current && !current.graded && !window.confirm(
+      `Bạn đang làm “${current.title}”. Bắt đầu bài mới sẽ xóa bài đang làm và các đáp án chưa nộp. Bạn muốn tiếp tục không?`,
+    )) return false;
     set({
       session: { ...s, id: crypto.randomUUID(), answers: {}, graded: false, timerEnd: null, startedAt: Date.now() },
     });
+    return true;
   },
   answer(id: string, choice: number, correct: number) {
     const s = state.session;
@@ -94,22 +110,23 @@ export const pastActions = {
   setTimer(end: number | null) {
     if (state.session) set({ session: { ...state.session, timerEnd: end } });
   },
-  grade(byId: Record<string, { a: number }>) {
+  grade(sessionId: string, byId: AnswerKey) {
     const s = state.session;
-    if (!s || s.graded) return;
+    if (!s || s.id !== sessionId || s.graded || !canGrade(s.ids, byId)) return false;
     const progress = { ...state.progress };
     const now = Date.now();
     // Chế độ làm hết rồi chấm: ghi tiến độ lúc nộp (chế độ hiện ngay đã ghi từng câu).
     if (s.mode === "exam") {
       for (const id of s.ids) {
-        if (s.answers[id] !== undefined && byId[id]) progress[id] = nextProgress(progress[id], s.answers[id] === byId[id].a, now);
+        if (s.answers[id] !== undefined) progress[id] = nextProgress(progress[id], s.answers[id] === byId[id].a, now);
       }
     }
     const results = { ...state.results };
     if (s.resultKey) {
-      results[s.resultKey] = [s.ids.filter((id) => byId[id] && s.answers[id] === byId[id].a).length, s.ids.length, now];
+      results[s.resultKey] = [s.ids.filter((id) => s.answers[id] === byId[id].a).length, s.ids.length, now];
     }
     set({ progress, results, session: { ...s, graded: true, timerEnd: null } });
+    return true;
   },
   quit() {
     set({ session: null });

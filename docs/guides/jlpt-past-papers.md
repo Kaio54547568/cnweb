@@ -65,3 +65,7 @@ Next.js ưu tiên file local trong `public/jlpt/`. Khi không có, request đi q
 ## Tiến độ
 
 Tiến độ từng câu, kết quả từng đề/phần, phiên đang làm và bộ lọc lưu trong trình duyệt (`localStorage`, key `cnweb-jlpt-past-v1`), không cần đăng nhập và chưa đồng bộ theo tài khoản. Đề luyện ngắn N5–N1 thì khác: chấm và lưu trên server (`/api/v1/study/exams`).
+
+Trình duyệt giữ một phiên làm bài. Khi bắt đầu bài mới, chọn Hủy ở hộp xác nhận để giữ bài chưa nộp. Nếu mở lại phiên mà đề tải thiếu, chọn **Tải lại đề**. Điểm cũ và đáp án được giữ nguyên trong lúc chờ. Nếu đã hết thời gian, hệ thống chấm ngay khi tải đủ câu hỏi và đáp án hợp lệ.
+
+Chạy `pnpm --filter @cnweb/web test` để kiểm tra bằng dữ liệu giả, không cần tải đề thật.
