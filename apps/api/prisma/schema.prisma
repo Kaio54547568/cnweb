@@ -363,6 +363,7 @@ model ReviewCard {
   lapses         Int              @default(0)
   dueAt          DateTime         @default(now()) @map("due_at")
   lastReviewedAt DateTime?        @map("last_reviewed_at")
+  version        Int              @default(0)
   createdAt      DateTime         @default(now()) @map("created_at")
   logs           ReviewLog[]
 
@@ -379,8 +380,11 @@ model ReviewLog {
   cardId     String?      @map("card_id") @db.Uuid
   card       ReviewCard?  @relation(fields: [cardId], references: [id], onDelete: SetNull)
   rating     ReviewRating
+  reviewId   String?      @map("review_id") @db.Uuid
+  cardVersion Int?        @map("card_version")
   reviewedAt DateTime     @default(now()) @map("reviewed_at")
 
+  @@unique([accountId, reviewId])
   @@index([accountId, reviewedAt])
   @@index([cardId])
   @@map("review_logs")

@@ -112,17 +112,21 @@ Port từ HackKanji ([ADR 0003](../../docs/adr/0003-gop-hackkanji-va-transcript-
 
 | Route | Mô tả |
 |---|---|
-| `GET /dashboard` | Hôm nay, chuỗi ngày học (hiện tại/kỷ lục), heatmap 91 ngày, tổng số thẻ/đề/từ đã lưu |
+| `GET /dashboard` | Chuỗi hiện tại và kỷ lục tính trên toàn bộ lịch sử đến hôm nay. `activeDays` tính hôm nay và 365 ngày trước đó. Biểu đồ hiển thị 91 ngày gần nhất. |
 | `GET/POST /decks`, `GET/PATCH/DELETE /decks/:id` | Bộ thẻ của tôi (tối đa 100 bộ, 2.000 thẻ/bộ) |
 | `GET /starter-decks`, `POST /starter-decks/:id/import` | 6 bộ thẻ mẫu; nhập lại trả về bộ đã có |
 | `POST /decks/:id/cards`, `PATCH/DELETE /cards/:id` | Thêm/sửa/xóa thẻ `{word, reading, meaning}` |
 | `POST /decks/:id/bookmarks` | Chép các từ đã lưu trong Sổ tay vào bộ, bỏ qua từ đã có |
 | `GET /due`, `GET /decks/:id/due` | Tối đa 100 thẻ đến hạn |
-| `POST /cards/:id/review` | `{rating: AGAIN\|HARD\|GOOD\|EASY}`, lịch SM-2 tính trên server |
+| `POST /cards/:id/review` | `{rating: AGAIN\|HARD\|GOOD\|EASY, reviewId, cardVersion}`, lịch SM-2 tính trên server |
 | `GET /exams`, `GET /exams/:id` | Danh sách đề luyện + thống kê; đề không kèm đáp án |
 | `POST /exams/:id/attempts`, `GET /attempts/:id` | Nộp `{answers, durationSeconds, timedOut}`, server chấm và trả đáp án, giải thích |
 
 Lưu vị trí xem (`PUT /learning/checkpoints/:id`), ôn thẻ và nộp đề đều cộng vào `study_days` của ngày hiện tại. Kiểm tra: `pnpm run test:study` (logic, không cần DB) và `pnpm run test:study-api` (cần PostgreSQL và Redis như `test:api`).
+
+Mỗi lượt ôn dùng một `reviewId` UUID v4 và `cardVersion` bằng `version` của thẻ khi hiển thị. Sửa nội dung hoặc ôn thành công đều tăng phiên bản thẻ. Khi mất phản hồi, gửi lại đúng yêu cầu để lấy trạng thái hiện tại mà không cộng lượt. Server trả 409 khi phiên bản đã cũ hoặc mã lượt đã dùng cho dữ liệu khác. Khi đó, mở lại bộ thẻ để lấy lịch mới.
+
+Khi triển khai `20261213000000_review_idempotency`, tạm ngừng ghi lượt ôn, chạy migration trước rồi cập nhật API và web cùng đợt. Mở lại tính năng sau khi các tiến trình cũ đã dừng. Tab web cũ chỉ gửi `rating` sẽ nhận 400 và cần tải lại. Nếu phải quay lui, tạm ngừng ghi lượt ôn, khôi phục cả hai bản ứng dụng trước và giữ các cột bổ sung để bảo toàn lịch sử. Bản cũ không chống gửi trùng nên cần giữ thao tác ghi tắt đến khi triển khai lại bản sửa.
 
 ## Trợ lý Puku
 

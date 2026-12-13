@@ -275,6 +275,7 @@ export interface ApiStudyStats {
 }
 export interface ApiCard {
   id: string;
+  version: number;
   deckId: string;
   entryId: string | null;
   word: string;
@@ -523,8 +524,10 @@ export const endpoints = {
   /** Thẻ đến hạn (tối đa 100); truyền deckId để chỉ lấy một bộ. */
   due: (deckId?: string, signal?: AbortSignal) =>
     api<{ cards: ApiCard[]; total: number }>(deckId ? "/study/decks/" + deckId + "/due" : "/study/due", { signal }),
-  review: (cardId: string, rating: ApiRating) =>
-    api<ApiCard>("/study/cards/" + cardId + "/review", { method: "POST", body: { rating } }),
+  review: (card: ApiCard, rating: ApiRating, reviewId: string) =>
+    api<ApiCard>("/study/cards/" + card.id + "/review", {
+      method: "POST", body: { rating, reviewId, cardVersion: card.version },
+    }),
 
   /* Luyện thi JLPT (đề luyện ngắn, chấm trên server) */
   exams: (signal?: AbortSignal) => api<ApiExams>("/study/exams", { signal }),

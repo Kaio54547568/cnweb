@@ -20,7 +20,7 @@ const sections: ExamSection[] = ['vocabulary', 'grammar', 'reading'];
 
 const deckFields = { id: true, name: true, description: true, sourceId: true, createdAt: true } as const;
 const cardFields = {
-  id: true, deckId: true, entryId: true, word: true, reading: true, meaning: true, ease: true,
+  id: true, version: true, deckId: true, entryId: true, word: true, reading: true, meaning: true, ease: true,
   intervalDays: true, repetitions: true, lapses: true, dueAt: true, lastReviewedAt: true, createdAt: true,
 } as const;
 type CardRow = Prisma.ReviewCardGetPayload<{ select: typeof cardFields }>;
@@ -63,12 +63,16 @@ function cardInput(body: unknown) {
     meaning: text(input.meaning, 'a meaning', 500, true, 'INVALID_CARD') };
 }
 
-function ratingInput(body: unknown): ReviewRating {
-  const { rating } = objectBody(body, 'INVALID_RATING');
+function reviewInput(body: unknown) {
+  const { rating, reviewId, cardVersion } = objectBody(body, 'INVALID_RATING');
   if (typeof rating !== 'string' || !(Object.values(ReviewRating) as string[]).includes(rating)) {
     throw new ApiProblem(400, 'INVALID_RATING', 'Use AGAIN, HARD, GOOD or EASY');
   }
-  return rating as ReviewRating;
+  if (typeof reviewId !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(reviewId)
+    || typeof cardVersion !== 'number' || !Number.isInteger(cardVersion) || cardVersion < 0 || cardVersion > 2147483647) {
+    throw new ApiProblem(400, 'INVALID_REVIEW', 'Supply a UUID v4 reviewId and a non-negative cardVersion');
+  }
+  return { rating: rating as ReviewRating, reviewId, cardVersion };
 }
 
 function findExam(id: string): PracticeExam {
@@ -279,7 +283,8 @@ export class Study {
     const data = cardInput(body);
     return this.db.$transaction(async (tx) => {
       await this.identity.lockActive(tx, accountId);
-      const { count } = await tx.reviewCard.updateMany({ where: { id: cardId, accountId }, data });
+      const { count } = await tx.reviewCard.updateMany({ where: { id: cardId, accountId },
+        data: { ...data, version: { increment: 1 } } });
       if (!count) throw new NotFoundException();
       return cardView(await tx.reviewCard.findUniqueOrThrow({ where: { id: cardId }, select: cardFields }));
     });
@@ -302,15 +307,30 @@ export class Study {
   }
 
   async review(accountId: string, cardId: string, body: unknown) {
-    const rating = ratingInput(body);
+    const { rating, reviewId, cardVersion } = reviewInput(body);
     return this.db.$transaction(async (tx) => {
+      // Serialize retries for this account, including requests arriving before the first commit.
       await this.identity.lockActive(tx, accountId);
       const card = await tx.reviewCard.findFirst({ where: { id: cardId, accountId }, select: cardFields });
       if (!card) throw new NotFoundException();
+      const previous = await tx.reviewLog.findUnique({
+        where: { accountId_reviewId: { accountId, reviewId } },
+        select: { cardId: true, cardVersion: true, rating: true },
+      });
+      if (previous) {
+        if (previous.cardId !== card.id || previous.rating !== rating || previous.cardVersion !== cardVersion) {
+          throw new ApiProblem(409, 'REVIEW_ID_CONFLICT', 'Review ID already used for another request');
+        }
+        return cardView(card);
+      }
+      if (card.version !== cardVersion) {
+        throw new ApiProblem(409, 'STALE_CARD', 'Reload the card before reviewing it');
+      }
       const { ease, intervalDays, repetitions, lapses, dueAt, lastReviewedAt } = scheduleReview(card, rating);
-      const updated = await tx.reviewCard.update({ where: { id: cardId },
-        data: { ease, intervalDays, repetitions, lapses, dueAt, lastReviewedAt }, select: cardFields });
-      await tx.reviewLog.create({ data: { accountId, cardId, rating } });
+      const updated = await tx.reviewCard.update({ where: { id: cardId, accountId, version: cardVersion },
+        data: { ease, intervalDays, repetitions, lapses, dueAt, lastReviewedAt, version: { increment: 1 } },
+        select: cardFields });
+      await tx.reviewLog.create({ data: { accountId, cardId, rating, reviewId, cardVersion } });
       await recordActivity(tx, accountId, 'reviews');
       return cardView(updated);
     });
@@ -374,9 +394,9 @@ export class Study {
 
   async dashboard(accountId: string) {
     const today = studyDay();
-    const from = addDays(today, -365);
+    const yearFrom = addDays(today, -365);
     const [days, cards, due, mastered, reviews, attempts, words, cues] = await Promise.all([
-      this.db.studyDay.findMany({ where: { accountId, day: { gte: new Date(from + 'T00:00:00Z') } },
+      this.db.studyDay.findMany({ where: { accountId, day: { lte: new Date(today + 'T00:00:00Z') } },
         orderBy: { day: 'asc' }, select: { day: true, reviews: true, exams: true, watch: true } }),
       this.db.reviewCard.count({ where: { accountId } }),
       this.db.reviewCard.count({ where: { accountId, dueAt: { lte: new Date() } } }),
@@ -388,12 +408,12 @@ export class Study {
     ]);
     const activity = days.map((row) => ({ day: row.day.toISOString().slice(0, 10), reviews: row.reviews,
       exams: row.exams, watch: row.watch }));
-    const active = activity.filter((row) => row.reviews + row.exams + row.watch > 0);
+    const activeDays = activity.filter((row) => row.reviews + row.exams + row.watch > 0).map((row) => row.day);
     const percents = attempts.map((row) => (row.total ? row.correct / row.total * 100 : 0));
     const heatFrom = addDays(today, -(heatmapDays - 1));
     return {
       today: activity.find((row) => row.day === today) ?? { day: today, reviews: 0, exams: 0, watch: 0 },
-      streak: { ...streaks(active.map((row) => row.day), today), activeDays: active.length },
+      streak: { ...streaks(activeDays, today), activeDays: activeDays.filter((day) => day >= yearFrom).length },
       heatmap: activity.filter((row) => row.day >= heatFrom),
       heatmapFrom: heatFrom,
       totals: { cards, due, mastered, reviews, exams: attempts.length,
