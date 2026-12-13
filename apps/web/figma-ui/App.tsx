@@ -5,7 +5,15 @@ import { GlassToaster, toast } from "@/components/liquid-glass/glass-toast";
 import type { Episode, TranscriptItem, WordEntry } from "./data/mockData";
 import { ScreenViewport } from "./components/MVPScreens";
 import { PukuChat, type PukuTarget } from "./components/puku-chat";
+import { PUKU_TOUR_STORAGE_KEY, PukuOnboardingTour } from "./components/puku-onboarding-tour";
 import type { AppState, ScreenId, WatchTarget } from "./components/appState";
+import {
+  DEFAULT_SITE_SETTINGS,
+  SITE_SETTINGS_STORAGE_KEY,
+  SiteSettingsModal,
+  readSiteSettings,
+  type SiteSettings,
+} from "./components/site-settings-modal";
 import { ApiBookmarkBody, ApiBookmarkSummary, ApiCheckpoint, ApiError, ApiMe, endpoints, errorMessage } from "./lib/api";
 import { cueKey, toEpisode, wordKey } from "./lib/mappers";
 
@@ -13,7 +21,7 @@ const WireframesWorkspace = dynamic(() =>
   import("./wireframes/WireframesWorkspace").then((module) => module.WireframesWorkspace),
 );
 
-export default function App() {
+export default function App({ wireframes }: { wireframes: boolean }) {
   const [pukuOpen, setPukuOpen] = useState(false);
   const [pukuTarget, setPukuTarget] = useState<PukuTarget | null>(null);
   const openPuku = useCallback((target: PukuTarget) => {
@@ -27,10 +35,19 @@ export default function App() {
   }, []);
 
   // Chế độ sáng / tối: đọc từ localStorage → hệ thống → mặc định tối
-  const [theme, setTheme] = useState<"dark" | "light">(() => {
-    if (typeof document === "undefined") return "dark";
-    return document.documentElement.getAttribute("data-theme") === "light" ? "light" : "dark";
-  });
+  const [theme, setTheme] = useState<"dark" | "light" | null>(null);
+  useEffect(() => {
+    setTheme(document.documentElement.dataset.theme === "light" ? "light" : "dark");
+  }, []);
+
+  const setThemeExplicit = useCallback((next: "dark" | "light") => {
+    try {
+      window.localStorage.setItem("kotoba-theme", next);
+    } catch {
+      // Bỏ qua nếu trình duyệt chặn localStorage
+    }
+    setTheme(next);
+  }, []);
 
   const toggleTheme = useCallback(() => {
     setTheme((prev) => {
@@ -44,13 +61,67 @@ export default function App() {
     });
   }, []);
 
-  // Kiểm tra đường dẫn /wireframes nếu người dùng truy cập trực tiếp URL
-  const [isWireframesRoute, setIsWireframesRoute] = useState<boolean>(() => {
-    if (typeof window !== "undefined") {
-      return window.location.pathname === "/wireframes" || window.location.hash === "#/wireframes";
+  const [siteSettings, setSiteSettings] = useState<SiteSettings>(DEFAULT_SITE_SETTINGS);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [tourOpen, setTourOpen] = useState(false);
+
+  useEffect(() => {
+    setSiteSettings(readSiteSettings());
+  }, []);
+
+  const finishTour = useCallback(() => {
+    setTourOpen(false);
+    try {
+      window.localStorage.setItem(PUKU_TOUR_STORAGE_KEY, "done");
+    } catch {
+      // Bỏ qua nếu trình duyệt chặn localStorage
     }
-    return false;
-  });
+  }, []);
+
+  useEffect(() => {
+    const root = document.documentElement;
+    if (siteSettings.fontScale === "md") delete root.dataset.fontScale;
+    else root.dataset.fontScale = siteSettings.fontScale;
+  }, [siteSettings.fontScale]);
+
+  const updateSiteSettings = useCallback((patch: Partial<SiteSettings>) => {
+    setSiteSettings((prev) => {
+      const next = { ...prev, ...patch };
+      try {
+        window.localStorage.setItem(SITE_SETTINGS_STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        // Bỏ qua nếu trình duyệt chặn localStorage
+      }
+      return next;
+    });
+  }, []);
+
+  const resetSiteSettings = useCallback(() => {
+    try {
+      window.localStorage.removeItem(SITE_SETTINGS_STORAGE_KEY);
+    } catch {
+      // Bỏ qua
+    }
+    setSiteSettings(DEFAULT_SITE_SETTINGS);
+    setThemeExplicit("light");
+  }, [setThemeExplicit]);
+
+  const openSettings = useCallback(() => setSettingsOpen(true), []);
+
+  // Kiểm tra đường dẫn /wireframes nếu người dùng truy cập trực tiếp URL
+  const [isWireframesRoute, setIsWireframesRoute] = useState(wireframes);
+
+  // Tự mở phần Puku giới thiệu tính năng khi người dùng ghé Kotoba lần đầu
+  useEffect(() => {
+    if (isWireframesRoute) return;
+    try {
+      if (window.localStorage.getItem(PUKU_TOUR_STORAGE_KEY) === "done") return;
+    } catch {
+      return;
+    }
+    const timer = window.setTimeout(() => setTourOpen(true), 500);
+    return () => window.clearTimeout(timer);
+  }, [isWireframesRoute]);
 
   useEffect(() => {
     const handlePopState = () => {
@@ -58,13 +129,14 @@ export default function App() {
         window.location.pathname === "/wireframes" || window.location.hash === "#/wireframes",
       );
     };
+    handlePopState();
     window.addEventListener("popstate", handlePopState);
     return () => window.removeEventListener("popstate", handlePopState);
   }, []);
 
   // Khu wireframes giữ nền tối cố định; app chính theo chủ đề người dùng chọn
   useEffect(() => {
-    document.documentElement.setAttribute("data-theme", isWireframesRoute ? "dark" : theme);
+    if (theme) document.documentElement.dataset.theme = isWireframesRoute ? "dark" : theme;
   }, [theme, isWireframesRoute]);
 
   const closeWireframesArea = () => {
@@ -85,6 +157,7 @@ export default function App() {
 
   /* -------------------------------- Giao diện -------------------------------- */
   const [screen, setScreen] = useState<ScreenId>("Home");
+  const [previousScreen, setPreviousScreen] = useState<ScreenId>("Home");
   const [watch, setWatch] = useState<WatchTarget | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [levelFilter, setLevelFilter] = useState("ALL");
@@ -107,7 +180,10 @@ export default function App() {
   );
 
   const navigate = useCallback((next: ScreenId) => {
-    setScreen(next);
+    setScreen((curr) => {
+      if (next === "Auth" && curr !== "Auth") setPreviousScreen(curr);
+      return next;
+    });
     window.scrollTo({ top: 0 });
   }, []);
 
@@ -281,6 +357,7 @@ export default function App() {
   const state: AppState = useMemo(
     () => ({
       screen,
+      previousScreen,
       navigate,
       authStatus,
       isLoggedIn,
@@ -308,15 +385,20 @@ export default function App() {
       refreshCheckpoints,
       summary,
       refreshSummary,
-      theme,
+      theme: theme ?? "dark",
       toggleTheme,
+      setTheme: setThemeExplicit,
+      siteSettings,
+      updateSiteSettings,
+      openSettings,
       notify: (message: string) => notify(message),
       fail,
     }),
     [
-      screen, navigate, authStatus, isLoggedIn, userName, profile, login, logout, updateProfile, deleteAccount,
+      screen, previousScreen, navigate, authStatus, isLoggedIn, userName, profile, login, logout, updateProfile, deleteAccount,
       watch, openEpisode, openPuku, searchQuery, levelFilter, seriesFilter, savedKeys, mergeSavedKeys, markSaved,
-      toggleWord, toggleCue, checkpoints, refreshCheckpoints, summary, refreshSummary, theme, toggleTheme, notify, fail,
+      toggleWord, toggleCue, checkpoints, refreshCheckpoints, summary, refreshSummary, theme, toggleTheme, setThemeExplicit,
+      siteSettings, updateSiteSettings, openSettings, notify, fail,
     ],
   );
 
@@ -335,14 +417,38 @@ export default function App() {
 
       {/* Giao diện website frontend chính của Kotoba */}
       <ScreenViewport screen={screen} state={state} />
-      <PukuChat
-        key={accountId ?? "guest"}
-        open={pukuOpen}
-        target={pukuTarget}
-        signedIn={isLoggedIn}
-        onOpen={() => { setPukuTarget(null); setPukuOpen(true); }}
-        onClose={() => setPukuOpen(false)}
-        onLogin={login}
+      {screen !== "Auth" && siteSettings.showPuku && !tourOpen && (
+        <PukuChat
+          key={accountId ?? "guest"}
+          open={pukuOpen}
+          target={pukuTarget}
+          signedIn={isLoggedIn}
+          onOpen={() => { setPukuTarget(null); setPukuOpen(true); }}
+          onClose={() => setPukuOpen(false)}
+          onLogin={login}
+        />
+      )}
+      <PukuOnboardingTour
+        open={tourOpen}
+        isLoggedIn={isLoggedIn}
+        onFinish={finishTour}
+        onGoLogin={() => {
+          finishTour();
+          navigate("Auth");
+        }}
+      />
+      <SiteSettingsModal
+        open={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        theme={theme ?? "dark"}
+        onSetTheme={setThemeExplicit}
+        settings={siteSettings}
+        onUpdate={updateSiteSettings}
+        onReset={resetSiteSettings}
+        onReplayTour={() => {
+          if (screen !== "Home") navigate("Home");
+          window.setTimeout(() => setTourOpen(true), 120);
+        }}
       />
     </div>
   );

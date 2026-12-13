@@ -48,9 +48,11 @@
 .kaio-page :where(fieldset) {
   min-width: 0;
   margin: 0;
-  border: 1px solid var(--md-sys-color-outline-variant);
+  border: 1px solid var(--glass-border);
   border-radius: var(--md-comp-card-shape);
-  background: var(--bg-surface);
+  background-color: var(--glass-surface);
+  background-image: var(--glass-sheen);
+  box-shadow: var(--glass-rim), var(--glass-shadow);
   padding: var(--md-sys-space-4) var(--md-sys-space-5) var(--md-sys-space-5);
 }
 
@@ -86,17 +88,28 @@
   vertical-align: middle;
 }
 
-/* Nút không có class: mặc định kiểu tonal. */
+.kaio-page :where(select) {
+  border-radius: 9999px;
+  border: 1px solid var(--glass-border);
+  background-color: var(--glass-button);
+  background-image: var(--glass-control-sheen);
+  box-shadow: var(--glass-rim), var(--glass-control-shadow);
+  padding-inline: var(--md-sys-space-4);
+}
+
+/* Nút không có class: mặc định kiểu Liquid Glass tonal. */
 .kaio-page :where(button:not([class])) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 48px;
+  min-height: 44px;
   margin-block: var(--md-sys-space-1);
   padding-inline: var(--md-sys-space-5);
-  border: 0;
+  border: 1px solid var(--glass-border);
   border-radius: var(--md-comp-button-shape);
-  background: var(--md-sys-color-secondary-container);
+  background-color: var(--md-sys-color-secondary-container);
+  background-image: var(--glass-control-sheen);
+  box-shadow: var(--glass-rim), var(--glass-control-shadow);
   color: var(--md-sys-color-on-secondary-container);
   font-weight: 600;
   font-size: var(--md-sys-typescale-label-large-size);

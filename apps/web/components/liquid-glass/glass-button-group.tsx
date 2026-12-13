@@ -51,7 +51,7 @@ import {
 } from 'react'
 
 import type { GlassTempo } from './engine'
-import { GLASS_REVEAL, GlassLayer, GlassReveal, GlassSwap, followGlass, type GlassMaterial } from './glass-layer'
+import { GLASS_REVEAL, GlassLayer, GlassReveal, GlassSwap, followGlass, type GlassMaterial, type GlassOptics } from './glass-layer'
 import { GlassPopupAnchor, GlassPopupContext } from './glass-popup'
 
 export type GlassButtonGroupSize = 'sm' | 'md' | 'lg'
@@ -68,6 +68,10 @@ export type GlassButtonGroupProps = {
   material?: GlassMaterial
   /** Clear glass: how much tint covers the backdrop (0–1). */
   tint?: number
+  /** Clear glass: backdrop frost blur in px. */
+  blur?: number
+  /** Fine-tuning of the glass optics. */
+  optics?: GlassOptics
   /** Stops every item from being used. They stay reachable with the arrow keys, so the group keeps its tab stop. */
   disabled?: boolean
   /** Whether the arrow keys wrap from the last item to the first (default true). Set on the outermost group. */
@@ -144,7 +148,24 @@ const TOUCH_HOLD = 1200
 
 // The glass sizes its shadow by its height. A stack is several items tall: bring the shadow
 // back to about one item's.
-const STACKED = { shadowOffset: 0.35, shadowSoftness: 0.35 }
+const STACKED: GlassOptics = { shadow: 0.28, shadowOffset: 0.35, shadowSoftness: 0.5 }
+const CLEAR_GROUP_OPTICS: GlassOptics = {
+  shadow: 0.3,
+  shadowSoftness: 1.15,
+  shadowOffset: 0.52,
+  frostMix: 0.84,
+  frostEdge: 1.14,
+  saturation: 1.38,
+  rim: 1.2,
+  borderColor: '#ffffff',
+  borderAlpha: 0.56,
+  borderWidth: 0.85,
+  outlineColor: '#0b3c5d',
+  outlineAlpha: 0.09,
+  outlineWidth: 0.6,
+  dark: { tint: 0.24, tintColor: '#1a2236', borderColor: '#ffffff', borderAlpha: 0.34, outlineAlpha: 0.08 },
+}
+const TINTED_GROUP_OPTICS: GlassOptics = { shadow: 0.34, shadowSoftness: 1.12, shadowOffset: 0.56, rim: 1.15 }
 
 // Tinted glass with no `bg-*` class of your own is white, in light and dark.
 const WHITE = 'bg-white text-neutral-900'
@@ -153,7 +174,7 @@ const WHITE = 'bg-white text-neutral-900'
 const fallback: Record<GlassMaterial, string> = {
   // Text follows the glass's own tone once it draws, so it reads on any backdrop.
   clear:
-    'border border-black/10 bg-white/60 text-neutral-900 shadow-sm backdrop-blur-md dark:border-white/15 dark:bg-white/10 dark:text-white data-[glass-tone=dark]:text-white data-[glass-tone=light]:text-neutral-900',
+    'border border-white/55 bg-white/38 text-neutral-900 shadow-[0_2px_10px_rgba(11,60,93,0.06)] backdrop-blur-md dark:border-white/18 dark:bg-white/10 dark:text-white data-[glass-tone=dark]:text-white data-[glass-tone=light]:text-neutral-900',
   tinted: '',
 }
 
@@ -162,8 +183,10 @@ export function GlassButtonGroup({
   orientation = 'horizontal',
   size = 'md',
   rendering = 'webgl',
-  material = 'tinted',
+  material = 'clear',
   tint,
+  blur,
+  optics,
   disabled,
   loop,
   tempo,
@@ -186,6 +209,15 @@ export function GlassButtonGroup({
   }
   const white = webgl && material === 'tinted' && !/(^|\s)!?bg-/.test(className) ? WHITE : ''
   const surface = webgl ? fallback[material] : 'kotoba-glass-control'
+  const resolvedTint = material === 'clear' ? (tint ?? 0.24) : tint
+  const resolvedBlur = material === 'clear' ? (blur ?? 7) : blur
+  const baseOptics = material === 'clear' ? CLEAR_GROUP_OPTICS : TINTED_GROUP_OPTICS
+  const resolvedOptics: GlassOptics = {
+    ...baseOptics,
+    ...(vertical ? STACKED : undefined),
+    ...optics,
+    dark: material === 'clear' ? { ...CLEAR_GROUP_OPTICS.dark, ...optics?.dark } : optics?.dark,
+  }
   // Any `rounded-*` class of your own replaces the group's corners.
   const corners = /(^|\s)!?rounded-/.test(className) ? '' : vertical ? bodies[size].stacked : 'rounded-full'
   return (
@@ -200,7 +232,7 @@ export function GlassButtonGroup({
       {...rest}
     >
       {/* The glass layer must be the host's first child. */}
-      {popup ? <GlassPopupAnchor popup={popup} /> : webgl && <GlassLayer material={material} tint={tint} optics={vertical ? STACKED : undefined} />}
+      {popup ? <GlassPopupAnchor popup={popup} /> : webgl && <GlassLayer material={material} tint={resolvedTint} blur={resolvedBlur} optics={resolvedOptics} />}
       <GroupContext.Provider value={group}>{children}</GroupContext.Provider>
     </Frame>
   )

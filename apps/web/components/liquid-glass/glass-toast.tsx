@@ -733,7 +733,7 @@ export function GlassToastClose({ className = '', ...rest }: { className?: strin
 function ToastCorner() {
   return (
     <ToastClose
-      aria-label="Close"
+      aria-label="Đóng thông báo"
       className="absolute -top-1.5 -left-1.5 z-[1] grid size-5.5 cursor-pointer place-items-center rounded-full bg-white text-neutral-600 opacity-0 shadow-[0_0_0_0.5px_rgb(0_0_0/0.12),0_2px_6px_rgb(0_0_0/0.12)] outline-none transition-[opacity,scale] duration-150 group-hover/toast:opacity-100 group-focus-visible/toast:opacity-100 group-has-[:focus-visible]/toast:opacity-100 hover:text-neutral-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#3291FF] active:scale-[0.92] motion-reduce:active:scale-100 group-[:not([data-front])]/toast:[visibility:var(--glass-toast-behind)] group-data-[ending-style]/toast:invisible! group-data-[glass-tone=dark]/toast:bg-neutral-800 group-data-[glass-tone=dark]/toast:text-neutral-300 group-data-[glass-tone=dark]/toast:shadow-[0_0_0_0.5px_rgb(255_255_255/0.2),0_2px_6px_rgb(0_0_0/0.3)] group-data-[glass-tone=dark]/toast:hover:text-white [@media(hover:none)]:opacity-100"
     >
       <svg aria-hidden viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.75} strokeLinecap="round" className="pointer-events-none size-2.5">
@@ -763,7 +763,7 @@ function TypeIcon() {
       </svg>
       <svg {...stroke} className={`${show} group-data-[type=error]/toast:block`}>
         <circle cx="12" cy="12" r="9" opacity="0.35" />
-        <path d="M9 9l6 6M15 9l-6 6" />
+        <path d="M12 7.5v5.75M12 16.5v.01" />
       </svg>
       <svg {...stroke} data-glass-spin="" className={`${show} group-data-[type=loading]/toast:block`}>
         <circle cx="12" cy="12" r="9" opacity="0.2" />

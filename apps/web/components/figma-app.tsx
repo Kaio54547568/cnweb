@@ -1,15 +1,12 @@
 'use client';
 
-import dynamic from 'next/dynamic';
 import { SessionProvider } from 'next-auth/react';
+import App from '@/figma-ui/App';
 
-// Giao diện Figma là SPA dùng window/localStorage nên chỉ render ở client.
-const App = dynamic(() => import('@/figma-ui/App'), { ssr: false });
-
-export function FigmaApp() {
+export function FigmaApp({ wireframes = false }: { wireframes?: boolean }) {
   return (
     <SessionProvider>
-      <App />
+      <App wireframes={wireframes} />
     </SessionProvider>
   );
 }

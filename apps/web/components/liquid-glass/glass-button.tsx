@@ -37,6 +37,8 @@ export type GlassButtonProps = {
   iconPosition?: 'start' | 'end'
   /** Clear glass: how much tint covers the backdrop (0–1). */
   tint?: number
+  /** Clear glass: backdrop frost blur in px (Apple Liquid Glass default ~7). */
+  blur?: number
   /** Fine-tuning of the glass optics (rim glow, border, reflection…). */
   optics?: GlassOptics
   /** Hold and drag: the button follows the pointer a little way, stretches along the pull and swings back when let go. Default `true`. */
@@ -59,8 +61,40 @@ const sizes: Record<GlassButtonSize, string> = {
 const fallback: Record<GlassMaterial, string> = {
   // Text follows the glass's own tone once it draws, so it reads on any backdrop.
   clear:
-    'border border-black/10 bg-white/60 text-neutral-900 shadow-sm backdrop-blur-md dark:border-white/15 dark:bg-white/10 dark:text-white data-[glass-tone=dark]:text-white data-[glass-tone=light]:text-neutral-900',
+    'border border-white/55 bg-white/38 text-neutral-900 shadow-[0_2px_10px_rgba(11,60,93,0.06)] backdrop-blur-md dark:border-white/18 dark:bg-white/10 dark:text-white data-[glass-tone=dark]:text-white data-[glass-tone=light]:text-neutral-900',
   tinted: '',
+}
+
+const CLEAR_APPLE_OPTICS: GlassOptics = {
+  shadow: 0.3,
+  shadowSoftness: 1.15,
+  shadowOffset: 0.52,
+  frostMix: 0.84,
+  frostEdge: 1.14,
+  saturation: 1.38,
+  rim: 1.22,
+  fresnel: 1.12,
+  borderColor: '#ffffff',
+  borderAlpha: 0.56,
+  borderWidth: 0.85,
+  outlineColor: '#0b3c5d',
+  outlineAlpha: 0.09,
+  outlineWidth: 0.6,
+  dark: {
+    tint: 0.24,
+    tintColor: '#1a2236',
+    borderColor: '#ffffff',
+    borderAlpha: 0.34,
+    outlineColor: '#ffffff',
+    outlineAlpha: 0.08,
+  },
+}
+
+const TINTED_APPLE_OPTICS: GlassOptics = {
+  shadow: 0.34,
+  shadowSoftness: 1.12,
+  shadowOffset: 0.56,
+  rim: 1.18,
 }
 
 export function GlassButton({
@@ -71,6 +105,7 @@ export function GlassButton({
   icon,
   iconPosition = 'end',
   tint,
+  blur,
   optics,
   pull = true,
   asChild = false,
@@ -85,12 +120,33 @@ export function GlassButton({
   const corners = /(^|\s)!?rounded-/.test(own) ? '' : 'rounded-full'
   const webgl = rendering === 'webgl'
   const surface = webgl ? fallback[material] : 'kotoba-glass-control kotoba-glass-button'
+  const resolvedTint = material === 'clear' ? (tint ?? 0.24) : tint
+  const resolvedBlur = material === 'clear' ? (blur ?? 7) : blur
+  const resolvedOptics: GlassOptics =
+    material === 'clear'
+      ? {
+          ...CLEAR_APPLE_OPTICS,
+          ...optics,
+          dark: { ...CLEAR_APPLE_OPTICS.dark, ...optics?.dark },
+        }
+      : {
+          ...TINTED_APPLE_OPTICS,
+          ...optics,
+        }
   const classes = `inline-flex shrink-0 cursor-pointer items-center justify-center ${corners} font-semibold whitespace-nowrap select-none outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-40 aria-disabled:opacity-40 [&_svg]:shrink-0 ${sizes[size]} ${surface}`
   const host = { 'data-glass-host': webgl ? '' : undefined, 'data-glass-tempo': webgl ? tempo : undefined }
   // The glass layer must be the host's first child.
   const content = (label: ReactNode) => (
     <>
-      {webgl && <GlassLayer material={material} tint={tint} pull={pull} optics={optics} />}
+      {webgl && (
+        <GlassLayer
+          material={material}
+          tint={resolvedTint}
+          blur={resolvedBlur}
+          pull={pull}
+          optics={resolvedOptics}
+        />
+      )}
       {iconPosition === 'start' && (webgl ? <GlassSwap>{icon}</GlassSwap> : icon)}
       {webgl ? <GlassSwap>{label}</GlassSwap> : label}
       {iconPosition === 'end' && (webgl ? <GlassSwap>{icon}</GlassSwap> : icon)}

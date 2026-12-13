@@ -87,6 +87,9 @@ jobs:
       - name: Test transcript import service and CMS routes
         run: pnpm --filter @cnweb/api run test:ingest
 
+      - name: Test JLPT R2 assets
+        run: pnpm --filter @cnweb/api run test:jlpt
+
       - name: Test Puku assistant
         run: pnpm --filter @cnweb/api run test:puku
 

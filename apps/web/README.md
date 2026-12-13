@@ -11,6 +11,13 @@ Hai lớp giao diện cùng tồn tại:
 
 Design tokens ở `app/globals.css`. Chưa làm: CMS theo Figma (đang dùng `/editorial`), URL riêng cho từng màn hình (hiện chuyển màn bằng state, chưa có route/back-button).
 
+## Kiểm tra nhanh trên localhost
+
+- Mở Docker Desktop và chạy `docker compose -f infra/docker-compose.yml up -d --wait redis` ở thư mục gốc nếu API dùng Redis local. Bước kiểm tra giới hạn đăng nhập cần Redis kể cả khi PostgreSQL đã chạy trên Supabase.
+- Với máy đã cấu hình, chạy `pnpm --filter @cnweb/api start:api` sau khi build API và `pnpm --filter @cnweb/web dev --hostname localhost` trong hai terminal. Mở `http://localhost:3000`. Khởi động lại web sau khi đổi cấu hình Google.
+- Trang JLPT ưu tiên tệp trong `public/jlpt` rồi đến API local. Khi API trả 503 và `AUTH_URL=http://localhost:3000`, web ngoài Vercel thử lấy đề và tài nguyên công khai từ Kotoba production. Cần Internet, không cần triển khai lại hoặc sao chép khóa R2. Yêu cầu này không chuyển tiếp cookie hay thông tin tài khoản.
+- Nếu máy dùng chung cơ sở dữ liệu với production, thao tác ghi như lưu từ và cập nhật tiến độ vẫn ghi vào cơ sở dữ liệu đó. Dùng tài khoản thử hoặc cơ sở dữ liệu riêng khi cần tách dữ liệu.
+
 ## Chạy cục bộ
 
 1. Chạy PostgreSQL, Redis, migration, API và worker theo README của backend.

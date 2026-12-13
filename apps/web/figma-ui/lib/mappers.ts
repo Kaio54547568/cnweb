@@ -27,8 +27,19 @@ export function formatTime(sec: number): string {
 
 const plain = (text: string): RubySegment[] => [{ kanji: text }];
 
+const ytThumbRe = /^https:\/\/i\.ytimg\.com\/vi\/([\w-]{11})\//;
+function inferYoutubeId(item: { youtubeId?: string | null; thumbnailUrl?: string | null }): string | null {
+  if (item.youtubeId && /^[\w-]{11}$/.test(item.youtubeId)) return item.youtubeId;
+  const match = item.thumbnailUrl ? ytThumbRe.exec(item.thumbnailUrl) : null;
+  return match ? match[1] : null;
+}
+
 export function toEpisode(item: Pick<ApiEpisode, "id" | "title" | "visibility" | "episodeNumber" | "seriesTitle" |
-  "seriesSlug" | "thumbnailUrl" | "durationMs" | "level" | "genre" | "channelName">, resumeSeconds = 0): Episode {
+  "seriesSlug" | "thumbnailUrl" | "durationMs" | "level" | "genre" | "channelName"> & {
+    youtubeId?: string | null;
+    startSeconds?: number;
+    endSeconds?: number | null;
+  }, resumeSeconds = 0): Episode {
   const durationSeconds = item.durationMs ? Math.round(item.durationMs / 1000) : 0;
   const progressPercent =
     durationSeconds > 0 && resumeSeconds > 0
@@ -51,6 +62,9 @@ export function toEpisode(item: Pick<ApiEpisode, "id" | "title" | "visibility" |
     subtitleCount: 0,
     description: "",
     visibility: item.visibility,
+    youtubeId: inferYoutubeId(item),
+    startSeconds: item.startSeconds,
+    endSeconds: item.endSeconds,
   };
 }
 

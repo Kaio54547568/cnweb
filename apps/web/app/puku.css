@@ -3,33 +3,48 @@
   z-index: 70;
   right: max(16px, env(safe-area-inset-right));
   bottom: max(18px, env(safe-area-inset-bottom));
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 10px;
+  display: grid;
+  justify-items: end;
+  align-items: end;
+  pointer-events: none;
+}
+.puku-dock > * {
+  grid-area: 1 / 1;
+  pointer-events: auto;
 }
 
 .puku-launcher, .puku-avatar {
   display: grid;
   place-items: center;
   flex: none;
-  border: 1px solid rgb(181 184 205 / .46);
+  border: 1px solid var(--glass-border);
   border-radius: 50%;
   background:
-    radial-gradient(ellipse at 30% 0%, rgb(255 255 255 / .24), transparent 56%),
-    rgb(18 21 30 / .12);
-  backdrop-filter: blur(2px) saturate(1.12);
+    radial-gradient(ellipse at 30% 0%, rgb(255 255 255 / .86), transparent 58%),
+    rgb(255 255 255 / .76);
+  backdrop-filter: blur(12px) saturate(1.4);
+  -webkit-backdrop-filter: blur(12px) saturate(1.4);
   box-shadow:
-    inset 0 1px 2px rgb(255 255 255 / .52),
-    inset 0 -1px 3px rgb(166 177 219 / .28),
-    0 3px 10px rgb(0 0 0 / .18);
+    inset 0 1px 1px rgb(255 255 255 / .96),
+    inset 0 -1px 2px rgb(11 60 93 / .10),
+    0 10px 24px -8px rgb(11 60 93 / .24),
+    0 2px 6px rgb(11 60 93 / .08);
 }
 .puku-launcher {
   width: 64px;
   height: 64px;
   cursor: pointer;
+  transition: opacity 180ms ease-out, transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
 }
-.puku-avatar { width: 40px; height: 40px; }
+.puku-launcher.is-expanded {
+  opacity: 0;
+  transform: scale(1.22);
+  pointer-events: none;
+}
+.puku-avatar {
+  width: 44px;
+  height: 44px;
+}
 .puku-face { display: flex; align-items: center; gap: 8px; }
 .puku-face i {
   width: 7px;
@@ -63,21 +78,87 @@
 }
 
 [data-theme="dark"] :is(.puku-launcher, .puku-avatar) {
-  border-color: rgb(220 232 255 / .62);
+  border-color: rgb(220 232 255 / .48);
   background:
-    radial-gradient(ellipse at 30% 0%, rgb(220 232 255 / .3), transparent 60%),
-    rgb(111 122 146 / .24);
+    radial-gradient(ellipse at 30% 0%, rgb(220 232 255 / .28), transparent 60%),
+    rgb(44 50 68 / .72);
 }
 [data-theme="dark"] .puku-face i {
-  box-shadow: 0 0 0 1px rgb(220 232 255 / .58);
+  background: #f2f4fb;
+  box-shadow: 0 0 0 1px rgb(220 232 255 / .4);
 }
 
-.puku-window { width: min(390px, calc(100vw - 32px)); }
+.puku-window {
+  width: min(390px, calc(100vw - 32px));
+  transform-origin: calc(100% - 32px) calc(100% - 32px);
+  will-change: transform, opacity;
+}
 .puku-panel {
   flex-direction: column;
-  max-height: min(575px, calc(100dvh - 108px));
+  max-height: min(575px, calc(100dvh - 100px));
   color: var(--text-primary);
   overflow: hidden;
+  backdrop-filter: blur(18px) saturate(1.45);
+  -webkit-backdrop-filter: blur(18px) saturate(1.45);
+}
+
+@keyframes puku-morph-open {
+  0% {
+    transform: scale(0.18);
+    border-radius: 140px;
+    opacity: 0.25;
+  }
+  65% {
+    transform: scale(1.022);
+    border-radius: 26px;
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+    border-radius: 26px;
+    opacity: 1;
+  }
+}
+
+@keyframes puku-morph-close {
+  0% {
+    transform: scale(1);
+    border-radius: 26px;
+    opacity: 1;
+  }
+  100% {
+    transform: scale(0.18);
+    border-radius: 140px;
+    opacity: 0;
+  }
+}
+
+@keyframes puku-avatar-arrive {
+  0% {
+    transform: translate3d(26px, 26px, 0) scale(0.65);
+    opacity: 0.4;
+  }
+  70% {
+    transform: translate3d(-1px, -1px, 0) scale(1.06);
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .puku-window[data-phase="open"] {
+    animation: puku-morph-open 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+  .puku-window[data-phase="open"] .puku-avatar {
+    animation: puku-avatar-arrive 420ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+  .puku-window[data-phase="closing"] {
+    pointer-events: none;
+    animation: puku-morph-close 240ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
+  }
 }
 .puku-header {
   display: flex;
@@ -148,3 +229,121 @@
 .puku-send { background: #e5edff; color: #151827; }
 .puku-send:disabled { opacity: .45; cursor: default; }
 .puku-dock :is(button, textarea):focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+
+/* ---- Puku Guided Onboarding Tour (flying orb, speaking vibration, spotlight, speech bubble) ---- */
+.puku-tour-spotlight {
+  position: fixed;
+  z-index: 92;
+  pointer-events: none;
+  border-radius: 22px;
+  border: 2px solid rgb(255 255 255 / 0.92);
+  box-shadow:
+    0 0 0 4px rgb(217 56 30 / 0.34),
+    0 0 0 9999px rgb(12 18 34 / 0.44);
+  transition:
+    left 520ms cubic-bezier(0.22, 1, 0.36, 1),
+    top 520ms cubic-bezier(0.22, 1, 0.36, 1),
+    width 520ms cubic-bezier(0.22, 1, 0.36, 1),
+    height 520ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-radius 400ms ease,
+    opacity 260ms ease;
+}
+
+:root[data-theme="dark"] .puku-tour-spotlight {
+  box-shadow:
+    0 0 0 4px rgb(112 192 252 / 0.42),
+    0 0 0 9999px rgb(4 7 16 / 0.64);
+}
+
+.puku-tour-orb-wrap {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 96;
+  pointer-events: none;
+  will-change: transform;
+  transition: transform 620ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.puku-tour-orb {
+  position: relative;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: 1.5px solid rgb(255 255 255 / 0.85);
+  background:
+    radial-gradient(ellipse at 28% 18%, rgb(255 255 255 / 0.94), rgb(255 255 255 / 0.56) 55%, rgb(168 218 255 / 0.42) 100%);
+  backdrop-filter: blur(14px) saturate(1.45);
+  -webkit-backdrop-filter: blur(14px) saturate(1.45);
+  box-shadow:
+    inset 0 2px 4px rgb(255 255 255 / 0.95),
+    inset 0 -3px 8px rgb(15 121 173 / 0.16),
+    0 16px 38px -10px rgb(11 60 93 / 0.28),
+    0 0 0 1px rgb(255 255 255 / 0.45);
+  transition: width 540ms cubic-bezier(0.22, 1, 0.36, 1), height 540ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+:root[data-theme="dark"] .puku-tour-orb {
+  border-color: rgb(220 234 255 / 0.58);
+  background:
+    radial-gradient(ellipse at 28% 18%, rgb(226 238 255 / 0.36), rgb(48 58 84 / 0.78) 65%, rgb(30 40 64 / 0.85) 100%);
+  box-shadow:
+    inset 0 2px 4px rgb(255 255 255 / 0.35),
+    inset 0 -3px 8px rgb(0 0 0 / 0.4),
+    0 18px 42px -10px rgb(0 0 0 / 0.72);
+}
+
+.puku-voice-ring {
+  position: absolute;
+  inset: -6px;
+  border-radius: 50%;
+  border: 2px solid rgb(217 56 30 / 0.45);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.puku-voice-ring.r2 {
+  border-color: rgb(15 121 173 / 0.4);
+}
+
+@keyframes puku-talk-vibrate {
+  0%, 100% { transform: translateY(0) scale(1, 1) rotate(0deg); }
+  20% { transform: translateY(-2.5px) scale(1.045, 0.96) rotate(-1.6deg); }
+  45% { transform: translateY(0.5px) scale(0.965, 1.04) rotate(1.4deg); }
+  70% { transform: translateY(-2px) scale(1.035, 0.97) rotate(-1deg); }
+}
+
+@keyframes puku-voice-ripple {
+  0% { transform: scale(0.94); opacity: 0.75; }
+  100% { transform: scale(1.42); opacity: 0; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .puku-tour-orb.is-speaking {
+    animation: puku-talk-vibrate 360ms ease-in-out infinite;
+  }
+  .puku-tour-orb.is-speaking .puku-voice-ring {
+    animation: puku-voice-ripple 1.15s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  }
+  .puku-tour-orb.is-speaking .puku-voice-ring.r2 {
+    animation-delay: 0.52s;
+  }
+  .puku-tour-orb:not(.is-speaking) {
+    animation: puku-float 3.6s ease-in-out infinite;
+  }
+}
+
+.puku-tour-bubble-wrap {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 97;
+  will-change: transform;
+  transition: transform 560ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.puku-tour-bubble {
+  width: min(388px, calc(100vw - 28px));
+  border-radius: 24px;
+  padding: 16px 18px;
+}

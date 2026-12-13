@@ -1,6 +1,7 @@
 import type { ApiBookmarkSummary, ApiCheckpoint, ApiMe } from "../lib/api";
 import type { Episode, TranscriptItem, WordEntry } from "../data/mockData";
 import type { PukuTarget } from "./puku-chat";
+import type { SiteSettings } from "./site-settings-modal";
 
 /** Review = Ôn tập (flashcard), Exams = Luyện thi JLPT, Progress = Tiến độ — port từ HackKanji. */
 export type ScreenId = "Home" | "Library" | "Watch" | "Auth" | "Notebook" | "Review" | "Exams" | "Progress";
@@ -16,6 +17,7 @@ export interface WatchTarget {
 /** Trạng thái dùng chung giữa các màn hình, nối với API thật qua BFF. */
 export interface AppState {
   screen: ScreenId;
+  previousScreen: ScreenId;
   navigate: (screen: ScreenId) => void;
 
   authStatus: "loading" | "authenticated" | "unauthenticated";
@@ -53,6 +55,10 @@ export interface AppState {
 
   theme: "dark" | "light";
   toggleTheme: () => void;
+  setTheme: (theme: "dark" | "light") => void;
+  siteSettings: SiteSettings;
+  updateSiteSettings: (patch: Partial<SiteSettings>) => void;
+  openSettings: () => void;
   notify: (message: string) => void;
   fail: (error: unknown) => void;
 }

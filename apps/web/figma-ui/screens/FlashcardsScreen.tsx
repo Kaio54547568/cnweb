@@ -4,6 +4,7 @@ import {
   ArrowRight, BookOpen, Brain, CheckCircle2, Clock3, Layers3, Pencil, Plus, RotateCw, Target, Trash2, Volume2,
 } from "lucide-react";
 import { Button, EmptyState, IconButton, ProgressBar, SearchField } from "../components/DesignSystem";
+import { EditorialIllustration, HankoStamp } from "../components/kotoba-visuals";
 import type { AppState } from "../components/appState";
 import { ApiCard, ApiCardInput, ApiDeck, ApiRating, ApiStarterDeck, endpoints } from "../lib/api";
 import { useAsync } from "../lib/hooks";
@@ -673,6 +674,7 @@ const ReviewSession: React.FC<{ cards: ApiCard[]; state: AppState; wrapper: stri
   const [queue] = useState(cards);
   const [index, setIndex] = useState(0);
   const [flipped, setFlipped] = useState(false);
+  const [exitDir, setExitDir] = useState<"left" | "right" | null>(null);
   const [busy, setBusy] = useState(false);
   const card = queue[index];
 
@@ -680,11 +682,18 @@ const ReviewSession: React.FC<{ cards: ApiCard[]; state: AppState; wrapper: stri
     async (rating: ApiRating) => {
       if (!flipped || !card || busy) return;
       setBusy(true);
+      const dir: "left" | "right" = rating === "AGAIN" || rating === "HARD" ? "left" : "right";
+      setExitDir(dir);
       try {
-        await endpoints.review(card.id, rating);
+        await Promise.all([
+          endpoints.review(card.id, rating),
+          new Promise<void>((resolve) => window.setTimeout(resolve, 210)),
+        ]);
         setFlipped(false);
+        setExitDir(null);
         setIndex((i) => i + 1);
       } catch (error) {
+        setExitDir(null);
         state.fail(error);
       } finally {
         setBusy(false);
@@ -714,9 +723,13 @@ const ReviewSession: React.FC<{ cards: ApiCard[]; state: AppState; wrapper: stri
   if (!card) {
     return (
       <div className={wrapper}>
-        <Panel className="mx-auto w-full max-w-2xl p-10 flex flex-col items-center text-center gap-4">
-          <span className="w-20 h-20 rounded-full bg-success-tint text-success flex items-center justify-center">
-            <CheckCircle2 className="w-10 h-10" />
+        <Panel className="relative overflow-hidden mx-auto w-full max-w-2xl p-10 flex flex-col items-center text-center gap-4">
+          <div className="absolute top-6 right-6 pointer-events-none">
+            <HankoStamp text="済" size={72} animated />
+          </div>
+          <EditorialIllustration variant="celebration" className="w-52 h-32 shrink-0" />
+          <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-success-tint text-success text-xs font-bold">
+            <CheckCircle2 className="w-4 h-4" /> Hoàn tất lịch hôm nay
           </span>
           <h1 className="md-headline-small md-em text-ink">Hoàn thành phiên ôn</h1>
           <p className="text-muted">Bạn vừa ôn {index} thẻ. Lịch ôn tiếp theo đã được cập nhật.</p>
@@ -730,6 +743,7 @@ const ReviewSession: React.FC<{ cards: ApiCard[]; state: AppState; wrapper: stri
 
   const intervalLabel = (rating: ApiRating) =>
     rating === "AGAIN" ? "1 phút" : `${card.intervals[rating]} ngày`;
+  const remainingCards = queue.length - index - 1;
 
   return (
     <div className={`${wrapper} max-w-3xl`}>
@@ -743,29 +757,58 @@ const ReviewSession: React.FC<{ cards: ApiCard[]; state: AppState; wrapper: stri
       </div>
       <ProgressBar percent={Math.round((index / queue.length) * 100)} />
 
-      <button
-        type="button"
-        onClick={() => setFlipped((f) => !f)}
-        aria-pressed={flipped}
-        aria-label="Lật thẻ"
-        className="kotoba-glass kotoba-glass-elevated kotoba-glass-button w-full min-h-[320px] rounded-[28px] p-8 flex flex-col items-center justify-center gap-5 text-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
-      >
-        <span lang="ja" className="font-jp text-4xl sm:text-6xl font-semibold text-fg break-words">
-          {card.word}
-        </span>
-        {flipped ? (
-          <>
-            <span lang="ja" className="font-jp text-lg text-muted">
-              {card.reading}
-            </span>
-            <span className="text-2xl font-bold text-ink">{card.meaning}</span>
-          </>
-        ) : (
-          <span className="text-sm text-muted inline-flex items-center gap-2">
-            <RotateCw className="w-4 h-4" /> Nhớ nghĩa rồi bấm để lật (phím Space)
-          </span>
+      <div className="kotoba-flashcard-stack py-3">
+        {remainingCards >= 2 && (
+          <div
+            aria-hidden="true"
+            className="kotoba-glass pointer-events-none absolute inset-x-6 top-6 bottom-0 rounded-[28px] opacity-45 scale-[0.94] translate-y-2"
+          />
         )}
-      </button>
+        {remainingCards >= 1 && (
+          <div
+            aria-hidden="true"
+            className="kotoba-glass pointer-events-none absolute inset-x-3 top-4 bottom-1 rounded-[28px] opacity-70 scale-[0.97] translate-y-1"
+          />
+        )}
+
+        <button
+          key={card.id}
+          type="button"
+          onClick={() => !busy && setFlipped((f) => !f)}
+          aria-pressed={flipped}
+          aria-label="Lật thẻ"
+          className="relative z-10 block w-full text-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus rounded-[28px]"
+        >
+          <span
+            className={`kotoba-flashcard-inner block ${flipped ? "is-flipped" : ""} ${
+              exitDir === "left" ? "is-exit-left" : exitDir === "right" ? "is-exit-right" : ""
+            }`}
+          >
+            {/* Mặt trước */}
+            <span className="kotoba-flashcard-face kotoba-glass kotoba-glass-elevated kotoba-genko-paper rounded-[28px] p-8 flex flex-col items-center justify-center gap-5">
+              <span className="text-xs font-semibold uppercase tracking-widest text-muted">Mặt trước</span>
+              <span lang="ja" className="font-jp text-4xl sm:text-6xl font-semibold text-fg break-words">
+                {card.word}
+              </span>
+              <span className="text-sm text-muted inline-flex items-center gap-2">
+                <RotateCw className="w-4 h-4" /> Nhớ nghĩa rồi bấm để lật (phím Space)
+              </span>
+            </span>
+
+            {/* Mặt sau */}
+            <span className="kotoba-flashcard-face kotoba-flashcard-back kotoba-glass kotoba-glass-elevated kotoba-genko-paper rounded-[28px] p-8 flex flex-col items-center justify-center gap-4 border-brand/30">
+              <span className="text-xs font-semibold uppercase tracking-widest text-brand-ink">Đáp án</span>
+              <span lang="ja" className="font-jp text-3xl sm:text-5xl font-semibold text-fg break-words">
+                {card.word}
+              </span>
+              <span lang="ja" className="font-jp text-lg text-muted">
+                {card.reading}
+              </span>
+              <span className="text-2xl font-bold text-ink">{card.meaning}</span>
+            </span>
+          </span>
+        </button>
+      </div>
 
       <div className="flex items-center justify-between gap-3">
         <p className="text-xs text-muted">Phím 1–4 để đánh giá sau khi lật.</p>

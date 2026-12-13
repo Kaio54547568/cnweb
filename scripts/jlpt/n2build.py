@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""n2build.py — build the JLPT N2 past-exam app data from the Google Drive folder.
+"""n2build.py — build JLPT past-exam app data (N1-N4; named after its first level, N2) from the Google Drive folders.
+Pick the level with N2_LEVEL (default N2), e.g. `N2_LEVEL=N3 python3 scripts/jlpt/n2build.py fetch 2025-12`.
 
 Website use (cnweb, see docs/guides/jlpt-past-papers.md; ported from HackKanji) — run from any folder:
   python3 scripts/jlpt/n2build.py list                 # Drive folders; "MỚI" = not built yet
@@ -16,14 +17,40 @@ import os, sys, re, json, glob, io, math, subprocess, html, collections, unicode
 import pymupdf
 from PIL import Image
 
-ROOT_FOLDER = "1Gh1A9KASgurEu1-EEYswxyTN7f8ABz-9"   # Drive: "N2" folder with one sub-folder per exam
+LEVEL = os.environ.get("N2_LEVEL", "N2").upper()
+# Per level: Drive folder (one sub-folder per exam + the shared answer PDF), mondai type by (section, mondai number),
+# listening mondai whose question pages show pictures/options, and whether 文法・読解 numbers questions from 1 again.
+def _types(goi, bun, dok): return {**{("goi", k): v for k, v in goi.items()}, **{("bun", k): v for k, v in bun.items()},
+                                   **{("dok", k): v for k, v in dok.items()}}
+LEVELS = {
+    "N1": {"root": "1bF2pdgb0LBxnhJAcCMMnfygfzttj7_Ji", "crops": (1, 2, 5), "paper2": False,
+           "types": _types({1: "yomi", 2: "bunmyaku", 3: "iikae", 4: "youhou"}, {5: "keishiki", 6: "narabe", 7: "bunshou"},
+                           {8: "tanbun", 9: "chuubun", 10: "choubun", 11: "tougou", 12: "shuchou", 13: "jouhou"})},
+    "N2": {"root": "1Gh1A9KASgurEu1-EEYswxyTN7f8ABz-9", "crops": (1, 2, 5), "paper2": False,
+           "types": _types({1: "yomi", 2: "hyouki", 3: "gokeisei", 4: "bunmyaku", 5: "iikae", 6: "youhou"},
+                           {7: "keishiki", 8: "narabe", 9: "bunshou"},
+                           {10: "tanbun", 11: "chuubun", 12: "tougou", 13: "shuchou", 14: "jouhou"})},
+    "N3": {"root": "10ELo3kEwv2sysPrZtVe7hRuimAyY5wsy", "crops": (1, 2, 4), "paper2": True,
+           "types": _types({1: "yomi", 2: "hyouki", 3: "bunmyaku", 4: "iikae", 5: "youhou"}, {1: "keishiki", 2: "narabe", 3: "bunshou"},
+                           {4: "tanbun", 5: "chuubun", 6: "choubun", 7: "jouhou"})},
+    "N4": {"root": "1UZxHJPItQmKnS7fPNj52BtySThVrSexb", "crops": (1, 2, 3), "paper2": True,
+           "types": _types({1: "yomi", 2: "hyouki", 3: "bunmyaku", 4: "iikae", 5: "youhou"}, {1: "keishiki", 2: "narabe", 3: "bunshou"},
+                           {4: "tanbun", 5: "chuubun", 6: "jouhou"})},
+    "N5": {"root": "1NcyBqu-HQ3RcamZjjxTo6aTCQG9g7MAR", "crops": (1, 2, 3), "paper2": True,
+           "types": _types({1: "yomi", 2: "hyouki", 3: "bunmyaku", 4: "iikae"}, {1: "keishiki", 2: "narabe", 3: "bunshou"},
+                           {4: "tanbun", 5: "chuubun", 6: "jouhou"})},
+}
+if LEVEL not in LEVELS: raise SystemExit(f"N2_LEVEL must be one of {', '.join(LEVELS)}")
+CFG = LEVELS[LEVEL]
+ROOT_FOLDER = CFG["root"]
 WEB = "--web" in sys.argv
 if WEB: sys.argv.remove("--web")
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))   # cnweb repository root
 # fetch has no --web flag, so the work folder must not depend on it (it used to land in ./work, outside .gitignore).
-WORK = os.environ.get("N2_WORK", os.path.join(REPO, ".local/jlpt-work"))   # downloads + intermediate files
-OUT = os.environ.get("N2_OUT", os.path.join(REPO, "apps/web/public/jlpt/n2") if WEB else "out")   # generated content (gitignored)
-LEVEL = os.environ.get("N2_LEVEL", "N2")
+# N2 keeps its original folder; other levels get their own.
+_work = ".local/jlpt-work" if LEVEL == "N2" else f".local/jlpt-work-{LEVEL.lower()}"
+WORK = os.environ.get("N2_WORK", os.path.join(REPO, _work))   # downloads + intermediate files
+OUT = os.environ.get("N2_OUT", os.path.join(REPO, f"apps/web/public/jlpt/{LEVEL.lower()}") if WEB else "out")   # generated content (gitignored)
 UA = ["-A", "Mozilla/5.0"]
 
 def sh(cmd, **kw): return subprocess.run(cmd, capture_output=True, text=True, **kw)
@@ -123,11 +150,13 @@ def nk(s): return s.translate(FW)
 
 def plain(t): return re.sub(r'</?u>', '', t)
 
-SEC = {"文字・語彙": "goi", "文字語彙": "goi", "文法": "bun", "読解": "dok", "聴解": "listen"}
+SEC = {"文字・語彙": "goi", "文字語彙": "goi", "文法": "bun", "読解": "dok", "聴解": "listen",
+       # N4/N5 paper titles; 読解 has no header of its own there, so its mondai are told apart by number (see parse)
+       "言語知識（文字・語彙）": "goi", "言語知識(文字・語彙)": "goi", "言語知識（文法）・読解": "bun", "言語知識(文法)・読解": "bun"}
 
 def is_header_row(r, pagew=595):
     t = plain(r["t"])
-    if re.fullmatch(r'(JLPT\s*[・ ]?\s*)?N2\s*[・ ]?\s*\d{1,2}\s*/\s*\d{4}', t.replace('・', ' ').strip()): return True
+    if re.fullmatch(r'(JLPT\s*[・ ]?\s*)?N[1-5]\s*[・ ]?\s*\d{1,2}\s*/\s*\d{4}', t.replace('・', ' ').strip()): return True
     if re.fullmatch(r'\d{1,2}', t.strip()) and r["x"] > 250: return True  # page number
     return False
 
@@ -242,7 +271,8 @@ def tidy(t):
     t = re.sub(r'\(\s*\)|（\s*）', '（　　）', t)
     return t.strip()
 
-def parse(rows_path, answers):
+def parse(rows_path, answers, only=None):
+    """only: sections to read (N3/N4 sit 文字・語彙 and 文法・読解 as two papers, each numbered from 1)."""
     pages = json.load(open(rows_path, encoding="utf-8"))
     rows = []
     for pi, pg in enumerate(pages):
@@ -274,8 +304,9 @@ def parse(rows_path, answers):
         s = sec_of(t)
         if s:
             flush_tail()
-            sec = s
             if s == "listen": break
+            if only and s not in only: sec = None; cur_m = None; cur_q = None; buf = []; continue
+            sec = s
             continue
         if sec is None: continue
         m = re.match(r'^(?:問題|題題|間題|問\s*題)\s*([0-9０-９]+)\s*(.*)$', p)
@@ -283,15 +314,20 @@ def parse(rows_path, answers):
             close_q(); flush_tail(); off = 0
             no = int(nk(m.group(1)))
             instr = re.sub(r'^(?:問題|題題|間題|問\s*題)\s*[0-9０-９]+\s*', '', t)
-            cur_m = {"sec": sec, "no": no, "instr": instr, "qs": [], "pages": [r["page"]]}
+            msec = "dok" if sec == "bun" and ("bun", no) not in CFG["types"] and ("dok", no) in CFG["types"] else sec
+            cur_m = {"sec": msec, "no": no, "instr": instr, "qs": [], "pages": [r["page"]]}
             mondai.append(cur_m); buf = []
             instr_open = not plain(instr).rstrip().endswith("。")
             continue
         if cur_m is None: continue
         if r["page"] not in cur_m["pages"]: cur_m["pages"].append(r["page"])
         if instr_open:
-            cur_m["instr"] += t; instr_open = not p.endswith("。"); continue
-        cloze = "全体" in plain(cur_m["instr"])
+            # a mondai header without instruction text is followed straight by its first question
+            q0 = re.match(r'^([0-9０-９]{1,2})\s', p)
+            if not (q0 and int(nk(q0.group(1))) == expect):
+                cur_m["instr"] += t; instr_open = not p.endswith("。"); continue
+            instr_open = False
+        cloze = "全体" in plain(cur_m["instr"]) or CFG["types"].get((cur_m["sec"], cur_m["no"])) == "bunshou"
         toks = opt_tokens(t)
         is_opt = bool(toks) and toks[0][0] == 0
         qm = re.match(r'^([0-9０-９]{1,2})[.．]?(?:\s+(.*)|)$', t) or re.match(r'^([0-9０-９]{1,2})(\[_\].*|\s*（.*|<u>.*)$', t)
@@ -360,50 +396,109 @@ def parse(rows_path, answers):
     return out, problems
 
 
-# ----------------------------------------------------------------- answer PDF ("ĐÁP ÁN JLPT N2 ...pdf", one exam per page)
+# ----------------------------------------------------------------- answer PDF ("ĐÁP ÁN JLPT Nx ...pdf", one exam per page)
+_ANF = lambda s: unicodedata.normalize('NFKC', s or '').replace('\n', ' ').strip()
+ANS_SECS = (("文字", "goi"), ("語彙", "goi"), ("文法", "bun"), ("読解", "dok"), ("聴解", "listen"))
+
+
+def is_label(c): return c == '問題' or bool(re.fullmatch(r'問題\s*\d+', c))
+
+def split_answers(nums, ans, sec, last):
+    if last and sec == "listen" and len(ans) == len(nums) + 1:          # last question split into 質問1/2
+        return [(n, [a]) for n, a in zip(nums[:-1], ans)] + [(nums[-1], ans[-2:])]
+    return [(n, [a]) for n, a in zip(nums, ans)]
+
+def parse_table_rows(rows, sec):
+    """Rows of one detected table -> {mondai: [(question, [answers])]}. A table may hold several mondai stacked
+    vertically or side by side; vertical tables are a 問題N header followed by [q, a] rows."""
+    out = {}
+    if len(rows[0]) == 1:
+        m = re.fullmatch(r'問題\s*(\d+)', rows[0][0])
+        if m: out[int(m.group(1))] = [(r[0], r[1:]) for r in rows[1:] if len(r) >= 2]
+        return out
+    i = 0; segs = []
+    while i + 1 < len(rows):
+        head, ans = list(rows[i]), [x for c in rows[i + 1] for x in c.split()]
+        m = re.fullmatch(r'(\d{1,2})\s+([1-4])', head[-1])
+        if m: head[-1] = m.group(1); ans.append(m.group(2))   # last cell read together with its answer ("17 4")
+        if is_label(head[0]):                     # new row of mondai, possibly several side by side
+            cuts = [k for k, c in enumerate(head) if is_label(c)] + [len(head)]
+            segs = []; pos = 0
+            for j in range(len(cuts) - 1):
+                part = head[cuts[j]:cuts[j + 1]]; nums = [c for c in part[1:] if re.fullmatch(r'\d{1,2}', c)]
+                if part[0] == '問題': no = int(ans[pos]); pos += 1
+                else: no = int(re.search(r'\d+', part[0]).group())
+                last = j == len(cuts) - 2
+                take = ans[pos:] if last else ans[pos:pos + len(nums)]; pos += len(take)
+                out.setdefault(no, []).extend(split_answers(nums, take, sec, last))
+                segs.append((no, part[0] != '問題'))
+        elif segs:                                # continuation rows belong to the mondai whose label spans rows
+            no = next((n for n, spans in reversed(segs) if spans), segs[-1][0])
+            nums = [c for c in head if re.fullmatch(r'\d{1,2}', c)]
+            out.setdefault(no, []).extend(split_answers(nums, ans, sec, True))
+        i += 2
+    return out
+
+
+def word_pairs(words, t, x_end):
+    """Fallback for cells the table reader drops or merges: inside one table's band, each question number in the top
+    half with the answer digit straight below it. Returns {question: answer}."""
+    x0, y0, _, y1 = t.bbox; mid = (y0 + y1) / 2
+    try: lab_x1 = t.rows[0].cells[0][2]
+    except Exception: lab_x1 = x0 + 50
+    ws = [(_ANF(w[4]), (w[0] + w[2]) / 2, (w[1] + w[3]) / 2) for w in words if lab_x1 <= (w[0] + w[2]) / 2 < x_end and y0 - 2 <= w[1] and w[3] <= y1 + 4]
+    out = {}
+    for n, cx, cy in ws:
+        if cy < mid and re.fullmatch(r'\d{1,2}', n):
+            below = [a for a, ax, ay in ws if ay > mid and abs(ax - cx) < 9 and a in "1234" and len(a) == 1]
+            if len(below) == 1: out[n] = below[0]
+    return out
+
 def parse_answer_pdf(path):
-    """returns {tag: {"main": {n: ans}, "listen": {mondai_no: [[label, ans], ...]}}}"""
-    d = pymupdf.open(path); out = {}
-    N = lambda s: unicodedata.normalize('NFKC', s)
-    for p in d:
-        ws = p.get_text("words")
-        hdr = [w for w in ws if re.match(r'\d{1,2}/\d{4}', w[4])]
+    """Answer PDF ("ĐÁP ÁN JLPT Nx ...pdf"), one exam per page, ruled tables per mondai, any level.
+    Returns {tag: {"main": {n: a}, "paper2": {n: a}, "listen": {no: [[label, a], ...]}, "mondai": {(sec, no): [n, ...]}}}.
+    "paper2" holds 文法・読解 when that paper numbers its questions from 1 again (N3-N5)."""
+    out = {}
+    for page in pymupdf.open(path):
+        words = page.get_text("words")
+        # header "JLPT N2 12/2025" or "JLPT N4 12・2013"; pages without a month (e.g. "2018") are skipped
+        hdr = next((m for w in words if (m := re.fullmatch(r'(\d{1,2})\s*[/・]\s*(\d{4})', _ANF(w[4])))), None)
         if not hdr: continue
-        mo, yr = hdr[0][4].split('/'); tag = f"{yr}-{int(mo):02d}"
-        chs = [w[1] for w in ws if '聴解' in w[4]]; ch = min(chs) if chs else 1e9
-        # language knowledge + reading: header number with answer right below
-        nums = [(N(w[4]), (w[0]+w[2])/2, w[1]) for w in ws if w[1] < ch and re.fullmatch(r'[0-9]+', N(w[4]))]
-        main = {}
-        for t, cx, y in nums:
-            below = [a for a in nums if abs(a[1]-cx) < 8 and 10 < a[2]-y < 22 and a[0] in '1234' and len(a[0]) == 1]
-            if below: main[int(t)] = int(below[0][0])
-        # listening: numbering restarts per mondai; mondai labels １–５ sit left of each grid
-        labels = [(int(N(w[4])), w[0], w[1]) for w in ws if w[1] > ch and w[4] in '１２３４５' and (w[0] < 70 or 290 < w[0] < 310)]
-        W = [(N(w[4]), (w[0]+w[2])/2, w[1], w[0]) for w in ws if ch < w[1] < p.rect.height-80]
-        lnums = [(t, cx, y) for t, cx, y, x0 in W if re.fullmatch(r'\d{1,2}', t) and x0 > 75 and not (290 < x0 < 310)]
-        res = {}
-        for t, cx, y in lnums:
-            below = [a for a in lnums if abs(a[1]-cx) < 8 and 10 < a[2]-y < 22 and a[0] in '1234']
-            split = [a for a in lnums if 10 < a[2]-y < 22 and a[0] in '1234' and 12 < abs(a[1]-cx) < 26]
-            if below: cells = [(t, below[0])]
-            elif len(split) == 2 and not any(abs(b[1]-cx) < 8 for b in lnums if 10 < b[2]-y < 22):
-                s2 = sorted(split, key=lambda a: a[1]); cells = [(t+'-1', s2[0]), (t+'-2', s2[1])]
-            else: continue
-            for lab, a in cells:
-                block = 0 if a[1] < 290 else 1
-                cand = [l for l in labels if (l[1] < 290) == (block == 0)]
-                if not cand: continue
-                m = min(cand, key=lambda l: abs(l[2]-a[2]))[0]
-                res.setdefault(m, []).append((lab, int(a[0]), a[2], a[1]))
-        listen = {}
-        for m, v in sorted(res.items()):
-            v.sort(key=lambda r: (r[2], r[3])); seq = []; exp = 1
-            for lab, a, _, _ in v:
-                base = int(lab.split('-')[0])
-                if base == exp or (base == exp-1 and lab.endswith('-2') and seq and seq[-1][0].endswith('-1')):
-                    seq.append([lab, a]); exp = base+1 if not lab.endswith('-1') else base
-            listen[m] = seq
-        out[tag] = {"main": main, "listen": listen}
+        tag = f"{hdr.group(2)}-{int(hdr.group(1)):02d}"
+        heads = []
+        for w in words:
+            t = _ANF(w[4])
+            for k, s in ANS_SECS:
+                if k in t and len(t) <= 6: heads.append((w[1], w[0], s)); break
+        res = {"main": {}, "paper2": {}, "listen": {}, "mondai": {}}
+        paper2 = None
+        tabs = sorted(page.find_tables().tables, key=lambda t: (t.bbox[1], t.bbox[0]))
+        for ti, t in enumerate(tabs):
+            x0, y0 = t.bbox[0], t.bbox[1]
+            # the next table on the same band bounds this one's fallback area
+            x_end = min([u.bbox[0] for u in tabs if u is not t and abs(u.bbox[1] - y0) < 5 and u.bbox[0] > x0] or [page.rect.width])
+            cand = [h for h in heads if h[0] < y0 and h[1] <= x0 + 15]
+            if not cand: continue
+            sec = max(cand, key=lambda h: (round(h[0]), h[1]))[2]
+            rows = [r for r in ([_ANF(c) for c in row if _ANF(c)] for row in t.extract()) if r]
+            parsed = parse_table_rows(rows, sec)
+            if sec != "listen" and len(parsed) == 1 and len(rows) == 2 and len(rows[0]) > 1:   # one-row mondai: fill dropped cells
+                (no, pairs), = parsed.items(); have = {n for n, _ in pairs}
+                pairs += [(n, [a]) for n, a in sorted(word_pairs(words, t, x_end).items(), key=lambda kv: int(kv[0])) if n not in have]
+                pairs.sort(key=lambda p: int(p[0]) if p[0].isdigit() else 0)
+            for no, pairs in parsed.items():
+                for n, a in pairs:
+                    a = [x for x in " ".join(a).split() if x in "1234"]
+                    if not re.fullmatch(r'\d{1,2}', n) or not a: continue
+                    if sec == "listen":
+                        lst = res["listen"].setdefault(no, [])
+                        if len(a) == 2: lst += [[f"{n}-1", int(a[0])], [f"{n}-2", int(a[1])]]
+                        else: lst.append([n, int(a[0])])
+                        continue
+                    if sec == "bun" and paper2 is None: paper2 = int(n) == 1 and bool(res["main"])
+                    res["mondai"].setdefault((sec, no), []).append(int(n))
+                    res["paper2" if sec != "goi" and paper2 else "main"][int(n)] = int(a[0])
+        out[tag] = res
     return out
 
 # ----------------------------------------------------------------- exam json (文字・語彙・文法・読解)
@@ -447,44 +542,62 @@ def render_pages(doc, pages, dpi, gray, q, fn, clip_x=None):
 
 def build_main(tag, rows_path, pdf, ans):
     A = ans["main"]; total = max(A)
-    ms, probs = parse(rows_path, A)
-    goi_sizes = [5,5,5,7,5,5] if total == 75 else [5,5,3,7,5,5]
+    if CFG["paper2"]:   # 文字・語彙 and 文法・読解 are two papers, each numbered from 1
+        ms, probs = parse(rows_path, A, only={"goi"})
+        ms2, probs2 = parse(rows_path, ans["paper2"], only={"bun", "dok"})
+        for m in ms2: m["paper"] = 2
+        ms += ms2; probs += [("paper2",) + tuple(p) for p in probs2 if p[0] != "cut"]
+    else:
+        ms, probs = parse(rows_path, A)
     goi_q = [q for m in ms if m["sec"] == "goi" for q in m["qs"]]
-    if len(goi_q) != sum(goi_sizes): probs.append(("goi-count", len(goi_q), sum(goi_sizes)))
+    if LEVEL == "N2":
+        goi_sizes = [5,5,5,7,5,5] if total == 75 else [5,5,3,7,5,5]
+        goi = [(no, sz, GOI_DEF[no]) for no, sz in enumerate(goi_sizes, 1)]
+    else:   # mondai headers inside 文字・語彙 are unreliable: regroup its questions by the answer key
+        instr = {m["no"]: m["instr"] for m in ms if m["sec"] == "goi"}
+        goi = [(no, len(ns), instr.get(no, "")) for (sec, no), ns in sorted(ans["mondai"].items()) if sec == "goi"]
+    if len(goi_q) != sum(sz for _, sz, _ in goi): probs.append(("goi-count", len(goi_q), sum(sz for _, sz, _ in goi)))
     new = []; k = 0
-    for no, sz in enumerate(goi_sizes, 1):
+    for no, sz, ins in goi:
         qs = goi_q[k:k+sz]; k += sz
         for q in qs: q["g"] = -1
-        new.append({"sec": "goi", "no": no, "instr": GOI_DEF[no], "qs": qs, "groups": []})
+        new.append({"sec": "goi", "no": no, "instr": ins, "qs": qs, "groups": []})
     for m in ms:
         if m["sec"] == "goi": continue
-        if m["no"] in (7, 8): m["instr"] = GOI_DEF[m["no"]]
+        if LEVEL == "N2" and m["no"] in (7, 8): m["instr"] = GOI_DEF[m["no"]]
+        elif LEVEL != "N2" and [q["n"] for q in m["qs"]] != ans["mondai"].get((m["sec"], m["no"])):
+            probs.append(("mondai", m["sec"], m["no"], [q["n"] for q in m["qs"]], ans["mondai"].get((m["sec"], m["no"]))))
         new.append(m)
     doc = pymupdf.open(pdf); out_m = []
     os.makedirs(f"{OUT}/img", exist_ok=True)
     for m in new:
-        t = TYPE.get(m["no"], "other"); nums = [q["n"] for q in m["qs"]]
+        t = CFG["types"].get((m["sec"], m["no"]), "other"); nums = [q["n"] for q in m["qs"]]
         groups = m.get("groups") or []
+        if m["sec"] != "dok" and t != "bunshou":   # only reading and 文章の文法 have passages; drop stray blank rows
+            groups = []
+            for q in m["qs"]: q["g"] = -1
         if t == "bunshou":
             groups = [boxify("".join(groups), nums)] if groups else []
             m["instr"] = boxify(m["instr"], nums)
             for q in m["qs"]: q["g"] = 0 if groups else -1
         qs = []
         for q in m["qs"]:
-            o = FIX.get((tag, q["n"]), q["o"])
+            o = FIX.get((tag, q["n"]), q["o"]) if LEVEL == "N2" else q["o"]
             if len(o) != 4 or not all(o): probs.append(("options", q["n"], o))
             qs.append({"n": q["n"], "q": san(q["q"]), "o": [san(x) for x in o], "a": q["a"], "g": q.get("g", -1)})
             if m["sec"] == "dok" and qs[-1]["g"] < 0: probs.append(("no-passage", q["n"]))
         mm = {"no": m["no"], "sec": m["sec"], "type": t, "instr": san(m["instr"]), "groups": [san(g) for g in groups], "qs": qs}
+        if m.get("paper") == 2: mm["paper"] = 2
         if t == "jouhou":   # tables scramble as text: keep page images (150 dpi)
             mm["img"] = []
             for pi in m.get("pages", []):
                 fn = f"img/{tag}-p{pi+1}.jpg"
                 doc[pi].get_pixmap(dpi=150).save(f"{OUT}/{fn}", jpg_quality=78); mm["img"].append(fn)
         out_m.append(mm)
-    got = [q["n"] for m in out_m for q in m["qs"]]
-    if got != list(range(1, total+1)): probs.append(("numbering", [n for n in range(1, total+1) if n not in got]))
-    return out_m, [p for p in probs if p[0] != "cut" and (tag, p[1] if len(p) > 1 else None) not in FIX]
+    for paper, key in ((1, "main"), (2, "paper2")):
+        want = sorted(ans[key]); got = [q["n"] for m in out_m if m.get("paper", 1) == paper for q in m["qs"]]
+        if want and got != list(range(1, max(want)+1)): probs.append(("numbering", paper, [n for n in range(1, max(want)+1) if n not in got]))
+    return out_m, [p for p in probs if p[0] != "cut" and not (LEVEL == "N2" and (tag, p[1] if len(p) > 1 else None) in FIX)]
 
 # ----------------------------------------------------------------- listening (聴解)
 CROP_DPI = 220
@@ -499,7 +612,7 @@ def build_listen(tag, rows, pdf, script_pdf, lans):
         for r in rows[pi]:
             t = pl(r['t']); fs = r.get('fs', 11)
             if re.fullmatch(r'\d{1,2}', t) and r['y'] > ph-90: foot[pi] = r['y']-fs-4; continue
-            if re.search(r'N2\s*\d{1,2}\s*/\s*\d{4}', t): continue
+            if re.search(r'N[1-5]\s*\d{1,2}\s*/\s*\d{4}', t): continue
             xs += [r['x'], r.get('x1', r['x'])]
             for kind, pat in (('M', r'^問題\s*([1-5])(?!\d)'), ('B', r'^(\d{1,2})\s*番'), ('Q', r'^質問\s*([12])'), ('E', r'^例')):
                 mm = re.match(pat, t)
@@ -537,7 +650,7 @@ def build_listen(tag, rows, pdf, script_pdf, lans):
     boxes = {}; mon = 0; base = None
     for i, (k, v, pi, yt) in enumerate(marks):
         if k == 'M': mon = v; continue
-        if k == 'B' and mon in (1, 2, 5):
+        if k == 'B' and mon in CFG["crops"]:
             s = segs_for(i)
             if mon == 5 and i+1 < len(marks) and marks[i+1][0] == 'Q': base = (v, s); continue
             boxes[f"{mon}-{v}"] = s
@@ -560,12 +673,14 @@ def build_listen(tag, rows, pdf, script_pdf, lans):
     for im, (a, _) in zip(ims, ypos): can.paste(im, (0, a))
     qfn = f"listen/{tag}-q.jpg"; can.save(f"{OUT}/{qfn}", "JPEG", quality=80, optimize=True, progressive=True)
     crops = {k: [list(ypos[i]) for i in v] for k, v in key_segs.items()}
-    sd = pymupdf.open(script_pdf)
-    scw, sch = render_pages(sd, range(len(sd)), 120, True, 60, f"{OUT}/listen/{tag}-script.jpg")
+    sc = {}
+    if script_pdf:   # N4/N5 folders come without a listening script
+        sd = pymupdf.open(script_pdf)
+        scw, sch = render_pages(sd, range(len(sd)), 120, True, 60, f"{OUT}/listen/{tag}-script.jpg")
+        sc = {"sc": f"listen/{tag}-script.jpg", "scW": scw, "scH": sch}
     mondai = [{"no": int(no), "ans": lans[no]} for no in sorted(lans, key=int)]
-    miss = [f"{m['no']}-{lab}" for m in mondai if m["no"] in (1, 2) for lab, _ in m["ans"] if f"{m['no']}-{lab}" not in crops]
-    return {"q": qfn, "qW": W, "qH": max(y, 1), "crops": crops, "sc": f"listen/{tag}-script.jpg", "scW": scw, "scH": sch,
-            "mondai": mondai}, miss
+    miss = [f"{m['no']}-{lab}" for m in mondai if m["no"] in CFG["crops"][:2] for lab, _ in m["ans"] if f"{m['no']}-{lab}" not in crops]
+    return {"q": qfn, "qW": W, "qH": max(y, 1), "crops": crops, **sc, "mondai": mondai}, miss
 
 def build_audio(tag, mp3, seg=1200):
     """Cut the mp3 into <=20 MB mp4 pieces (asset store accepts mp4 video): a 16x16 still video track + the audio.
@@ -607,8 +722,10 @@ def cmd_fetch(tags):
         files = drive_list(fid)
         pdfs = [f for f in files if f[1].lower().endswith('.pdf')]
         sc = [f for f in pdfs if 'script' in f[1].lower()]; ex = [f for f in pdfs if f not in sc]
-        mp3 = [f for f in files if f[1].lower().endswith('.mp3')]
+        mp3 = [f for f in files if f[1].lower().endswith(('.mp3', '.m4a'))]
+        mp3.sort(key=lambda f: not f[1].lower().endswith('.mp3'))
         for kind, lst, ext in (("exam", ex, "pdf"), ("script", sc, "pdf"), ("audio", mp3, "mp3")):
+            if kind == "audio" and lst: ext = lst[0][1].rsplit('.', 1)[-1].lower()
             dest = f"{WORK}/{t}/{kind}.{ext}"
             if lst and os.path.exists(dest) and os.path.getsize(dest) > 0: print(t, kind, "(đã có, bỏ qua)")
             elif lst: drive_get(lst[0][0], dest); print(t, kind, "<-", lst[0][1])
@@ -628,15 +745,19 @@ def cmd_build(tags):
         mondai, probs = build_main(tag, rp, f["exam"], A)
         prev = json.load(open(f"{OUT}/exams/{tag}.json")) if os.path.exists(f"{OUT}/exams/{tag}.json") else {}
         exam = {"tag": tag, "label": tag_label(tag), "mondai": mondai}
-        if f["script"] and A["listen"]:
+        if A["listen"] and (f["script"] or f["audio"]):
             L, miss = build_listen(tag, rows, f["exam"], f["script"], {str(k): v for k, v in A["listen"].items()})
             if miss: probs.append(("listen-crops-missing", miss))
             L["chunks"] = (prev.get("listen") or {}).get("chunks", [])
             if WEB and f["audio"]:
                 # website: serve the original mp3 unchanged (range requests make seeking work)
                 os.makedirs(f"{OUT}/audio", exist_ok=True)
-                import shutil; shutil.copyfile(f["audio"], f"{OUT}/audio/{tag}.mp3")
-                d = float(json.loads(sh(['ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'json', f["audio"]]).stdout)['format']['duration'])
+                if f["audio"].lower().endswith(".mp3"):
+                    import shutil; shutil.copyfile(f["audio"], f"{OUT}/audio/{tag}.mp3")
+                else:   # e.g. .m4a: re-encode so every level serves mp3
+                    r = sh(['ffmpeg', '-hide_banner', '-loglevel', 'error', '-y', '-i', f["audio"], '-vn', '-c:a', 'libmp3lame', '-q:a', '5', f"{OUT}/audio/{tag}.mp3"])
+                    if r.returncode: raise SystemExit(r.stderr)
+                d = float(json.loads(sh(['ffprobe', '-v', 'error', '-show_entries', 'format=duration', '-of', 'json', f"{OUT}/audio/{tag}.mp3"]).stdout)['format']['duration'])
                 L["chunks"] = [{"u": f"audio/{tag}.mp3", "d": round(d, 3)}]
             elif f["audio"] and not L["chunks"]:
                 pieces = build_audio(tag, f["audio"])

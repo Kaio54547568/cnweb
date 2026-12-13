@@ -9,7 +9,8 @@ declare global {
 }
 
 let apiPromise: Promise<any> | null = null;
-function loadYouTubeApi(): Promise<any> {
+export function preloadYouTubeApi(): Promise<any> {
+  if (typeof window === "undefined") return Promise.resolve(null);
   if (window.YT?.Player) return Promise.resolve(window.YT);
   if (!apiPromise) {
     apiPromise = new Promise((resolve, reject) => {
@@ -56,7 +57,7 @@ export const YouTubePlayer: React.FC<{
   onTime: (seconds: number) => void;
   onPlayingChange: (playing: boolean) => void;
   onError: (message: string, code?: number) => void;
-}> = ({
+}> = React.memo(({
   videoId,
   startSeconds = 0,
   segmentStart = 0,
@@ -90,7 +91,7 @@ export const YouTubePlayer: React.FC<{
     const mount = document.createElement("div");
     host.appendChild(mount);
 
-    loadYouTubeApi()
+    preloadYouTubeApi()
       .then((YT) => {
         if (cancelled) return;
         player = new YT.Player(mount, {
@@ -181,4 +182,5 @@ export const YouTubePlayer: React.FC<{
       className="absolute inset-0 [&_iframe]:absolute [&_iframe]:inset-0 [&_iframe]:h-full [&_iframe]:w-full"
     />
   );
-};
+});
+YouTubePlayer.displayName = "YouTubePlayer";
