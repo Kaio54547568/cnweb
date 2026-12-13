@@ -42,8 +42,9 @@ export const NotebookScreen: React.FC<{ state: AppState; isMobile: boolean }> = 
   }, [isLoggedIn, authStatus, page, tick, mergeSavedKeys]);
 
   const remove = async (key: string) => {
+    if (!state.accountId) return;
     try {
-      await endpoints.removeBookmark(key);
+      await endpoints.removeBookmark(key, state.accountId);
       setItems((previous) => previous.filter((item) => item.key !== key));
       state.markSaved(key, false);
       state.refreshSummary();

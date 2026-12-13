@@ -128,6 +128,11 @@ async function proxy(request: Request, context: { params: Promise<{ path: string
   const publicRoute = jlpt || ['/episodes', '/episodes/filters', '/series', '/preview', '/preview/player.js'].includes(pathname) ||
     seriesDetail.test(pathname);
   const accountId = publicRoute ? undefined : (await auth())?.accountId;
+  // Only the signed session identifies the actor. A stale tab may veto, never select, the account.
+  const expectedAccount = request.headers.get('x-expected-account');
+  if (write && expectedAccount !== null && expectedAccount !== accountId) {
+    return problem(409, 'ACCOUNT_CHANGED', 'The signed-in account has changed');
+  }
   if (!accountId && (pathname.startsWith('/editorial/') || pathname.startsWith('/learning/') ||
       pathname.startsWith('/study/') || pathname === '/identity/me')) {
     return problem(401, 'UNAUTHENTICATED', 'Authentication required');

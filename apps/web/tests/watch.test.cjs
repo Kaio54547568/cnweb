@@ -1,0 +1,74 @@
+const assert = require('node:assert/strict');
+const test = require('node:test');
+const { createCueClock } = require('../dist/test/cue-timing');
+const { endpoints } = require('../dist/test/api');
+
+const cues = [{ seconds: 0, endSeconds: 1 }, { seconds: 1, endSeconds: 2 }];
+
+test('adjacent subtitles pause on the line just completed, once per crossing', () => {
+  const sample = createCueClock();
+  assert.deepEqual(sample(cues, 0.8, true, true, 1), { index: 0, pause: false });
+  assert.deepEqual(sample(cues, 1.05, true, true, 1), { index: 0, pause: true });
+  assert.deepEqual(sample(cues, 1.05, false, true, 1), { index: 0, pause: false });
+  assert.deepEqual(sample(cues, 1.05, true, true, 1), { index: 0, pause: false });
+  assert.deepEqual(sample(cues, 1.3, true, true, 1), { index: 1, pause: false });
+  sample(cues, 1.8, true, true, 1);
+  assert.deepEqual(sample(cues, 2, true, true, 1), { index: 1, pause: true });
+});
+
+test('seeks, resuming a checkpoint, changing offset and non-playing samples do not trigger pauses', () => {
+  const sample = createCueClock();
+  sample(cues, 0.8, true, true, 1);
+  assert.deepEqual(sample(cues, 1.05, true, true, 1, true), { index: 1, pause: false });
+  assert.equal(sample(cues, 0.1, true, true, 1).pause, false);
+  assert.equal(sample(cues, 1.1, true, true, 1).pause, false);
+  sample(cues, 0.8, true, true, 1, true);
+  assert.equal(sample(cues, 1.05, false, true, 1).pause, false);
+  sample(cues, 0.8, true, false, 1);
+  assert.equal(sample(cues, 1.05, true, false, 1).pause, false);
+  sample(cues, 0.8, true, true, 1);
+  assert.equal(sample(cues, 1.05, true, true, 1).pause, true);
+});
+
+test('a short cue entirely between ticks at double speed still pauses', () => {
+  const sample = createCueClock();
+  const list = [{ seconds: 1, endSeconds: 1.1 }, { seconds: 1.2, endSeconds: 2 }];
+  assert.deepEqual(sample(list, 0.8, true, true, 2), { index: -1, pause: false });
+  assert.deepEqual(sample(list, 1.3, true, true, 2), { index: 0, pause: true });
+  assert.deepEqual(sample([], 1.3, true, true, 2, true), { index: -1, pause: false });
+});
+
+test('a stale tab cannot save bookmarks or a checkpoint under the new session', async (t) => {
+  // Exercise the actual route handler without starting Auth.js or a backend.
+  const ts = require('typescript');
+  const source = require('node:fs').readFileSync(require.resolve('../app/api/v1/[...path]/route.ts'), 'utf8');
+  const { outputText } = ts.transpileModule(source, {
+    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
+  });
+  const origin = 'https://example.test';
+  const accountA = crypto.randomUUID();
+  const accountB = crypto.randomUUID();
+  const episode = crypto.randomUUID();
+  const upstream = t.mock.fn(async () => new Response(null, { status: 204 }));
+  const imports = {
+    '@/auth': { auth: async () => ({ accountId: accountB }) },
+    '@/lib/backend': { backendFetch: upstream },
+    '@/lib/login-rate': {},
+    '@/lib/local-catalog': { publicCatalogUrl: () => null },
+  };
+  const route = {};
+  new Function('exports', 'require', 'process', outputText)(route, (name) => imports[name], { env: { AUTH_URL: origin } });
+  t.mock.method(global, 'fetch', async (path, options) => {
+    const request = new Request(origin + path, { ...options, headers: { ...options.headers, origin } });
+    const params = Promise.resolve({ path: path.slice('/api/v1/'.length).split('/').map(decodeURIComponent) });
+    return route[options.method](request, { params });
+  });
+  const conflict = { status: 409, code: 'ACCOUNT_CHANGED' };
+  await assert.rejects(endpoints.saveCheckpoint(episode, 5000, accountA), conflict);
+  await assert.rejects(endpoints.saveBookmark({ entryId: 'jmdict:123' }, accountA), conflict);
+  await assert.rejects(endpoints.removeBookmark('word:jmdict:123', accountA), conflict);
+  assert.equal(upstream.mock.callCount(), 0);
+  await endpoints.saveCheckpoint(episode, 1000, accountB);
+  assert.equal(upstream.mock.callCount(), 1);
+  assert.equal(upstream.mock.calls[0].arguments[1].accountId, accountB);
+});
