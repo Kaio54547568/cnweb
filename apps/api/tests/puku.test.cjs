@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const test = require('node:test');
 const { Puku } = require('../dist/puku/puku.js');
 const { ApiProblem } = require('../dist/http.js');
-const { readableEpisodes } = require('../dist/catalog/access.js');
+const { episodeReadAccess } = require('../dist/catalog/access.js');
 
 const episodeId = '00000000-0000-4000-8000-000000000001';
 const cueId = '00000000-0000-4000-8000-000000000002';
@@ -44,7 +44,7 @@ test('Puku looks up the published cue and forwards only its learning context to 
   const rateChecks = [];
   const puku = service({
     db: { episode: { findFirst: async (query) => {
-      assert.deepEqual(query.where, { id: episodeId, ...readableEpisodes(true) });
+      assert.deepEqual(query.where, { id: episodeId, ...episodeReadAccess(true) });
       assert.equal(query.select.published.select.lines.where.cueId, cueId);
       return { published: { lines: [{ text: '魚を食べる。', translationVi: 'Ăn cá.' }] } };
     } } },
@@ -74,7 +74,7 @@ test('Puku refuses a cue outside the published revision before calling Gemini', 
   const puku = service({
     db: { episode: { findFirst: async () => ({ published: { lines: [] } }) } },
     identity: { requireActor: async () => ({ id: 'test-account' }) },
-    limit: { check: async () => undefined },
+    limit: { check: async () => assert.fail('A missing cue must not consume quota') },
   });
   await assert.rejects(puku.answer({ ...request, context: { episodeId, cueId } }), { code: 'PUKU_CUE_NOT_FOUND' });
   assert.equal(gemini.mock.callCount(), 0);

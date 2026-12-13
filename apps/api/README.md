@@ -68,6 +68,7 @@ Chạy [web Next.js](../web/README.md) để đăng nhập Google và mở trang
 
 - `GET /api/v1/episodes?q=...&page=1` trả metadata các tập đã xuất bản, tìm theo tên tập, series hoặc kênh. Metadata không chứa YouTube ID hay transcript.
 - `GET /api/v1/series` liệt kê series đã có tập xuất bản. Dùng `GET /api/v1/episodes?series=<slug>` để lấy các tập trong series theo số tập.
+- Danh sách và chi tiết series tính `episodeCount` theo số tập có thể phát tại thời điểm API nhận yêu cầu. Danh sách chi tiết có thể hiển thị thêm tập chỉ cho phép đọc phụ đề.
 - `GET /api/v1/episodes/:id` trả bản công khai hiện hành. Khách chỉ đọc được tập `SAMPLE`. Tập `MEMBER` yêu cầu tài khoản đang hoạt động.
 - Tập tạo mới và tập có sẵn từ bước 2 mặc định `MEMBER`. Biên tập viên có thể đổi quyền xem ở CMS. Khi triển khai bước 3, tắt instance API bước 2 trước khi công bố giới hạn mới, vì bản cũ vẫn đọc được tập đã xuất bản.
 - SRT/VTT nhập câu gốc và timing. Sau khi nhập, bổ sung bản dịch và chọn người nói theo từng câu trong CMS. Lưu chỉnh sửa trên bảng giữ nguyên ID cue. Nhập lại SRT/VTT tạo cue mới. Dùng **Tải JSON bản đã lưu** khi cần sửa câu gốc hoặc timing rồi nhập lại. Giữ `id` với cue tương ứng và bỏ `id` với cue mới. JSON gốc có dạng `{ "cues": [{ "startMs": 500, "endMs": 2500, "text": "日本語", "translation": "Tiếng Nhật" }] }`.
@@ -134,6 +135,8 @@ Puku trả lời các câu hỏi thao tác phổ biến từ hướng dẫn có 
 từ vựng và phụ đề bằng Gemini, đặt `GEMINI_API_KEY` trong môi trường của API.
 `GEMINI_MODEL` mặc định là `gemini-3.5-flash-lite`. Các lượt gọi Gemini yêu cầu
 đăng nhập và dùng Redis để giới hạn số lượt theo tài khoản.
+
+Khi câu hỏi gắn với phụ đề, Puku kiểm tra quyền đọc như trang chi tiết tập. Tập chỉ cho đọc vẫn có thể dùng Puku khi bản phụ đề đã được duyệt và cho phép đọc độc lập. Nếu câu không thuộc bản công bố đang được phép đọc, API trả `404 PUKU_CUE_NOT_FOUND` trước khi trừ hạn mức phút và ngày.
 
 ## Migration và staging
 

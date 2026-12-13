@@ -7,6 +7,7 @@ const { PrismaClient } = require('@prisma/client');
 const { Editorial } = require('../dist/subtitles/editorial');
 const { expireAnime } = require('../dist/anime-catalog');
 const { episodeMeta } = require('../dist/catalog/views');
+const { Puku } = require('../dist/puku/puku');
 
 test('verified licensed media can play before subtitle publication', () => {
   const url = 'https://upload.wikimedia.org/wikipedia/commons/0/00/test.webm';
@@ -52,7 +53,7 @@ async function seedEpisode(db, data, withSubtitles = true) {
   return db.episode.update({ where: { id: episode.id }, data: { publishedId: revision.id, draftId: revision.id } });
 }
 
-test('catalog and learning expose card metadata', async () => {
+test('catalog and learning expose card metadata', async (t) => {
   assert.ok(process.env.DATABASE_URL && process.env.REDIS_URL, 'Use a test PostgreSQL and Redis');
   const db = new PrismaClient();
   const tag = randomBytes(4).toString('hex');
@@ -285,6 +286,28 @@ test('catalog and learning expose card metadata', async () => {
     }
     const animeDetail = await (await request('/series/' + anime.slug)).json();
     assert.deepEqual(animeDetail.episodes.map((item) => item.id), animeEpisodeIds);
+    await t.test('series counts use the request time for both expiry and verification', async () => {
+      const counts = async (expected) => {
+        const list = await (await request('/series')).json();
+        const detail = await (await request('/series/' + anime.slug)).json();
+        assert.equal(list.find((item) => item.slug === anime.slug).episodeCount, expected);
+        assert.equal(detail.episodeCount, expected);
+        assert.equal(detail.episodes.filter((item) => item.videoStatus === 'VIDEO_PLAYABLE').length, expected);
+      };
+      const where = { id: animeSecondSeason.id };
+      await counts(2);
+      // The cutoff is after API startup but before the next request. No sleeps or restarts.
+      const cutoff = new Date();
+      try {
+        await db.episode.update({ where, data: { animeExpiresAt: cutoff } });
+        await counts(1);
+        await db.episode.update({ where, data: { animeExpiresAt: null, animeVerifiedUntil: cutoff } });
+        await counts(1);
+      } finally {
+        await db.episode.update({ where, data: { animeExpiresAt: null, animeVerifiedUntil: future } });
+      }
+      await counts(2);
+    });
     const editorial = new Editorial(db);
     const publication = { draftId: unverified.draftId };
     await assert.rejects(editorial.publish(unverified.id, publication, randomUUID(), account.id),
@@ -373,6 +396,39 @@ test('catalog and learning expose card metadata', async () => {
     assert.equal(persistedText.cues[0].startMs, 100);
     assert.equal(persistedText.cues[0].text, 'こんにちは');
 
+    await t.test('Puku reads the same approved transcript and charges only usable cues', async (t) => {
+      const oldKey = process.env.GEMINI_API_KEY;
+      process.env.GEMINI_API_KEY = 'test-only';
+      t.after(() => {
+        if (oldKey === undefined) delete process.env.GEMINI_API_KEY;
+        else process.env.GEMINI_API_KEY = oldKey;
+      });
+      const gemini = t.mock.method(global, 'fetch', async (_, options) => {
+        assert.match(options.body, /こんにちは/);
+        return Response.json({ candidates: [{ content: { parts: [{ text: 'Xin chào' }] } }] });
+      });
+      const charges = [];
+      const assistant = new Puku(db, {}, { requireActor: async () => account },
+        { check: async (bucket) => charges.push(bucket) });
+      const ask = (cueId) => assistant.answer({
+        messages: [{ role: 'user', text: 'Giải thích câu này' }], context: { episodeId: blocked.id, cueId },
+      });
+      const cueId = persistedText.cues[0].id;
+      assert.equal((await ask(cueId)).answer, 'Xin chào');
+      await assert.rejects(ask(randomUUID()), { code: 'PUKU_CUE_NOT_FOUND' });
+      const where = { id: persistedText.revisionId };
+      const revision = await db.subtitleRevision.findUniqueOrThrow({ where });
+      try {
+        await db.subtitleRevision.update({ where, data: { independentRead: false } });
+        await assert.rejects(ask(cueId), { code: 'PUKU_CUE_NOT_FOUND' });
+        await db.subtitleRevision.update({ where, data: { independentRead: true, approvedAt: null } });
+        await assert.rejects(ask(cueId), { code: 'PUKU_CUE_NOT_FOUND' });
+      } finally {
+        await db.subtitleRevision.update({ where, data: { independentRead: true, approvedAt: revision.approvedAt } });
+      }
+      assert.deepEqual(charges, ['puku-minute', 'puku-day']);
+      assert.equal(gemini.mock.callCount(), 1);
+    });
 
     // Cue grammar notes and levels go through the JSON draft, publication and episode view.
     const cms = (path, method, body) => request('/editorial/episodes/' + createdBody.id + path, {

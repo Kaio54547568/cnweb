@@ -48,8 +48,8 @@ export function videoStatus({ animeStatus, animeVerifiedUntil, animeExpiresAt }:
 
 /** Flat episode metadata shared by the catalog, series and learning views. */
 export function episodeMeta({ youtubeId, series, channel, level, genre, animeEvidence, animeStatus,
-  animeVerifiedUntil, animeExpiresAt, publishedId, draftId, published, ...episode }: EpisodeRow) {
-  const status = videoStatus({ animeStatus, animeVerifiedUntil, animeExpiresAt });
+  animeVerifiedUntil, animeExpiresAt, publishedId, draftId, published, ...episode }: EpisodeRow, now = new Date()) {
+  const status = videoStatus({ animeStatus, animeVerifiedUntil, animeExpiresAt }, now);
   const kind = (series?.genre ?? genre)?.toUpperCase();
   const contentKind = nativeKinds.find((item) => item === kind) ?? (series?.animeNarrative ? 'ANIME' : null);
   const externalMedia = status === 'VIDEO_PLAYABLE' || published?.independentRead ? licensedSource(animeEvidence) : null;
@@ -63,7 +63,7 @@ export function episodeMeta({ youtubeId, series, channel, level, genre, animeEvi
     youtubeUrl: /^[\w-]{11}$/.test(youtubeId) && animeStatus && (status === 'VIDEO_PLAYABLE' || status === 'VIDEO_EXTERNAL_ONLY')
       ? `https://www.youtube.com/watch?v=${youtubeId}&t=${episode.startSeconds}s` : null,
     videoStatus: status,
-    releaseStatus: animeExpiresAt && animeExpiresAt <= new Date() ? 'EXPIRED' : animeStatus,
+    releaseStatus: animeExpiresAt && animeExpiresAt <= now ? 'EXPIRED' : animeStatus,
     subtitleStatus: publishedId ? 'SUBTITLE_READY' : draftId ? 'SUBTITLE_PENDING' : 'SUBTITLE_NOT_AVAILABLE',
     canReadTranscript: published?.independentRead ?? false,
     externalMedia, contentKind, learningPriority,
