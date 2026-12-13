@@ -1,6 +1,7 @@
 import { auth } from '@/auth';
 import { backendFetch } from '@/lib/backend';
 import { clientKey } from '@/lib/login-rate';
+import { fetchPublicCatalog, publicCatalogUrl } from '@/lib/local-catalog';
 
 const uuid = '[a-f\\d]{8}-(?:[a-f\\d]{4}-){3}[a-f\\d]{12}';
 const episode = new RegExp('^/episodes/' + uuid + '$', 'i');
@@ -127,7 +128,8 @@ async function proxy(request: Request, context: { params: Promise<{ path: string
   }
   const publicRoute = jlpt || ['/episodes', '/episodes/filters', '/series', '/preview', '/preview/player.js'].includes(pathname) ||
     seriesDetail.test(pathname);
-  const accountId = publicRoute ? undefined : (await auth())?.accountId;
+  const preview = publicCatalogUrl(method, pathname, new URL(request.url).search);
+  const accountId = publicRoute && !preview ? undefined : (await auth())?.accountId;
   // Only the signed session identifies the actor. A stale tab may veto, never select, the account.
   const expectedAccount = request.headers.get('x-expected-account');
   if (write && expectedAccount !== null && expectedAccount !== accountId) {
@@ -153,7 +155,8 @@ async function proxy(request: Request, context: { params: Promise<{ path: string
     ? search : '';
   try {
     const guestKey = pathname === '/dictionary' && !accountId ? clientKey(request.headers) : undefined;
-    let upstream = await backendFetch(pathname + query, {
+    const previewGuest = preview && !accountId;
+    let upstream = previewGuest ? await fetchPublicCatalog(preview) : await backendFetch(pathname + query, {
       method, body, accountId, guestKey, timeoutMs: pathname === '/puku' ? 25_000 : undefined,
       redirect: jlpt ? 'manual' : undefined,
     });
@@ -176,7 +179,7 @@ async function proxy(request: Request, context: { params: Promise<{ path: string
       headers.set('Location', location.href);
       return new Response(null, { status: 307, headers });
     }
-    if (cachePublicCatalog && upstream.status === 200) {
+    if (!preview && cachePublicCatalog && upstream.status === 200) {
       headers.set('Cache-Control', 'public, max-age=30, stale-while-revalidate=120');
       headers.set('Vercel-CDN-Cache-Control', 'public, s-maxage=60, stale-while-revalidate=300');
     }

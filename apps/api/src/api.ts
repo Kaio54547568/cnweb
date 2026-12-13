@@ -92,7 +92,7 @@ async function main(): Promise<void> {
     ui: false,
     jsonDocumentUrl: 'api/v1/openapi.json',
   });
-  await app.listen(port, '0.0.0.0');
+  await app.listen(port, process.env.CNWEB_LOCAL_ONLY === '1' ? '127.0.0.1' : '0.0.0.0');
 }
 
 void main().catch((error: Error) => {

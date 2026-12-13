@@ -25,6 +25,8 @@ Flashcard SRS, luyện thi JLPT và bảng tiến độ được port từ repo 
 
 ## Chạy local
 
+Nếu máy Windows đã có môi trường phát triển riêng `cnweb_local`, chạy `pnpm local` từ thư mục gốc. Xem [điều kiện, nguồn dữ liệu và cách dừng](scripts/README.md#chạy-bản-local-trên-windows).
+
 Yêu cầu: Node.js ≥ 22, pnpm, Docker. Dùng Windows: xem [lưu ý cho Windows](docs/guides/getting-started.md#người-dùng-windows) (PowerShell, WSL 2, `python` thay cho `python3`).
 
 ```bash
