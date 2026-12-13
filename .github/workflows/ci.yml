@@ -96,5 +96,8 @@ jobs:
       - name: Test study API (flashcards, exams, dashboard)
         run: pnpm --filter @cnweb/api run test:study-api
 
+      - name: Test study sessions, account changes, subtitle timing and Puku drafts
+        run: pnpm --filter @cnweb/web test
+
       - name: Build Next.js
         run: pnpm --filter @cnweb/web build
