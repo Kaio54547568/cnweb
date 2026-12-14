@@ -1,43 +1,56 @@
-# cnweb — Học tiếng Nhật qua video
+# Kotoba
 
-Website cho người Việt học tiếng Nhật qua video YouTube: phụ đề Nhật–Việt đồng bộ, furigana, tra từ, lưu câu/từ vào Sổ tay. Biên tập viên dùng CMS để nhập, duyệt và xuất bản phụ đề. Lấy cảm hứng từ Akaiwa.
+**Học tiếng Nhật qua video, từ câu thoại đến flashcard.**
 
-- Tổng quan sản phẩm, phạm vi MVP, mô hình dữ liệu: [docs/product/overview.md](docs/product/overview.md)
-- Quy ước làm việc (cho người và cho công cụ AI): [AGENTS.md](AGENTS.md)
-- Hướng dẫn đóng góp: [CONTRIBUTING.md](CONTRIBUTING.md)
-- Tích hợp FE/BE: [docs/guides/ban-giao-backend-frontend-mvp.md](docs/guides/ban-giao-backend-frontend-mvp.md), [kiến trúc](docs/architecture/backend-architecture.md), [database](docs/architecture/database.md)
+Kotoba giúp người Việt xem video với phụ đề Nhật–Việt, tra từ ngay trong ngữ cảnh và lưu lại những gì muốn ôn. Repo GitHub có tên `cnweb`.
 
-## Cấu trúc
+[Thử Kotoba](https://kotoba-lilac.vercel.app/) · [Tài liệu dự án](docs/product/overview.md) · [Releases](https://github.com/Kaio54547568/cnweb/releases)
 
-| Thư mục | Vai trò |
+## Bạn có thể làm gì?
+
+- **Xem và tra cứu:** theo dõi phụ đề đồng bộ, bật furigana và tra từ ngay trong câu thoại.
+- **Lưu và ôn:** đưa từ hoặc câu vào Sổ tay, chuyển từ đã lưu sang flashcard và ôn theo lịch lặp lại ngắt quãng.
+- **Luyện JLPT:** làm đề luyện và xem tiến độ học. Kho đề các năm cần thiết lập riêng.
+- **Biên tập phụ đề:** CMS hỗ trợ quy trình nhập và xuất bản; dịch vụ transcript và extension Chrome là các thành phần riêng.
+
+## Kiến trúc
+
+| Thành phần | Mục đích |
 | --- | --- |
-| [apps/api](apps/api/README.md) | NestJS REST API, PostgreSQL/Prisma và worker BullMQ + SudachiPy (API và worker cùng codebase) |
-| [apps/web](apps/web/README.md) | Next.js: giao diện Kaio ở `/` (Trang chủ, Kho, Xem tập, Sổ tay, Ôn tập, Luyện thi JLPT, Tiến độ) + trang nối API thật (`/catalog`, `/account`, `/learning`, `/editorial`), Auth.js, BFF |
-| [apps/transcript](apps/transcript/README.md) | Dịch vụ Python tạo transcript song ngữ (ASR, furigana, người nói, dịch bằng Claude), worker BullMQ — từ repo transcript-video |
-| [apps/extension](apps/extension/README.md) | Extension Chrome MV3: phụ đề song ngữ trên YouTube, tra từ, dịch khi bôi đen |
-| `packages/` | `shared`, `ui`, `config` dùng chung (chưa có nội dung) |
-| [infra](infra/README.md) | docker-compose cho PostgreSQL và Redis |
-| `docs/` | product, architecture, adr, guides |
-| `scripts/` | `jlpt/n2build.py`: sinh dữ liệu đề JLPT các năm ([hướng dẫn](docs/guides/jlpt-past-papers.md)) |
-| `prototypes/` | Mã thử nghiệm cũ, chỉ tham khảo |
+| [`apps/web`](apps/web/README.md) | Next.js, Auth.js và lớp kết nối web với API |
+| [`apps/api`](apps/api/README.md) | NestJS, Prisma/PostgreSQL; worker BullMQ dùng Redis |
+| [`apps/transcript`](apps/transcript/README.md) | Dịch vụ Python tạo transcript song ngữ |
+| [`apps/extension`](apps/extension/README.md) | Extension Chrome MV3 cho phụ đề và tra từ trên YouTube |
+| [`infra`](infra/README.md) | Docker Compose cho PostgreSQL và Redis |
 
-Flashcard SRS, luyện thi JLPT và bảng tiến độ được port từ repo HackKanji; dịch vụ transcript và extension từ repo transcript-video. Xem [ADR 0003](docs/adr/0003-gop-hackkanji-va-transcript-video.md).
+Xem thêm [kiến trúc backend](docs/architecture/backend-architecture.md), [mô hình dữ liệu](docs/architecture/database.md) và [ADR tích hợp HackKanji / transcript-video](docs/adr/0003-gop-hackkanji-va-transcript-video.md).
 
-## Chạy local
+## Chạy trên máy
 
-Yêu cầu: Node.js ≥ 22, pnpm, Docker. Dùng Windows: xem [lưu ý cho Windows](docs/guides/getting-started.md#người-dùng-windows) (PowerShell, WSL 2, `python` thay cho `python3`).
+Cần **Node.js ≥ 22**, **pnpm** và **Docker**.
 
 ```bash
+git clone https://github.com/Kaio54547568/cnweb.git
+cd cnweb
 pnpm install
 docker compose -f infra/docker-compose.yml up -d --wait
 ```
 
-Sau đó làm theo [README của API](apps/api/README.md#chạy-cục-bộ) (migration, API, worker) và [README của web](apps/web/README.md#chạy-cục-bộ) (Google OAuth, `pnpm --filter @cnweb/web dev`), rồi mở http://localhost:3000.
+1. Theo [hướng dẫn API](apps/api/README.md#chạy-cục-bộ) để cấu hình biến môi trường, chạy migration, rồi khởi động API và worker.
+2. Theo [hướng dẫn web](apps/web/README.md#chạy-cục-bộ) để cấu hình đăng nhập và chạy `pnpm --filter @cnweb/web dev`. Mở [localhost:3000](http://localhost:3000).
+3. Nếu dùng pipeline transcript, xem [hướng dẫn Python](apps/transcript/README.md). Nếu dùng dữ liệu đề JLPT, xem [hướng dẫn riêng](docs/guides/jlpt-past-papers.md).
 
-Đề thi JLPT các năm (tùy chọn, cần Docker): `pnpm jlpt:data` tạo dữ liệu đề vào `apps/web/public/jlpt/` (không có trong Git vì có bản quyền) — [hướng dẫn](docs/guides/jlpt-past-papers.md).
+Dùng Windows? Xem [thiết lập PowerShell và Docker Desktop](docs/guides/getting-started.md#người-dùng-windows).
 
-Dịch vụ transcript (tùy chọn, cần Python ≥ 3.10): `pnpm --filter @cnweb/transcript setup:py` rồi `pnpm --filter @cnweb/transcript serve`, mở http://localhost:8000. Chi tiết ở [README](apps/transcript/README.md).
+## Kiểm thử và đóng góp
 
-## Kiểm tra
+```bash
+pnpm lint
+pnpm test
+```
 
-GitHub Actions build API và web, kiểm tra migration trên PostgreSQL tạm và chạy smoke test API → Redis → worker khi push hoặc mở pull request: [ci.yml](.github/workflows/ci.yml).
+[GitHub Actions](.github/workflows/ci.yml) build web/API, kiểm tra migration trên PostgreSQL tạm và chạy smoke test API/worker. Xem [CONTRIBUTING.md](CONTRIBUTING.md) trước khi mở PR. Không đưa secret, dữ liệu người học hoặc media không có quyền phân phối vào repo.
+
+## Dữ liệu và ghi công
+
+Kotoba là dự án nhóm, lấy cảm hứng từ Akaiwa. Các phần tích hợp từ HackKanji và transcript-video được ghi trong ADR ở trên. Dữ liệu **JMdict** và **KANJIDIC2** đến từ [EDRDG và theo giấy phép của EDRDG](https://www.edrdg.org/edrdg/licence.html). Video nhúng, phụ đề hoặc dữ liệu đề thi của bên thứ ba có thể có quyền sử dụng riêng; không mặc định được phân phối lại vì repo công khai.
