@@ -502,11 +502,11 @@ const WatchInner: React.FC<{ account?: string; state: AppState; target: WatchTar
 
     const curSettings = settingsRef.current;
     const autoPause = curSettings.viewMode !== "watch" || curSettings.autoPause === "each";
-    const { index: idx, pause } = sampleCue(list, t, playingRef.current, autoPause, curSettings.rate, discontinuity);
+    const { index: idx, pause, holding } = sampleCue(list, t, playingRef.current, autoPause, curSettings.rate, discontinuity);
     if (discontinuity && shadowTimer.current) clearShadow();
     const cue = idx >= 0 ? list[idx] : undefined;
     const showUntil = cue ? Math.max(cue.endSeconds + 0.25, cue.seconds + 1) : 0;
-    const nextShownId = cue && t < showUntil ? cue.id : null;
+    const nextShownId = cue && (holding || t < showUntil) ? cue.id : null;
 
     if (idx !== activeIdxRef.current) {
       activeIdxRef.current = idx;

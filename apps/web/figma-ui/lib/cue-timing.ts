@@ -30,17 +30,19 @@ export function createCueClock() {
       return { index: current, pause: false };
     }
     // Keep the completed line selected for replay and shadowing until playback advances.
-    if (held >= 0 && (!playing || time === from)) return { index: held, pause: false };
-    held = -1;
+    if (held >= 0 && (!playing || time === from)) return { index: held, pause: false, holding: true };
     if (playing && time > from) {
-      const first = Math.max(0, findCueIndex(list, from));
+      // The player may have passed several ends before pause took effect. Use
+      // media samples for jump detection, but resume scanning after the held line.
+      const first = held >= 0 ? held + 1 : Math.max(0, findCueIndex(list, from));
       for (let i = first; i <= current; i++) {
-        if (from < list[i].endSeconds && list[i].endSeconds <= time) {
+        if ((held >= 0 || from < list[i].endSeconds) && list[i].endSeconds <= time) {
           held = i;
-          return { index: i, pause: true };
+          return { index: i, pause: true, holding: true };
         }
       }
     }
+    held = -1;
     return { index: current, pause: false };
   };
 }

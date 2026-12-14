@@ -47,7 +47,7 @@ Trên staging, đặt `AUTH_URL` là URL HTTPS công khai của web, thêm URI c
 
 Chạy `pnpm --filter @cnweb/web test` để kiểm tra phiên làm bài, yêu cầu ôn thẻ, tự dừng phụ đề và thao tác ghi từ tab cũ. Khi đổi tài khoản trong cùng tab, màn xem lấy lại tập theo ID và nạp vị trí của tài khoản mới. Web từ chối ghi vị trí hoặc Sổ tay nếu tài khoản gửi thao tác khác phiên hiện tại.
 
-Để thử chế độ tự dừng, chọn hai câu liền nhau rồi bật **Mỗi câu**. Khi video qua mốc cuối câu, dòng vừa kết thúc vẫn được chọn để nghe lại. Tua đến câu khác hoặc đổi độ lệch phụ đề sẽ đặt lại mốc theo dõi.
+Để thử chế độ tự dừng, chọn vài câu ngắn liền nhau rồi bật **Mỗi câu** ở tốc độ 2×. Nếu nhiều câu kết thúc giữa hai lần đọc thời gian, mỗi lần phát tiếp sẽ dừng lần lượt ở câu kế tiếp. Dòng đang dừng vẫn hiển thị để đọc hoặc nhấn **R** nghe lại. Tua, đổi độ lệch phụ đề hoặc tắt tự dừng sẽ bỏ các câu đang chờ.
 
 Khi Puku chưa trả lời được, câu hỏi vẫn hiện trong hội thoại với nút **Thử lại**. Gửi lại câu đó hoặc chọn câu gợi ý sẽ giữ nguyên nội dung đang nhập. Kiểm tra thao tác này bằng `pnpm --filter @cnweb/web test`.
 
