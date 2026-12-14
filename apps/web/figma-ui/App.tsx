@@ -64,11 +64,6 @@ function AccountApp({ wireframes, auth, episodeId, onEpisodeChange }: {
     setPukuOpen(true);
   }, []);
 
-  // Đồng bộ tiêu đề trang web sang Kotoba
-  useEffect(() => {
-    document.title = "Kotoba - Học tiếng Nhật qua video và ngữ cảnh";
-  }, []);
-
   // Chế độ sáng / tối: đọc từ localStorage → hệ thống → mặc định tối
   const [theme, setTheme] = useState<"dark" | "light" | null>(null);
   useEffect(() => {

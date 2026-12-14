@@ -80,3 +80,99 @@ test('Puku refuses a cue outside the published revision before calling Gemini', 
   await assert.rejects(puku.answer({ ...request, context: { episodeId, cueId } }), { code: 'PUKU_CUE_NOT_FOUND' });
   assert.equal(gemini.mock.callCount(), 0);
 });
+
+const notes = require('../dist/puku/video-summaries.json');
+const { describeVideo, videoQuestion } = require('../dist/puku/video-context.js');
+const { readableEpisodes } = require('../dist/catalog/access.js');
+const search = (text) => ({ messages: [{ role: 'user', text }] });
+const screenshot = 'Tôi muốn tìm một bộ anime, khung cảnh đẹp và nhiều cơ hội để thực hành shading hãy rcmp cho tôi xem bộ nào';
+const video = {
+  title: 'かためのプリン／ホットケーキ', youtubeId: 'pbQQAwSQUX4', episodeNumber: 1, startSeconds: 0,
+  endSeconds: null, series: { slug: 'chiikawa', title: 'ちいかわ', genre: 'Đời thường', description: '' },
+  published: { _count: { lines: 2 } }, durationMs: 60000,
+};
+
+function catalog(findMany) {
+  return service({
+    db: { episode: { findMany } },
+    identity: { requireActor: async () => ({ id: 'private-account-id' }) },
+    limit: { check: async () => {} },
+  });
+}
+
+test('Puku has one note per catalog source segment and never reuses it for a replacement', () => {
+  const sources = require('../prisma/anime-video-sources.json');
+  const series = require('../prisma/anime-catalog.json');
+  assert.equal(notes.videos.length, sources.length);
+  assert.deepEqual(notes.series.map(s => s.slug).sort(), series.map(s => s.slug).sort());
+  for (const source of sources) {
+    const id = new URL(source.sourceUrl).searchParams.get('v');
+    const clip = notes.videos.filter(v => v.series === source.slug && v.youtubeId === id &&
+      v.startSeconds === (source.startSeconds ?? 0) && v.endSeconds === (source.endSeconds ?? null));
+    assert.equal(clip.length, 1);
+    assert.equal(clip[0].titleJa, source.titleJa);
+    assert.ok(clip[0].summaryVi && ['title', 'series-and-range', 'catalog-note'].includes(clip[0].basis));
+  }
+  assert.equal(describeVideo({ ...video, startSeconds: 30 }).summary, undefined);
+  assert.equal(describeVideo({ ...video, youtubeId: 'new-source1' }).summary, undefined);
+  assert.equal(describeVideo({ ...video, series: null }).summary, undefined);
+  assert.equal(videoQuestion('Làm thế nào để xem video?'), undefined);
+});
+
+test('Puku suggests a playable anime for shadowing, even if Gemini only gives navigation steps', async (t) => {
+  configureGemini(t);
+  const now = new Date('2026-12-14T00:00:00Z');
+  t.mock.timers.enable({ apis: ['Date'], now });
+  let query;
+  const puku = catalog(async (q) => { query = q; return [video]; });
+  const gemini = t.mock.method(global, 'fetch', async () => Response.json({
+    candidates: [{ content: { parts: [{ text: 'Bạn hãy mở Kho nội dung.' }] } }],
+  }));
+  const { answer } = await puku.answer(search(screenshot));
+  assert.deepEqual(query.where.AND[0], readableEpisodes(true, now));
+  assert.ok(query.where.AND.some((f) => f.series?.is.animeNarrative));
+  assert.deepEqual(query.select.published.where, { approvedAt: { not: null } });
+  assert.equal(gemini.mock.callCount(), 1);
+  const body = gemini.mock.calls[0].arguments[1].body;
+  assert.match(body, /pudding/);
+  assert.doesNotMatch(body, /private-account-id|pbQQAwSQUX4|Conan|animeEvidence|youtubeId/);
+  assert.match(answer, /Chiikawa/);
+  assert.match(answer, /Theo tiêu đề/);
+  assert.match(answer, /chưa có dữ liệu để đánh giá hình ảnh/);
+  assert.match(answer, /shadowing/);
+});
+
+test('Puku selects the named series and episode, and preserves a grounded model answer', async (t) => {
+  configureGemini(t);
+  let query;
+  const puku = catalog(async (q) => { query = q; return [video]; });
+  const text = 'Theo tiêu đề Chiikawa tập 1, hai phần liên quan đến pudding và pancake.';
+  t.mock.method(global, 'fetch', async () => Response.json({ candidates: [{ content: { parts: [{ text }] } }] }));
+  assert.equal((await puku.answer(search('Tóm tắt ちいかわ tập 1'))).answer, text);
+  assert.ok(query.where.AND.some(f => f.series?.is.slug === 'chiikawa'));
+  assert.ok(query.where.AND.some(f => f.episodeNumber === 1));
+});
+
+test('An empty or unavailable catalog never advertises offline notes as playable', async (t) => {
+  configureGemini(t);
+  const gemini = t.mock.method(global, 'fetch', async () => { throw new Error('unexpected model call'); });
+  const request = search('Gợi ý anime để luyện shadowing');
+  await assert.rejects(service().answer(request), { code: 'UNAUTHENTICATED' });
+  const empty = await catalog(async () => []).answer(request);
+  assert.match(empty.answer, /chưa tìm được/);
+  assert.doesNotMatch(empty.answer, /Chiikawa|Rilakkuma/);
+  const outage = await catalog(async () => { throw new Error('internal db error'); }).answer(request);
+  assert.match(outage.answer, /chưa xác nhận/);
+  assert.match(outage.answer, /Rilakkuma/);
+  assert.doesNotMatch(outage.answer, /http|internal db error|Tập 1/);
+  assert.equal(gemini.mock.callCount(), 0);
+});
+
+test('Puku uses approved video metadata on model outage without exposing identifiers', async (t) => {
+  configureGemini(t);
+  const puku = catalog(async () => [video]);
+  t.mock.method(global, 'fetch', async () => new Response(null, { status: 503 }));
+  const { answer } = await puku.answer(search('Tôi muốn tìm một bộ anime, khung cảnh đẹp và nhiều cơ hội để thực hành shadowing. Gợi ý cho tôi một bộ.'));
+  assert.match(answer, /Chiikawa/);
+  assert.doesNotMatch(answer, /pbQQAwSQUX4|private-account-id/);
+});
