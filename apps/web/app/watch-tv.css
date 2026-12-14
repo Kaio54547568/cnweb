@@ -239,7 +239,17 @@
   gap: 8px;
 }
 
+/* Keep the transcript at its natural height. As direct children of the
+   constrained flex viewport, skipped rows could shrink to just their padding. */
+.tv-dialog { overflow-anchor: none; }
+.tv-cue-list {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
 .tv-cue {
+  flex: none;
   display: grid;
   grid-template-columns: 32px minmax(0, 1fr) auto;
   align-items: start;
