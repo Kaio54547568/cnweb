@@ -1,6 +1,6 @@
 import 'reflect-metadata';
 import {
-  ConsoleLogger, Controller, Get, Headers, HttpCode, Logger, Module, NotFoundException,
+  ConsoleLogger, Controller, Get, Header, Headers, HttpCode, Logger, Module, NotFoundException,
   Post, Res, ServiceUnavailableException,
 } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
@@ -12,6 +12,7 @@ import { apiPort, validateConfig } from './config';
 import { Database, DatabaseModule } from './database';
 import { ApiErrors, RequestContext } from './http';
 import { SmokeProducer } from './smoke';
+import { missingRuntimeColumns } from './runtime-schema';
 import { EditorialModule } from './subtitles/editorial-http';
 import { CatalogModule } from './catalog/catalog';
 import { AccountClosureModule } from './identity/account-closure';
@@ -30,13 +31,16 @@ class HealthController {
   }
 
   @Get('ready')
+  @Header('Cache-Control', 'no-store')
   async ready(): Promise<{ ok: true }> {
-    try {
-      await this.database.$queryRaw`SELECT 1`;
-      return { ok: true };
-    } catch {
+    const missing = await missingRuntimeColumns(this.database).catch(() => {
+      throw new ServiceUnavailableException();
+    });
+    if (missing.length) {
+      Logger.error({ service: 'api', operation: 'schema_not_ready', missing });
       throw new ServiceUnavailableException();
     }
+    return { ok: true };
   }
 }
 

@@ -85,6 +85,10 @@ export function errorMessage(error: unknown): string {
       return error.retryAfter
         ? `Bạn thao tác quá nhanh. Thử lại sau ${error.retryAfter} giây.`
         : "Bạn thao tác quá nhanh. Vui lòng thử lại sau.";
+    case 503:
+      return error.code === "UNAVAILABLE"
+        ? "Dịch vụ tạm thời chưa sẵn sàng. Vui lòng thử lại sau."
+        : "Máy chủ đang gặp sự cố. Vui lòng thử lại sau.";
     default:
       return error.status >= 500 ? "Máy chủ đang gặp sự cố. Vui lòng thử lại sau." : error.message;
   }

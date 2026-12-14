@@ -105,11 +105,13 @@ export class Learning {
       select: { key: true, episodeId: true, cueId: true, sourceEpisodeId: true, sourceCueId: true,
         entry: { select: dictionaryFields } },
     });
-    const episodeIds = [...new Set(rows.flatMap((row) => [row.episodeId, row.sourceEpisodeId]
+    // The lookahead row is for pagination only; it must not force a subtitle lookup.
+    const visible = rows.slice(0, pageSize);
+    const episodeIds = [...new Set(visible.flatMap((row) => [row.episodeId, row.sourceEpisodeId]
       .filter((id): id is string => id !== null)))];
-    const cueIds = [...new Set(rows.flatMap((row) => [row.cueId, row.sourceCueId]
+    const cueIds = [...new Set(visible.flatMap((row) => [row.cueId, row.sourceCueId]
       .filter((id): id is string => id !== null)))];
-    const episodes = await this.db.episode.findMany({
+    const episodes = !episodeIds.length ? [] : await this.db.episode.findMany({
       where: { id: { in: episodeIds }, OR: [readableEpisodes(true), transcriptEpisodes(true)] },
       select: { id: true, title: true, published: { where: approvedRevision, select: { lines: {
         where: { cueId: { in: cueIds } },
@@ -118,7 +120,7 @@ export class Learning {
       } } } },
     });
     const current = new Map(episodes.map((episode) => [episode.id, episode]));
-    const items = rows.slice(0, pageSize).map((row) => {
+    const items = visible.map((row) => {
       if (row.entry) {
         const origin = row.sourceEpisodeId ? current.get(row.sourceEpisodeId) : undefined;
         const line = origin?.published?.lines.find((item) => item.cueId === row.sourceCueId);

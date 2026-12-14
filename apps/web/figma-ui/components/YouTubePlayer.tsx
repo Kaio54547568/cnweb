@@ -80,13 +80,52 @@ export const YouTubePlayer: React.FC<{
     let cancelled = false;
     let player: any = null;
     let timer = 0;
-    let correctedStart = false;
     let seeking = false;
+    let lastTime: number | undefined;
+    // seekTo is asynchronous. The iframe can still report the previous cue or zero
+    // for several ticks. Keep only the latest target, with a bounded keyframe fallback.
+    let pending: { target: number; until: number } | undefined;
     const limit = segmentEnd === null ? Infinity : segmentEnd - segmentStart;
     const clamp = (seconds: number) => Math.max(0, Math.min(seconds, limit));
     const position = () => clamp((player?.getCurrentTime?.() ?? segmentStart) - segmentStart);
     const duration = () => segmentEnd === null
       ? Math.max(0, (player.getDuration?.() ?? 0) - segmentStart) : limit;
+
+    const seek = (seconds: number) => {
+      const target = clamp(seconds);
+      pending = { target, until: Date.now() + 1500 };
+      seeking = true;
+      player.seekTo(segmentStart + target, true);
+      callbacks.current.onTime(target, true);
+    };
+
+    const sample = () => {
+      if (cancelled) return;
+      const state = player.getPlayerState?.();
+      // Unstarted, cued and buffering positions are not a playback clock.
+      if (state === 3) seeking = true;
+      if (state !== 1 && state !== 2) return;
+      const raw = player.getCurrentTime?.();
+      if (!Number.isFinite(raw)) return;
+      const seconds = clamp(raw - segmentStart);
+      if (pending) {
+        const delta = raw - segmentStart - pending.target;
+        if ((delta < -0.01 || delta > 0.35) && Date.now() < pending.until) return;
+        pending = undefined;
+      }
+      if (state === 1 && raw < segmentStart - 1) {
+        seek(0);
+        return;
+      }
+      // Ignore a tiny backwards clock correction during continuous playback;
+      // explicit seeks and larger backwards jumps must still take effect.
+      if (!seeking && state === 1 && lastTime !== undefined &&
+          seconds < lastTime && lastTime - seconds < 0.15) return;
+      lastTime = seconds;
+      if (state === 1 && seconds >= limit) player.pauseVideo();
+      callbacks.current.onTime(seconds, seeking);
+      seeking = false;
+    };
 
     host.innerHTML = "";
     const mount = document.createElement("div");
@@ -116,43 +155,25 @@ export const YouTubePlayer: React.FC<{
               if (cancelled) return;
               const controls: PlayerControls = {
                 play: () => {
-                  if (position() >= limit) {
-                    seeking = true;
-                    player.seekTo(segmentStart, true);
-                  }
+                  if (!pending && position() >= limit) seek(0);
                   player.playVideo();
                 },
                 pause: () => player.pauseVideo(),
-                seek: (seconds) => {
-                  seeking = true;
-                  player.seekTo(segmentStart + clamp(seconds), true);
-                },
+                seek,
                 getTime: position,
                 getDuration: duration,
                 setRate: (rate) => player.setPlaybackRate?.(rate),
               };
               callbacks.current.onReady(controls, duration());
-              timer = window.setInterval(() => {
-                const seconds = player?.getCurrentTime?.();
-                if (typeof seconds !== "number") return;
-                const state = player.getPlayerState?.();
-                if (state === 0) return; // The end event already delivered the final sample.
-                if (state === 1) {
-                  if (segmentEnd !== null && seconds >= segmentEnd) player.pauseVideo();
-                  else if (!correctedStart && seconds < segmentStart - 1) {
-                    correctedStart = true;
-                    seeking = true;
-                    player.seekTo(segmentStart, true);
-                  }
-                }
-                callbacks.current.onTime(position(), seeking || state === 3);
-                seeking = state === 3;
-              }, 250);
+              timer = window.setInterval(sample, 80);
             },
             onStateChange: (event: { data: number }) => {
               if (cancelled) return;
               if (event.data === 3) seeking = true;
               if (event.data === 0) {
+                // A delayed end event for the old position must not undo a replay.
+                if (pending && pending.target < duration() - 0.35 && Date.now() < pending.until) return;
+                pending = undefined;
                 callbacks.current.onTime(duration() || position(), seeking, "ended");
                 seeking = false;
               }

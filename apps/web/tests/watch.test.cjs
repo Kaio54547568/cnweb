@@ -115,6 +115,86 @@ function loadPlayer(name, window = {}) {
   return exports[name];
 }
 
+async function fakeYouTube() {
+  let events, tick, controls;
+  let state = -1;
+  let raw = 0;
+  const seeks = [];
+  const calls = [];
+  const player = loadPlayer('YouTubePlayer', {
+    location: { origin: 'https://example.test' },
+    setInterval(handler) { tick = handler; return 1; },
+    YT: { Player: class {
+      constructor(_, options) { events = options.events; }
+      getPlayerState() { return state; }
+      getCurrentTime() { return raw; }
+      seekTo(target) { seeks.push(target); }
+      playVideo() {}
+      pauseVideo() {}
+    } },
+  });
+  player({ segmentStart: 10, segmentEnd: 25, onReady: value => { controls = value; },
+    onTime: (...args) => calls.push(args), onPlayingChange() {}, onError: assert.fail });
+  await Promise.resolve();
+  events.onReady();
+  return {
+    calls, seeks, controls,
+    sample(time, nextState = 1) {
+      raw = time;
+      if (nextState !== state) events.onStateChange({ data: state = nextState });
+      tick();
+    },
+  };
+}
+
+test('a late iframe, buffering or a superseded seek cannot flash an old subtitle', async () => {
+  const { calls, seeks, controls, sample } = await fakeYouTube();
+  sample(0, -1);
+  sample(0, 5);
+  sample(10.25);
+  controls.seek(4);
+  sample(10.25);
+  sample(0, 3);
+  controls.seek(7);
+  sample(14);
+  sample(17);
+  sample(17.1);
+  assert.deepEqual(seeks, [14, 17]);
+  assert.deepEqual(calls, [[0.25, false], [4, true], [7, true], [7, true], [17.1 - 10, false]]);
+});
+
+test('replaying a cue from the end does not issue a second seek to the start', async () => {
+  const { seeks, controls, sample, calls } = await fakeYouTube();
+  sample(25, 2);
+  controls.seek(4);
+  controls.play();
+  sample(25, 0);
+  sample(14.25);
+  assert.deepEqual(seeks, [14]);
+  assert.deepEqual(calls, [[15, false], [4, true], [4.25, true]]);
+});
+
+test('iframe jitter near a boundary is ignored but an intentional back seek is not', async () => {
+  const { calls, sample } = await fakeYouTube();
+  sample(12);
+  sample(11.95);
+  sample(0, 3);
+  sample(11.95, 2);
+  sample(10.5);
+  assert.deepEqual(calls, [[2, false], [11.95 - 10, true], [0.5, false]]);
+});
+
+test('a keyframe seek eventually defers to real media time even if it misses the target', async (t) => {
+  const { calls, controls, sample } = await fakeYouTube();
+  let now = 0;
+  t.mock.method(Date, 'now', () => now);
+  controls.seek(7);
+  sample(16);
+  now = 1600;
+  sample(16.25, 2);
+  assert.deepEqual(calls, [[7, true], [6.25, true]]);
+});
+
 test('YouTube ending between polls delivers the final segment time before playback stops', async () => {
   let events;
   const player = loadPlayer('YouTubePlayer', {
