@@ -9,6 +9,17 @@
 @import "./puku.css" layer(components);
 @import "./svg-motion.css" layer(components);
 
+/* Keep the floating chat above the mobile controls and the device inset. */
+@media (width < 48rem) {
+  body:has(.kotoba-mobile-nav) {
+    --mobile-nav-height: calc(4.25rem + env(safe-area-inset-bottom));
+  }
+}
+.kotoba-mobile-nav {
+  height: var(--mobile-nav-height, 4.25rem);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
 /* ---------------------------------------------------------------------------
  * Design tokens — mặc định là chế độ tối, [data-theme="light"] là chế độ sáng.
  * Component chỉ dùng tên ngữ nghĩa (bg-canvas, text-fg, border-line…) nên đổi
