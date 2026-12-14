@@ -115,7 +115,8 @@ function loadPlayer(name, window = {}) {
   return exports[name];
 }
 
-async function fakeYouTube() {
+async function fakeYouTube({ segmentStart = 10, segmentEnd = 25, startSeconds = 0 } = {}) {
+  let vars;
   let events, tick, controls;
   let state = -1;
   let raw = 0;
@@ -125,7 +126,7 @@ async function fakeYouTube() {
     location: { origin: 'https://example.test' },
     setInterval(handler) { tick = handler; return 1; },
     YT: { Player: class {
-      constructor(_, options) { events = options.events; }
+      constructor(_, options) { events = options.events; vars = options.playerVars; }
       getPlayerState() { return state; }
       getCurrentTime() { return raw; }
       seekTo(target) { seeks.push(target); }
@@ -133,12 +134,12 @@ async function fakeYouTube() {
       pauseVideo() {}
     } },
   });
-  player({ segmentStart: 10, segmentEnd: 25, onReady: value => { controls = value; },
+  player({ segmentStart, segmentEnd, startSeconds, onReady: value => { controls = value; },
     onTime: (...args) => calls.push(args), onPlayingChange() {}, onError: assert.fail });
   await Promise.resolve();
   events.onReady();
   return {
-    calls, seeks, controls,
+    calls, seeks, controls, vars,
     sample(time, nextState = 1) {
       raw = time;
       if (nextState !== state) events.onStateChange({ data: state = nextState });
@@ -170,18 +171,85 @@ test('replaying a cue from the end does not issue a second seek to the start', a
   controls.play();
   sample(25, 0);
   sample(14.25);
+  sample(25, 0); // A second delayed end after the first accepted timestamp.
+  sample(14.35);
   assert.deepEqual(seeks, [14]);
-  assert.deepEqual(calls, [[15, false], [4, true], [4.25, true]]);
+  assert.deepEqual(calls, [[15, false], [4, true], [4.25, true], [14.35 - 10, false]]);
 });
 
-test('iframe jitter near a boundary is ignored but an intentional back seek is not', async () => {
+test('Kaiju 6: a brief clock correction cannot reverse #36 to #35 on buffer or pause', async () => {
+  for (const state of [1, 2, 3]) {
+    const { calls, sample } = await fakeYouTube({ segmentStart: 0, segmentEnd: null });
+    sample(132.21);
+    if (state === 3) sample(0, 3);
+    sample(132.15, state === 2 ? 2 : 1);
+    sample(132.24);
+    assert.deepEqual(calls.map(([seconds]) => seconds), [132.21, 132.24]);
+  }
+});
+
+test('confirmed native scrubs work both ways; a single stray sample is not a seek', async () => {
   const { calls, sample } = await fakeYouTube();
   sample(12);
   sample(11.95);
   sample(0, 3);
   sample(11.95, 2);
   sample(10.5);
-  assert.deepEqual(calls, [[2, false], [11.95 - 10, true], [0.5, false]]);
+  sample(10.58);
+  sample(19);
+  sample(19.1);
+  assert.deepEqual(calls, [[2, false], [11.95 - 10, true], [10.58 - 10, true], [19.1 - 10, true]]);
+});
+
+test('late samples on either side of a settled seek cannot flash the old line', async () => {
+  const { calls, controls, sample } = await fakeYouTube({ segmentStart: 0, segmentEnd: null });
+  sample(125.8);
+  controls.seek(130.99);
+  sample(131);
+  sample(125.8);
+  sample(125.8);
+  sample(131.1);
+  controls.seek(125.47);
+  sample(125.5);
+  sample(131.1, 2);
+  sample(131.1, 2);
+  sample(125.58);
+  assert.deepEqual(calls.map(([seconds]) => seconds), [125.8, 130.99, 131, 131.1, 125.47, 125.5, 125.58]);
+});
+
+test('a short explicit backward seek wins over the paused position immediately', async () => {
+  const { calls, controls, sample } = await fakeYouTube({ segmentStart: 0, segmentEnd: null });
+  sample(132.21, 2);
+  controls.seek(132.15);
+  sample(132.21, 2);
+  sample(132.15, 2);
+  assert.deepEqual(calls, [[132.21, false], [132.15, true], [132.15, true]]);
+});
+
+test('a stale zero after buffering cannot rewind a segment; start and replay stay relative', async () => {
+  const { vars, calls, controls, seeks, sample } = await fakeYouTube({ startSeconds: 4 });
+  assert.equal(vars.start, 14);
+  sample(14);
+  sample(0, 3);
+  sample(0);
+  sample(14.1);
+  assert.deepEqual(calls.map(([seconds]) => seconds), [4, 14.1 - 10]);
+  assert.deepEqual(seeks, []);
+  sample(25, 0);
+  controls.play();
+  sample(10);
+  assert.deepEqual(seeks, [10]);
+  assert.equal(calls.at(-1)[0], 0);
+});
+
+test('a late first playing sample does not freeze a cue for the full seek timeout', async (t) => {
+  let now = 0;
+  t.mock.method(Date, 'now', () => now);
+  const { calls, controls, sample } = await fakeYouTube();
+  controls.seek(7);
+  now = 400;
+  sample(17.4);
+  assert.deepEqual(calls, [[7, true], [17.4 - 10, true]]);
 });
 
 test('a keyframe seek eventually defers to real media time even if it misses the target', async (t) => {

@@ -19,7 +19,7 @@ import { ApiError, endpoints, errorMessage, type ApiDictionary } from "../lib/ap
 import { useSession } from "next-auth/react";
 import { createCheckpointWriter } from "../lib/checkpoint-writer";
 import { useAsync } from "../lib/hooks";
-import { createCueClock } from "../lib/cue-timing";
+import { createCueClock, visibleCueRows } from "../lib/cue-timing";
 import { toRomaji } from "../lib/romaji";
 import { cueKey, formatTime, glossText, toEpisode, toTranscript, toWordEntry, wordKey } from "../lib/mappers";
 import { ErrorState, LoginPrompt, isNotFound, isUnauthorized } from "./common";
@@ -169,12 +169,13 @@ const PlayIcon = () => <TvIcons.Play />;
 const HEART_SPARK_ANGLES = [0, 60, 120, 180, 240, 300];
 
 const TranscriptCue = React.memo(function TranscriptCue({
-  item, index, color, active, playing, saved, handlers, highlight, onSeek, sourceLink, onSave, onAsk,
+  item, index, color, active, concurrent, playing, saved, handlers, highlight, onSeek, sourceLink, onSave, onAsk,
 }: {
   item: TranscriptItem;
   index: number;
   color?: string;
   active: boolean;
+  concurrent: boolean;
   playing: boolean;
   saved: boolean;
   handlers: WordHandlers;
@@ -188,7 +189,7 @@ const TranscriptCue = React.memo(function TranscriptCue({
     <div
       data-cue={item.id}
       aria-current={active || undefined}
-      className={`tv-cue${active ? " active" : ""}${color === NONSPEECH_COLOR ? " nonspeech" : ""}`}
+      className={`tv-cue${active || concurrent ? " active" : ""}${color === NONSPEECH_COLOR ? " nonspeech" : ""}`}
     >
       {onSeek ? (
         <button
@@ -255,6 +256,7 @@ type TranscriptProps = {
   transcript: TranscriptItem[];
   episodeId: string;
   activeIndex: number;
+  concurrent?: ReadonlySet<number>;
   playing: boolean;
   savedKeys: ReadonlySet<string>;
   speakerColor: Record<string, string>;
@@ -297,7 +299,7 @@ const TranscriptCues = React.memo(function TranscriptCues(props: TranscriptProps
 });
 
 const TranscriptBlock = React.memo(function TranscriptBlock({
-  start, transcript, episodeId, activeIndex, playing, savedKeys, speakerColor, handlers, highlight, onSeek, externalTime, onSave, onAsk,
+  start, transcript, episodeId, activeIndex, concurrent, playing, savedKeys, speakerColor, handlers, highlight, onSeek, externalTime, onSave, onAsk,
 }: TranscriptProps & { start: number }) {
   return transcript.map((item, index) => (
     <TranscriptCue
@@ -305,6 +307,7 @@ const TranscriptBlock = React.memo(function TranscriptBlock({
       item={item}
       index={start + index}
       active={index === activeIndex}
+      concurrent={concurrent?.has(start + index) ?? false}
       playing={playing && index === activeIndex}
       saved={savedKeys.has(cueKey(episodeId, item.id))}
       color={speakerColor[item.id]}
@@ -441,7 +444,7 @@ const WatchInner: React.FC<{ account?: string; state: AppState; target: WatchTar
   const [playerDuration, setPlayerDuration] = useState(0);
   const [playerError, setPlayerError] = useState<string | null>(null);
   const [activeIdx, setActiveIdx] = useState(-1);
-  const [shownId, setShownId] = useState<string | null>(null);
+  const [visibleRows, setVisibleRows] = useState<number[]>([]);
   const [syncOpen, setSyncOpen] = useState(false);
   const [syncTime, setSyncTime] = useState(initialStartSeconds);
   const [hint, setHint] = useState("");
@@ -458,8 +461,8 @@ const WatchInner: React.FC<{ account?: string; state: AppState; target: WatchTar
   playingRef.current = playing;
   const activeIdxRef = useRef(activeIdx);
   activeIdxRef.current = activeIdx;
-  const shownIdRef = useRef(shownId);
-  shownIdRef.current = shownId;
+  const visibleRowsRef = useRef(visibleRows);
+  visibleRowsRef.current = visibleRows;
   const syncOpenRef = useRef(syncOpen);
   syncOpenRef.current = syncOpen;
 
@@ -498,20 +501,21 @@ const WatchInner: React.FC<{ account?: string; state: AppState; target: WatchTar
     const curSettings = settingsRef.current;
     const autoPause = curSettings.viewMode !== "watch" || curSettings.autoPause === "each";
     const playback = action === "resume" ? "resume" : action === "ended" || playingRef.current;
-    const { index: idx, pause, holding } = sampleCue(list, t, playback, autoPause, curSettings.rate, discontinuity);
+    const sample = sampleCue(list, t, playback, autoPause, curSettings.rate, discontinuity);
+    const { index: idx, pause } = sample;
     if (discontinuity) clearShadow();
     const cue = idx >= 0 ? list[idx] : undefined;
-    // Use the same half-open interval for the subtitle, transcript and sync panel.
     // Keep the last started index for keyboard navigation across silent gaps.
-    const nextShownId = cue && (holding || t < cue.endSeconds) ? cue.id : null;
+    const nextRows = visibleCueRows(list, t, sample);
 
     if (idx !== activeIdxRef.current) {
       activeIdxRef.current = idx;
       setActiveIdx(idx);
     }
-    if (nextShownId !== shownIdRef.current) {
-      shownIdRef.current = nextShownId;
-      setShownId(nextShownId);
+    const prior = visibleRowsRef.current;
+    if (prior.length !== nextRows.length || nextRows.some((index, i) => prior[i] !== index)) {
+      visibleRowsRef.current = nextRows;
+      setVisibleRows(nextRows);
     }
 
     /* Tự dừng cuối câu cho chế độ Đọc / Nói theo / Tự dừng */
@@ -713,8 +717,12 @@ const WatchInner: React.FC<{ account?: string; state: AppState; target: WatchTar
   const [menu, setMenu] = useState<"mode" | "sub" | null>(null);
   const [modal, setModal] = useState<"settings" | "help" | null>(null);
 
-  const shown = shownId ? cueById.get(shownId) : undefined;
-  const visibleIdx = shown ? activeIdx : -1;
+  // Show all simultaneous lines without losing a single focus target for
+  // keyboard navigation, the analysis tab, and screen readers.
+  const visibleIdx = visibleRows.at(-1) ?? -1;
+  const shown = transcript[visibleIdx];
+  const concurrent = useMemo(() => visibleRows.length > 1
+    ? new Set(visibleRows.slice(0, -1)) : undefined, [visibleRows]);
 
   const listRef = useRef<HTMLDivElement>(null);
   const lastUserScroll = useRef(0);
@@ -884,7 +892,7 @@ const WatchInner: React.FC<{ account?: string; state: AppState; target: WatchTar
   );
 
   const subtitle = shown ? (
-    lineFor(shown)
+    visibleRows.map(index => transcript[index] && lineFor(transcript[index]))
   ) : activeIdx < 0 ? (
     <div className="tv-line tv-credit">
       <div className="ja">{title}</div>
@@ -1027,7 +1035,7 @@ const WatchInner: React.FC<{ account?: string; state: AppState; target: WatchTar
             )}
             {overlayActive && shown && (
               <div ref={overlayRef} className="tv-overlay" style={{ visibility: overlayTooTall ? "hidden" : undefined }}>
-                {lineFor(shown)}
+                {subtitle}
               </div>
             )}
           </div>
@@ -1240,6 +1248,7 @@ const WatchInner: React.FC<{ account?: string; state: AppState; target: WatchTar
                   transcript={transcript}
                   episodeId={ep.id}
                   activeIndex={visibleIdx}
+                  concurrent={concurrent}
                   playing={playing}
                   savedKeys={state.savedKeys}
                   speakerColor={speakerColor}
@@ -1261,7 +1270,7 @@ const WatchInner: React.FC<{ account?: string; state: AppState; target: WatchTar
               {analysis ? (
                 <AnalysisPanel
                   item={analysis}
-                  index={Math.max(0, activeIdx)}
+                  index={Math.max(0, visibleIdx)}
                   total={transcript.length}
                   color={speakerColor[analysis.id]}
                   handlers={handlers}
