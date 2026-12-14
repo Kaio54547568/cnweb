@@ -54,3 +54,7 @@ pnpm test
 ## Dữ liệu và ghi công
 
 Kotoba là dự án nhóm, lấy cảm hứng từ Akaiwa. Các phần tích hợp từ HackKanji và transcript-video được ghi trong ADR ở trên. Dữ liệu **JMdict** và **KANJIDIC2** đến từ [EDRDG và theo giấy phép của EDRDG](https://www.edrdg.org/edrdg/licence.html). Video nhúng, phụ đề hoặc dữ liệu đề thi của bên thứ ba có thể có quyền sử dụng riêng; không mặc định được phân phối lại vì repo công khai.
+
+## Giấy phép
+
+Mã nguồn Kotoba do nhóm có quyền cấp phép được phát hành theo [MIT](LICENSE). Xem [phạm vi và ghi công bên thứ ba](THIRD_PARTY_NOTICES.md). MIT không tự động áp dụng cho từ điển, video, phụ đề, đề thi hoặc thành phần có điều khoản riêng.
