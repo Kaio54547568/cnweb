@@ -1,3 +1,8 @@
+/* Keep the floating launcher off the fixed submit/timer controls during a paper. */
+@media (width < 64rem) {
+  body:has(.jlpt-session-dock) .puku-launcher { display: none; }
+}
+
 .puku-dock {
   position: fixed;
   z-index: 70;

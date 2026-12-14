@@ -16,6 +16,7 @@ export interface ApiOptions {
   body?: unknown;
   signal?: AbortSignal;
   cache?: RequestCache;
+  checkpointAccount?: string;
 }
 
 export async function api<T>(path: string, options: ApiOptions = {}): Promise<T> {
@@ -24,7 +25,11 @@ export async function api<T>(path: string, options: ApiOptions = {}): Promise<T>
   try {
     response = await fetch("/api/v1" + path, {
       method,
-      headers: options.body === undefined ? undefined : { "Content-Type": "application/json" },
+      headers: options.body === undefined ? undefined : {
+        "Content-Type": "application/json",
+        ...(options.checkpointAccount ? { "X-Checkpoint-Account": options.checkpointAccount } : {}),
+      },
+      keepalive: Boolean(options.checkpointAccount),
       body: options.body === undefined ? undefined : JSON.stringify(options.body),
       cache: options.cache ?? "no-store",
       credentials: "same-origin",
@@ -499,8 +504,8 @@ export const endpoints = {
   },
   checkpoint: (episodeId: string, signal?: AbortSignal) =>
     api<{ checkpoint: { positionMs: number } | null }>("/learning/checkpoints/" + episodeId, { signal }),
-  saveCheckpoint: (episodeId: string, positionMs: number) =>
-    api<unknown>("/learning/checkpoints/" + episodeId, { method: "PUT", body: { positionMs } }),
+  saveCheckpoint: (episodeId: string, positionMs: number, checkpointAccount: string) =>
+    api<unknown>("/learning/checkpoints/" + episodeId, { method: "PUT", body: { positionMs }, checkpointAccount }),
 
   /* Ôn tập (flashcard SM-2) */
   decks: (signal?: AbortSignal) =>

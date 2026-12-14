@@ -267,6 +267,8 @@ const StarterPreview: React.FC<{ deck: ApiStarterDeck; state: AppState; wrapper:
 
 /* ------------------------------------------------------------------ Chi tiết bộ thẻ */
 
+const cardsPerPage = 40;
+
 const DeckDetail: React.FC<{ id: string; state: AppState; wrapper: string; go: (view: View) => void }> = ({
   id,
   state,
@@ -276,6 +278,8 @@ const DeckDetail: React.FC<{ id: string; state: AppState; wrapper: string; go: (
   const detail = useAsync((signal) => endpoints.deck(id, signal), [id]);
   const now = useClock();
   const [query, setQuery] = useState("");
+  const [page, setPage] = useState(1);
+  const listHeader = React.useRef<HTMLDivElement>(null);
   const [editing, setEditing] = useState(false);
   const [cardForm, setCardForm] = useState<ApiCard | "new" | null>(null);
   const [deleting, setDeleting] = useState<ApiCard | "deck" | null>(null);
@@ -292,6 +296,16 @@ const DeckDetail: React.FC<{ id: string; state: AppState; wrapper: string; go: (
       `${card.word} ${card.reading} ${card.meaning}`.toLowerCase().includes(q),
     );
   }, [deck, query]);
+
+  // Only page the rendered list. Search and the review queue must see the entire deck.
+  const pages = Math.max(1, Math.ceil(filtered.length / cardsPerPage));
+  const currentPage = Math.min(page, pages);
+  const visible = filtered.slice((currentPage - 1) * cardsPerPage, currentPage * cardsPerPage);
+  const changePage = (next: number) => {
+    setPage(next);
+    listHeader.current?.scrollIntoView({ block: "start" });
+    listHeader.current?.focus({ preventScroll: true });
+  };
 
   if (detail.error) {
     return (
@@ -390,10 +404,10 @@ const DeckDetail: React.FC<{ id: string; state: AppState; wrapper: string; go: (
         </div>
       </Panel>
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div ref={listHeader} tabIndex={-1} className="scroll-mt-24 flex flex-wrap items-center justify-between gap-3">
         <SectionTitle>Các thẻ</SectionTitle>
         <div className="w-full sm:w-72">
-          <SearchField value={query} onChange={setQuery} placeholder="Tìm thẻ…" />
+          <SearchField value={query} onChange={(value) => { setQuery(value); setPage(1); }} placeholder="Tìm thẻ…" />
         </div>
       </div>
 
@@ -408,7 +422,7 @@ const DeckDetail: React.FC<{ id: string; state: AppState; wrapper: string; go: (
         <EmptyState title="Không tìm thấy thẻ" description="Thử từ khóa khác." />
       ) : (
         <Panel className="divide-y divide-line">
-          {filtered.map((card) => {
+          {visible.map((card) => {
             const isDue = now > 0 && new Date(card.dueAt).getTime() <= now;
             return (
               <div key={card.id} className="flex flex-wrap items-center justify-between gap-4 p-5">
@@ -445,6 +459,18 @@ const DeckDetail: React.FC<{ id: string; state: AppState; wrapper: string; go: (
             );
           })}
         </Panel>
+      )}
+
+      {pages > 1 && (
+        <nav aria-label="Phân trang thẻ" className="flex flex-wrap items-center justify-center gap-3">
+          <Button variant="secondary" disabled={currentPage === 1} onClick={() => changePage(currentPage - 1)}>
+            Trước
+          </Button>
+          <span className="text-sm text-muted" aria-live="polite">Trang {currentPage}/{pages}</span>
+          <Button variant="secondary" disabled={currentPage === pages} onClick={() => changePage(currentPage + 1)}>
+            Sau
+          </Button>
+        </nav>
       )}
 
       <div>
@@ -780,12 +806,12 @@ const ReviewSession: React.FC<{ cards: ApiCard[]; state: AppState; wrapper: stri
           className="relative z-10 block w-full text-center cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus rounded-[28px]"
         >
           <span
-            className={`kotoba-flashcard-inner block ${flipped ? "is-flipped" : ""} ${
+            className={`kotoba-flashcard-inner grid ${flipped ? "is-flipped" : ""} ${
               exitDir === "left" ? "is-exit-left" : exitDir === "right" ? "is-exit-right" : ""
             }`}
           >
             {/* Mặt trước */}
-            <span className="kotoba-flashcard-face kotoba-glass kotoba-glass-elevated kotoba-genko-paper rounded-[28px] p-8 flex flex-col items-center justify-center gap-5">
+            <span className="kotoba-flashcard-face kotoba-glass kotoba-glass-elevated kotoba-genko-paper rounded-[28px] p-4 sm:p-8 flex flex-col items-center justify-center gap-5">
               <span className="text-xs font-semibold uppercase tracking-widest text-muted">Mặt trước</span>
               <span lang="ja" className="font-jp text-4xl sm:text-6xl font-semibold text-fg break-words">
                 {card.word}
@@ -796,7 +822,7 @@ const ReviewSession: React.FC<{ cards: ApiCard[]; state: AppState; wrapper: stri
             </span>
 
             {/* Mặt sau */}
-            <span className="kotoba-flashcard-face kotoba-flashcard-back kotoba-glass kotoba-glass-elevated kotoba-genko-paper rounded-[28px] p-8 flex flex-col items-center justify-center gap-4 border-brand/30">
+            <span className="kotoba-flashcard-face kotoba-flashcard-back kotoba-glass kotoba-glass-elevated kotoba-genko-paper rounded-[28px] p-4 sm:p-8 flex flex-col items-center justify-center gap-4 border-brand/30">
               <span className="text-xs font-semibold uppercase tracking-widest text-brand-ink">Đáp án</span>
               <span lang="ja" className="font-jp text-3xl sm:text-5xl font-semibold text-fg break-words">
                 {card.word}

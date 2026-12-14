@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ArrowLeft, MessageCircle } from "lucide-react";
 import {
@@ -16,6 +16,8 @@ import { PlayerControls, YouTubePlayer, preloadYouTubeApi } from "../components/
 import { LicensedMediaPlayer } from "../components/LicensedMediaPlayer";
 import type { RubySegment, TranscriptItem } from "../data/mockData";
 import { ApiError, endpoints, errorMessage, type ApiDictionary } from "../lib/api";
+import { useSession } from "next-auth/react";
+import { createCheckpointWriter } from "../lib/checkpoint-writer";
 import { useAsync } from "../lib/hooks";
 import { toRomaji } from "../lib/romaji";
 import { cueKey, formatTime, glossText, toEpisode, toTranscript, toWordEntry, wordKey } from "../lib/mappers";
@@ -336,6 +338,8 @@ type Popup =
   | null;
 
 export const WatchScreen: React.FC<{ state: AppState; isMobile: boolean }> = ({ state, isMobile }) => {
+  const { data: session } = useSession();
+  const account = state.isLoggedIn ? session?.accountId : undefined;
   const target = state.watch;
   if (!target) {
     return (
@@ -349,10 +353,11 @@ export const WatchScreen: React.FC<{ state: AppState; isMobile: boolean }> = ({ 
       </div>
     );
   }
-  return <WatchInner key={target.nonce} state={state} target={target} isMobile={isMobile} />;
+  return <WatchInner key={JSON.stringify([target.nonce, account])} account={account} state={state} target={target} isMobile={isMobile} />;
 };
 
-const WatchInner: React.FC<{ state: AppState; target: WatchTarget; isMobile: boolean }> = ({
+const WatchInner: React.FC<{ account?: string; state: AppState; target: WatchTarget; isMobile: boolean }> = ({
+  account,
   state,
   target,
   isMobile,
@@ -617,29 +622,39 @@ const WatchInner: React.FC<{ state: AppState; target: WatchTarget; isMobile: boo
     [ep.id, openPuku],
   );
 
-  /* ---- Lưu vị trí xem ~15 giây một lần, khi tạm dừng và khi rời trang ---- */
-  const saveCheckpoint = useCallback((): Promise<void> => {
-    if (!isLoggedIn || timeRef.current < 1) return Promise.resolve();
-    return endpoints
-      .saveCheckpoint(ep.id, Math.round(timeRef.current * 1000))
-      .then(() => undefined, () => undefined);
-  }, [ep.id, isLoggedIn]);
+  /* ---- Lưu vị trí xem: gộp các lần tự dừng ngắn, ghi ngay khi rời màn hình ---- */
+  const writer = useMemo(() => account
+    ? createCheckpointWriter((ms) => endpoints.saveCheckpoint(ep.id, ms, account))
+    : null, [account, ep.id]);
+  const started = useRef(false);
   useEffect(() => {
-    if (!isLoggedIn || !playing) return;
-    const id = window.setInterval(saveCheckpoint, 15_000);
-    return () => window.clearInterval(id);
-  }, [isLoggedIn, playing, saveCheckpoint]);
+    if (!writer) return;
+    if (playing) {
+      started.current = true;
+      return;
+    }
+    // A paused mount (including Strict Mode) is not evidence of playback.
+    if (!started.current) return;
+    const id = window.setTimeout(() => void writer.save(timeRef.current), 1_200);
+    return () => window.clearTimeout(id);
+  }, [playing, writer]);
   useEffect(() => {
-    if (!playing) saveCheckpoint();
-  }, [playing, saveCheckpoint]);
-  const unmountSaveRef = useRef({ saveCheckpoint, refreshCheckpoints });
-  unmountSaveRef.current = { saveCheckpoint, refreshCheckpoints };
-  useEffect(
-    () => () => {
-      void unmountSaveRef.current.saveCheckpoint().then(() => unmountSaveRef.current.refreshCheckpoints());
-    },
-    [],
-  );
+    if (!writer) return;
+    const flush = () => started.current ? writer.save(timeRef.current) : undefined;
+    // Keep the cadence across short shadow/replay pauses.
+    const id = window.setInterval(() => {
+      if (playingRef.current) void flush();
+    }, 15_000);
+    window.addEventListener("pagehide", flush);
+    return () => {
+      window.clearInterval(id);
+      window.removeEventListener("pagehide", flush);
+      if (!started.current) return;
+      void Promise.resolve(flush()).then(() => {
+        if (writer.hasSaved()) refreshCheckpoints();
+      });
+    };
+  }, [writer, refreshCheckpoints]);
 
   /* ---- Tra từ: hộp nổi cạnh từ ---- */
   const [popup, setPopup] = useState<Popup>(null);
@@ -804,6 +819,30 @@ const WatchInner: React.FC<{ state: AppState; target: WatchTarget; isMobile: boo
   const channelName = detail.data?.channelName;
   const credit = [channelName, seriesTitle, level].filter(Boolean).join(" · ");
 
+  const episodes = useMemo(
+    () =>
+      siblings.data?.episodes.filter((item) => !item.videoStatus || item.videoStatus === "VIDEO_PLAYABLE") ?? [],
+    [siblings.data],
+  );
+
+  // Keep measuring the original overlay even while a long cue is displayed below
+  // the player. Returning to a shorter cue must restore the saved display mode.
+  const overlayRef = useRef<HTMLDivElement>(null);
+  const [overlayTooTall, setOverlayTooTall] = useState(false);
+  const overlayActive = !detail.error && S.subMode === "overlay" && !!shown;
+  useLayoutEffect(() => {
+    const overlay = overlayRef.current;
+    const player = overlay?.parentElement;
+    if (!overlay || !player) return;
+    const measure = () => setOverlayTooTall(overlay.offsetTop < 0);
+    const observer = new ResizeObserver(measure);
+    observer.observe(player);
+    observer.observe(overlay);
+    measure();
+    return () => observer.disconnect();
+  }, [overlayActive]);
+  const showSubtitleBox = S.subMode === "box" || (overlayActive && overlayTooTall);
+
   if (detail.error) {
     return (
       <div className="tv p-6 max-w-[1280px] mx-auto flex flex-col gap-4">
@@ -886,11 +925,6 @@ const WatchInner: React.FC<{ state: AppState; target: WatchTarget; isMobile: boo
     </div>
   );
 
-  const episodes = useMemo(
-    () =>
-      siblings.data?.episodes.filter((item) => !item.videoStatus || item.videoStatus === "VIDEO_PLAYABLE") ?? [],
-    [siblings.data],
-  );
   const episodeCount = seriesSlug ? episodes.length || 1 : 1;
   const analysis = active ?? transcript[0];
   const hasPlayablePlayer = Boolean(youtubeId) || licensedPlayable;
@@ -1019,7 +1053,11 @@ const WatchInner: React.FC<{ state: AppState; target: WatchTarget; isMobile: boo
                 )}
               </p>
             )}
-            {S.subMode === "overlay" && shown && <div className="tv-overlay">{lineFor(shown)}</div>}
+            {overlayActive && shown && (
+              <div ref={overlayRef} className="tv-overlay" style={{ visibility: overlayTooTall ? "hidden" : undefined }}>
+                {lineFor(shown)}
+              </div>
+            )}
           </div>
 
           {externalMedia && licensedPlayable && (
@@ -1038,12 +1076,12 @@ const WatchInner: React.FC<{ state: AppState; target: WatchTarget; isMobile: boo
             </p>
           )}
 
-          {(S.subMode === "box" || hint) && (
+          {(showSubtitleBox || hint) && (
             <div className="tv-subbox">
               {detail.loading ? (
                 <Skeleton className="h-16 w-2/3" />
               ) : transcript.length ? (
-                S.subMode === "box" && subtitle
+                showSubtitleBox && subtitle
               ) : (
                 <p className="text-base text-muted">Tập này chưa có phụ đề.</p>
               )}
@@ -1487,12 +1525,24 @@ const WordPopup: React.FC<{
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const { rect } = popup;
-    const w = el.offsetWidth;
-    const h = el.offsetHeight;
-    const left = Math.max(8, Math.min(rect.left + rect.width / 2 - w / 2, window.innerWidth - w - 8));
-    const top = rect.bottom + h + 12 > window.innerHeight ? Math.max(8, rect.top - h - 6) : rect.bottom + 6;
-    setPos({ left, top });
+    const position = () => {
+      const { rect } = popup;
+      const w = el.offsetWidth;
+      const h = el.offsetHeight;
+      const left = Math.max(8, Math.min(rect.left + rect.width / 2 - w / 2, window.innerWidth - w - 8));
+      const below = rect.bottom + 6;
+      const preferred = below + h + 8 > window.innerHeight ? rect.top - h - 6 : below;
+      const top = Math.max(8, Math.min(preferred, window.innerHeight - h - 8));
+      setPos({ left, top });
+    };
+    const observer = new ResizeObserver(position);
+    observer.observe(el);
+    window.addEventListener("resize", position);
+    position();
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", position);
+    };
   }, [popup]);
 
   const first = popup.data ? popup.data.entries[0] ?? popup.data.kanji[0] : undefined;
@@ -1580,7 +1630,7 @@ const SyncPopup: React.FC<{
     return () => document.removeEventListener("click", close);
   }, [onClose]);
   return (
-    <div className="tv-pop tv-sync" style={{ top: 136, right: 28 }} role="dialog" aria-label="Trạng thái đồng bộ">
+    <div className="tv-pop tv-sync" role="dialog" aria-label="Trạng thái đồng bộ">
       <div className="state">
         <i style={{ background: color }} />
         {text}

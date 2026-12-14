@@ -1124,6 +1124,25 @@ export const Thumb: React.FC<{
   );
 };
 
+// Ignore quick flyovers. Clicking still loads the destination immediately.
+function useHoverPrefetch(key: string | undefined, prefetch: () => void) {
+  const timer = useRef<number | undefined>(undefined);
+  function cancel() {
+    window.clearTimeout(timer.current);
+    timer.current = undefined;
+  }
+  useEffect(() => cancel, [key]);
+  return {
+    onMouseEnter() {
+      const connection = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
+      if (!key || connection?.saveData) return;
+      cancel();
+      timer.current = window.setTimeout(prefetch, 200);
+    },
+    onMouseLeave: cancel,
+  };
+}
+
 /* ============================================================================
  * 15. ContentCard - Thẻ Series tỷ lệ 16:9 chuẩn (cảm hứng lưới Akaiwa)
  * ========================================================================== */
@@ -1135,14 +1154,15 @@ export const ContentCard: React.FC<{
   onWatch: (series: SeriesItem) => void;
   showAnnotation?: boolean;
 }> = React.memo(({ series, saved = false, onToggleSave, onWatch, showAnnotation = false }) => {
+  const hover = useHoverPrefetch(series.slug, () => {
+    if (series.slug) endpoints.prefetchSeriesDetail(series.slug);
+  });
   const started = series.progressPercent > 0;
   return (
     <GlassPanel
       variant="surface"
       radius={20}
-      onMouseEnter={() => {
-        if (series.slug) endpoints.prefetchSeriesDetail(series.slug);
-      }}
+      {...hover}
       className="group overflow-hidden flex-col transition-transform duration-200 hover:-translate-y-0.5 hover:border-[var(--glass-selected-border)]"
     >
       <button
@@ -1266,6 +1286,10 @@ export const EpisodeRow: React.FC<{
   onToggleSave,
   showAnnotation = false,
 }) => {
+  const hover = useHoverPrefetch(episode.id, () => {
+    endpoints.prefetchEpisode(episode.id);
+    preloadWatch();
+  });
   const done = episode.progressPercent >= 100;
   const inProgress = episode.lastWatchedSecond > 0 && !done;
   const resumeLabel = `${String(Math.floor(episode.lastWatchedSecond / 60)).padStart(2, "0")}:${String(
@@ -1275,10 +1299,7 @@ export const EpisodeRow: React.FC<{
     <GlassPanel
       variant={active ? "elevated" : "surface"}
       radius={18}
-      onMouseEnter={() => {
-        endpoints.prefetchEpisode(episode.id);
-        preloadWatch();
-      }}
+      {...hover}
       className={`p-3.5 transition-colors flex-col sm:flex-row sm:items-center justify-between gap-3 ${
         active ? "ring-1 ring-brand" : "hover:border-[var(--glass-selected-border)]"
       }`}

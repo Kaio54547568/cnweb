@@ -124,6 +124,13 @@ async function proxy(request: Request, context: { params: Promise<{ path: string
     return problem(401, 'UNAUTHENTICATED', 'Authentication required');
   }
 
+  // A queued checkpoint can outlive the session that created it. The cookie
+  // remains authoritative; older clients without the precondition still work.
+  const expected = request.headers.get('x-checkpoint-account');
+  if (method === 'PUT' && checkpoint.test(pathname) && expected !== null && expected !== accountId) {
+    return problem(409, 'SESSION_CHANGED', 'Checkpoint belongs to another session');
+  }
+
   // Cache public catalog endpoints (and guest-accessible SAMPLE episode details).
   const search = new URL(request.url).search;
   const cachePublicCatalog = method === 'GET' && (

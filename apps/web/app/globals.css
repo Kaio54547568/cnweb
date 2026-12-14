@@ -486,6 +486,7 @@
 
   .kotoba-flashcard-inner {
     position: relative;
+    grid-template-columns: minmax(0, 1fr);
     width: 100%;
     min-height: 320px;
     transform-style: preserve-3d;
@@ -508,9 +509,11 @@
     transition: transform 210ms cubic-bezier(0.4, 0, 1, 1), opacity 190ms ease-out;
   }
 
+  /* Stack both faces in flow so even the hidden side contributes its full height. */
   .kotoba-flashcard-face {
-    position: absolute;
-    inset: 0;
+    grid-area: 1 / 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
     backface-visibility: hidden;
     -webkit-backface-visibility: hidden;
   }

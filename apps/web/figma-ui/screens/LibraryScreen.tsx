@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { SlidersHorizontal } from "lucide-react";
+import { ChevronDown, SlidersHorizontal } from "lucide-react";
 import { GlassSelect, GlassTabs } from "@/components/liquid-glass";
 import { Button, ContentCard, EmptyState, EpisodeRow, FilterChip } from "../components/DesignSystem";
 import { GlassPanel } from "../components/GlassPanel";
@@ -11,6 +11,8 @@ import { useAsync, useDebounced } from "../lib/hooks";
 import { toEpisode, toSeries } from "../lib/mappers";
 import { ErrorState, GridSkeleton } from "./common";
 
+const SERIES_PAGE_SIZE = 8;
+const NO_EPISODES: ApiEpisode[] = [];
 const LEVELS = ["ALL", "N5", "N4", "N3", "N2", "N1"] as const;
 const ALL_VALUE = "__ALL__";
 const NARRATIVES = { SERIALIZED: "Cốt truyện liên tục", EPISODIC: "Tập độc lập", MIXED: "Kết hợp" };
@@ -22,17 +24,29 @@ const RELEASE = {
   VIDEO_UNAVAILABLE: "Chưa có tập khả dụng",
 };
 
-export const LibraryScreen: React.FC<{ state: AppState; isMobile: boolean }> = ({ state, isMobile }) => {
-  const query = useDebounced(state.searchQuery.trim(), 300);
+// Keep filter choices when switching to the player without keeping requests or rows mounted.
+export function useLibraryControls() {
+  const [filters, setFilters] = useState(EMPTY_FILTERS);
+  const [release, setRelease] = useState("");
+  const [playableOnly, setPlayableOnly] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  return { filters, setFilters, release, setRelease, playableOnly, setPlayableOnly, expanded, setExpanded };
+}
+
+export const LibraryScreen: React.FC<{
+  state: AppState;
+  isMobile: boolean;
+  controls: ReturnType<typeof useLibraryControls>;
+}> = ({ state, isMobile, controls }) => {
+  const { filters, setFilters, release, setRelease, playableOnly, setPlayableOnly, expanded, setExpanded } = controls;
+  const rawQuery = state.searchQuery.trim();
+  const query = useDebounced(rawQuery, 300);
+  const typing = query !== rawQuery;
   const level = state.levelFilter;
   const activeSeriesSlug = state.seriesFilter;
 
   const series = useAsync((signal) => endpoints.series(signal), []);
   const options = useAsync((signal) => endpoints.filters(signal), []);
-  const [filters, setFilters] = useState(EMPTY_FILTERS);
-  const [release, setRelease] = useState("");
-  const [playableOnly, setPlayableOnly] = useState(false);
-
   const playableSeries = useMemo(
     () => (series.data ?? []).filter((item) => item.episodeCount > 0 || Boolean(item.youtubePlaylistId)),
     [series.data],
@@ -60,17 +74,23 @@ export const LibraryScreen: React.FC<{ state: AppState; isMobile: boolean }> = (
   /* ---- Danh sách tập chung (lọc theo bộ lọc, không bị đổi khi mở pop-up series) ---- */
   const paramsKey = JSON.stringify([query, level, filters, playableOnly]);
   const [pageState, setPageState] = useState({ key: "", page: 1 });
-  const page = pageState.key === paramsKey ? pageState.page : 1;
-  const [items, setItems] = useState<ApiEpisode[]>([]);
-  const [hasMore, setHasMore] = useState(false);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<unknown>(null);
+  // Reset even when returning to a previously paginated key (A → B → A).
+  if (pageState.key !== paramsKey) setPageState({ key: paramsKey, page: 1 });
+  const page = pageState.page;
+  const [result, setResult] = useState<{
+    key: string; page: number; items: ApiEpisode[]; hasMore: boolean;
+  }>();
+  const [failure, setFailure] = useState<{ key: string; page: number; error: unknown }>();
   const [tick, setTick] = useState(0);
+  const current = !typing && result?.key === paramsKey ? result : undefined;
+  const items = current?.items ?? NO_EPISODES;
+  const hasMore = current?.hasMore ?? false;
+  const error = !typing && failure?.key === paramsKey && failure.page === page ? failure.error : null;
+  const loading = !error && current?.page !== page;
 
   useEffect(() => {
     const controller = new AbortController();
-    setLoading(true);
-    setError(null);
+    setFailure(undefined);
     const params = new URLSearchParams({ page: String(page), includeStatus: playableOnly ? "0" : "1" });
     if (query) params.set("q", query);
     if (level !== "ALL") params.set("level", level);
@@ -81,14 +101,13 @@ export const LibraryScreen: React.FC<{ state: AppState; isMobile: boolean }> = (
       .episodes(params, controller.signal)
       .then((result) => {
         if (controller.signal.aborted) return;
-        setItems((previous) => (page === 1 ? result.episodes : [...previous, ...result.episodes]));
-        setHasMore(result.hasMore);
-        setLoading(false);
+        setResult((prev) => ({
+          key: paramsKey, page, hasMore: result.hasMore,
+          items: page > 1 && prev?.key === paramsKey ? [...prev.items, ...result.episodes] : result.episodes,
+        }));
       })
       .catch((err) => {
-        if (controller.signal.aborted) return;
-        setError(err);
-        setLoading(false);
+        if (!controller.signal.aborted) setFailure({ key: paramsKey, page, error: err });
       });
     return () => controller.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -101,7 +120,7 @@ export const LibraryScreen: React.FC<{ state: AppState; isMobile: boolean }> = (
   );
 
   const filteredSeries = useMemo(() => {
-    const needle = query.toLowerCase();
+    const needle = rawQuery.toLowerCase();
     return playableSeries
       .filter((item) => {
         const matchLevel = level === "ALL" || item.level === level || (item.animeJlpt ?? []).includes(level);
@@ -129,12 +148,16 @@ export const LibraryScreen: React.FC<{ state: AppState; isMobile: boolean }> = (
           Number(Boolean(right.animeNarrative)) - Number(Boolean(left.animeNarrative)) ||
           (left.animeNarrative && right.animeNarrative ? right.episodeCount - left.episodeCount : 0),
       );
-  }, [playableSeries, query, level, filters, playableOnly, release]);
+  }, [playableSeries, rawQuery, level, filters, playableOnly, release]);
+
+  const seriesKey = JSON.stringify([rawQuery, level, filters, playableOnly, release]);
+  const [visible, setVisible] = useState({ key: seriesKey, count: SERIES_PAGE_SIZE });
+  const limit = visible.key === seriesKey ? visible.count : SERIES_PAGE_SIZE;
 
   const selectedSeries = activeSeriesSlug ? seriesMap.get(activeSeriesSlug) : undefined;
   const activeDropdownCount =
     Object.values(filters).filter(Boolean).length + (release ? 1 : 0);
-  const hasFilter = level !== "ALL" || query !== "" || playableOnly || activeDropdownCount > 0;
+  const hasFilter = level !== "ALL" || rawQuery !== "" || playableOnly || activeDropdownCount > 0;
 
   const clearFilters = useCallback(() => {
     state.setLevelFilter("ALL");
@@ -203,9 +226,9 @@ export const LibraryScreen: React.FC<{ state: AppState; isMobile: boolean }> = (
     <div className={`${containerPad} ${isMobile ? "gap-5" : "gap-6"} flex flex-col w-full max-w-[1280px] mx-auto`}>
       <header className="flex flex-col gap-1.5">
         <h1 className="md-headline-medium md-em text-ink">Kho nội dung</h1>
-        <p className="text-base font-medium text-muted" aria-live="polite">
-          {query
-            ? `${filteredSeries.length} series và ${episodes.length}${hasMore ? "+" : ""} tập cho “${query}”`
+        <p className="text-base font-medium text-muted [overflow-wrap:anywhere]" aria-live="polite">
+          {rawQuery && loading && !episodes.length ? "Đang tìm tập…" : rawQuery
+            ? `${filteredSeries.length} series và ${episodes.length}${hasMore ? "+" : ""} tập cho “${rawQuery}”`
             : "Video Nhật – Việt có phụ đề đồng bộ, furigana và tra từ"}
         </p>
       </header>
@@ -237,7 +260,14 @@ export const LibraryScreen: React.FC<{ state: AppState; isMobile: boolean }> = (
       {/* ---- Bộ lọc chi tiết theo style Liquid Glass ---- */}
       <GlassPanel variant="surface" radius={22} className="p-4 flex-col gap-3">
         <div className="flex items-center justify-between gap-2 flex-wrap">
-          <span className="inline-flex items-center gap-2 text-sm font-bold uppercase tracking-wider text-ink">
+          <button
+            type="button"
+            aria-expanded={!isMobile || expanded}
+            aria-controls="library-filters"
+            disabled={!isMobile}
+            onClick={() => setExpanded((open) => !open)}
+            className="inline-flex items-center gap-2 min-h-11 md:min-h-0 text-sm font-bold uppercase tracking-wider text-ink"
+          >
             <SlidersHorizontal className="w-4 h-4 text-focus" aria-hidden="true" />
             Bộ lọc chi tiết
             {activeDropdownCount > 0 && (
@@ -248,7 +278,8 @@ export const LibraryScreen: React.FC<{ state: AppState; isMobile: boolean }> = (
                 {activeDropdownCount}
               </span>
             )}
-          </span>
+            {isMobile && <ChevronDown className={expanded ? "rotate-180" : ""} size={16} aria-hidden />}
+          </button>
           {activeDropdownCount > 0 && (
             <Button
               size="sm"
@@ -263,7 +294,10 @@ export const LibraryScreen: React.FC<{ state: AppState; isMobile: boolean }> = (
           )}
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3">
+        <div
+          id="library-filters"
+          className={isMobile && !expanded ? "hidden" : "grid grid-cols-[repeat(auto-fit,minmax(min(100%,11rem),1fr))] gap-3"}
+        >
           {filterSelects.map(([key, label, choices]) => (
             <GlassSelect
               key={key}
@@ -296,14 +330,22 @@ export const LibraryScreen: React.FC<{ state: AppState; isMobile: boolean }> = (
 
       {/* ---- Series (bấm vào series mở pop-up danh sách tập) ---- */}
       <section className="flex flex-col gap-3" aria-labelledby="series-heading">
-        <div className="flex items-baseline justify-between gap-2">
+        <div className="flex items-baseline justify-between flex-wrap gap-2">
           <h2 id="series-heading" className="md-title-large md-em text-ink">
             Series
           </h2>
           {!series.loading && (
-            <span className="text-xs font-medium text-muted">
-              Bấm vào một series để mở danh sách tập
-            </span>
+            <button
+              type="button"
+              className="min-h-11 text-sm font-semibold text-focus underline"
+              onClick={() => {
+                const heading = document.getElementById("episodes-title");
+                heading?.focus({ preventScroll: true });
+                heading?.scrollIntoView({ block: "start" });
+              }}
+            >
+              Đến danh sách tập ↓
+            </button>
           )}
         </div>
         {series.loading ? (
@@ -320,7 +362,7 @@ export const LibraryScreen: React.FC<{ state: AppState; isMobile: boolean }> = (
           />
         ) : (
           <div className={`grid gap-4 ${isMobile ? "grid-cols-1" : "grid-cols-1 md:grid-cols-2 xl:grid-cols-4"}`}>
-            {filteredSeries.map((item, idx) => (
+            {filteredSeries.slice(0, limit).map((item, idx) => (
               <article
                 key={item.id}
                 className="cv-card kotoba-stagger-item flex flex-col gap-2"
@@ -347,12 +389,20 @@ export const LibraryScreen: React.FC<{ state: AppState; isMobile: boolean }> = (
             ))}
           </div>
         )}
+        {!series.loading && !series.error && limit < filteredSeries.length && (
+          <Button
+            variant="secondary"
+            onClick={() => setVisible({ key: seriesKey, count: limit + SERIES_PAGE_SIZE })}
+          >
+            Xem thêm series ({limit}/{filteredSeries.length})
+          </Button>
+        )}
       </section>
 
       {/* ---- Danh sách tập tổng hợp ---- */}
-      <section className="flex flex-col gap-3 pt-2" aria-labelledby="episodes-title">
+      <section className="flex flex-col gap-3 pt-2" aria-labelledby="episodes-title" aria-busy={loading}>
         <div className="flex items-center justify-between gap-3 flex-wrap">
-          <h2 id="episodes-title" className="md-title-large md-em text-ink">
+          <h2 id="episodes-title" tabIndex={-1} className="scroll-mt-24 md-title-large md-em text-ink">
             {hasFilter ? "Kết quả tập phim" : "Tất cả tập"}
           </h2>
           <div className="flex flex-wrap gap-2" aria-label="Lọc khả năng phát">
