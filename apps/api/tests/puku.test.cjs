@@ -87,8 +87,8 @@ const { readableEpisodes } = require('../dist/catalog/access.js');
 const search = (text) => ({ messages: [{ role: 'user', text }] });
 const screenshot = 'Tôi muốn tìm một bộ anime, khung cảnh đẹp và nhiều cơ hội để thực hành shading hãy rcmp cho tôi xem bộ nào';
 const video = {
-  title: 'かためのプリン／ホットケーキ', youtubeId: 'pbQQAwSQUX4', episodeNumber: 1, startSeconds: 0,
-  endSeconds: null, series: { slug: 'chiikawa', title: 'ちいかわ', genre: 'Đời thường', description: '' },
+  title: '第1話〜第5話「だからそーじゃなくてっ」ほか', youtubeId: '4NB_z3N9ZrA', episodeNumber: 1, startSeconds: 0,
+  endSeconds: null, series: { slug: 'atashinchi', title: 'あたしンち', genre: 'Đời thường', description: '' },
   published: { _count: { lines: 2 } }, durationMs: 60000,
 };
 
@@ -134,9 +134,9 @@ test('Puku suggests a playable anime for shadowing, even if Gemini only gives na
   assert.deepEqual(query.select.published.where, { approvedAt: { not: null } });
   assert.equal(gemini.mock.callCount(), 1);
   const body = gemini.mock.calls[0].arguments[1].body;
-  assert.match(body, /pudding/);
-  assert.doesNotMatch(body, /private-account-id|pbQQAwSQUX4|Conan|animeEvidence|youtubeId/);
-  assert.match(answer, /Chiikawa/);
+  assert.match(body, /Tachibana/);
+  assert.doesNotMatch(body, /private-account-id|4NB_z3N9ZrA|Conan|animeEvidence|youtubeId/);
+  assert.match(answer, /Atashin'chi/);
   assert.match(answer, /Theo tiêu đề/);
   assert.match(answer, /chưa có dữ liệu để đánh giá hình ảnh/);
   assert.match(answer, /shadowing/);
@@ -146,10 +146,10 @@ test('Puku selects the named series and episode, and preserves a grounded model 
   configureGemini(t);
   let query;
   const puku = catalog(async (q) => { query = q; return [video]; });
-  const text = 'Theo tiêu đề Chiikawa tập 1, hai phần liên quan đến pudding và pancake.';
+  const text = "Theo tiêu đề Atashin'chi tập 1, câu chuyện xoay quanh nhà Tachibana.";
   t.mock.method(global, 'fetch', async () => Response.json({ candidates: [{ content: { parts: [{ text }] } }] }));
-  assert.equal((await puku.answer(search('Tóm tắt ちいかわ tập 1'))).answer, text);
-  assert.ok(query.where.AND.some(f => f.series?.is.slug === 'chiikawa'));
+  assert.equal((await puku.answer(search('Tóm tắt あたしンち tập 1'))).answer, text);
+  assert.ok(query.where.AND.some(f => f.series?.is.slug === 'atashinchi'));
   assert.ok(query.where.AND.some(f => f.episodeNumber === 1));
 });
 
@@ -173,6 +173,6 @@ test('Puku uses approved video metadata on model outage without exposing identif
   const puku = catalog(async () => [video]);
   t.mock.method(global, 'fetch', async () => new Response(null, { status: 503 }));
   const { answer } = await puku.answer(search('Tôi muốn tìm một bộ anime, khung cảnh đẹp và nhiều cơ hội để thực hành shadowing. Gợi ý cho tôi một bộ.'));
-  assert.match(answer, /Chiikawa/);
-  assert.doesNotMatch(answer, /pbQQAwSQUX4|private-account-id/);
+  assert.match(answer, /Atashin'chi/);
+  assert.doesNotMatch(answer, /4NB_z3N9ZrA|private-account-id/);
 });
