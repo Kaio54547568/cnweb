@@ -138,6 +138,27 @@ từ vựng và phụ đề bằng Gemini, đặt `GEMINI_API_KEY` trong môi tr
 
 Khi câu hỏi gắn với phụ đề, Puku kiểm tra quyền đọc như trang chi tiết tập. Tập chỉ cho đọc vẫn có thể dùng Puku khi bản phụ đề đã được duyệt và cho phép đọc độc lập. Nếu câu không thuộc bản công bố đang được phép đọc, API trả `404 PUKU_CUE_NOT_FOUND` trước khi trừ hạn mức phút và ngày.
 
+### Gợi ý video
+
+Trong chat chung, thử **Gợi ý anime để luyện shadowing** hoặc **Tóm tắt Chiikawa tập 1**.
+Puku lọc các tập có thể phát theo cùng điều kiện với Kho nội dung (kể cả chế độ demo).
+Puku xếp hạng tối đa 60 ứng viên ngắn trước, ưu tiên khớp chủ đề, mức ước lượng và
+phụ đề đã duyệt; tối đa 3 lựa chọn được đưa vào ngữ cảnh Gemini. Hỏi trên một câu
+phụ đề vẫn kiểm tra quyền riêng, chỉ bổ sung ghi chú về tập đang đọc.
+
+[video-summaries.json](src/puku/video-summaries.json) gồm mô tả bộ và ghi chú tiếng
+Việt theo tiêu đề, khoảng tập hoặc tài liệu danh mục, **không phải** tóm tắt từ
+việc xem toàn bộ phim. Nguồn liệt kê trong tệp. Khóa ghép là slug bộ, YouTube ID,
+giây đầu và cuối: video bị thay thế không kế thừa mô tả tập cũ. Khi thêm nguồn,
+chỉ thêm ghi chú có căn cứ, chạy `pnpm --filter @cnweb/api build` và
+`pnpm --filter @cnweb/api test:puku`. Tập mới chưa có ghi chú dùng tiêu đề và
+mô tả chung của bộ, không suy đoán cốt truyện. Không cần nhập lại dữ liệu.
+
+Danh sách trong tệp không cấp quyền phát. Nếu truy vấn kho lỗi, Puku chỉ dùng
+ghi chú bộ công khai kèm cảnh báo chưa xác nhận khả năng phát. Nếu Gemini không
+sẵn sàng hoặc chỉ trả hướng dẫn chung, Puku dùng các gợi ý trong kho đã lọc.
+Các lượt gợi ý này vẫn cần đăng nhập và chịu giới hạn phút/ngày.
+
 ## Migration và staging
 
 Tạo migration mới ở local với `pnpm run db:migrate:dev -- --name <ten>` và đưa SQL đã review vào Git. Staging cần PostgreSQL và Redis riêng, cùng `DATABASE_URL` và `REDIS_URL` cho API/worker. Dùng URL PostgreSQL có giới hạn thời gian kết nối và truy vấn. Với Redis TLS, dùng `rediss://`.

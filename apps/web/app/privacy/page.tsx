@@ -37,8 +37,9 @@ export default function PrivacyPage() {
           <h2 className="md-title-large md-em text-ink">Trợ lý Puku</h2>
           <p className="leading-relaxed">
             Khi bạn gửi câu hỏi cho Puku AI, Kotoba chuyển câu hỏi, các lượt gần đây và từ hoặc
-            câu phụ đề bạn chọn đến Google Gemini để tạo câu trả lời. Hội thoại được giữ trong
-            giao diện đang mở và sẽ mất khi tải lại trang.
+            câu phụ đề bạn chọn đến Google Gemini để tạo câu trả lời. Khi bạn hỏi về video, Puku
+            có thể gửi thêm tiêu đề và tóm tắt từ Kho nội dung. Hội thoại được giữ trong giao
+            diện đang mở và sẽ mất khi tải lại trang.
           </p>
         </section>
 
