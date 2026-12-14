@@ -152,6 +152,8 @@ const discoverable: TranscriptImportStatus[] = ['NOT_CHECKED', 'CAPTIONS_DETECTE
 
 @Injectable()
 export class TranscriptIngestService {
+  private readonly logger = new Logger(TranscriptIngestService.name);
+
   constructor(private readonly db: Database, private readonly editorial: Editorial) {}
 
   /** State of the import for the CMS. The queued job body (subtitle text, local paths) is never returned. */
@@ -338,6 +340,15 @@ export class TranscriptIngestService {
    * an hour, so only the command line runs them unless `includeLocalMedia` is set.
    */
   async runDue(options: { includeLocalMedia: boolean; limit?: number }): Promise<RunResult[]> {
+    // A worker can exit after claiming its last attempt. Expire the lease atomically
+    // so a late completion cannot commit a draft after the editor has regained control.
+    const expired = await this.db.transcriptIngest.updateMany({
+      where: { status: 'IMPORT_AUTHORIZED', attempts: { gte: maxAttempts },
+        job: { not: Prisma.DbNull }, nextAttemptAt: { lte: new Date() } },
+      data: { status: 'IMPORT_FAILED', lastError: 'Lần nhập cuối đã hết thời gian xử lý. Hãy thử lại hoặc thay nội dung.' },
+    });
+    if (expired.count) this.logger.warn({ operation: 'transcript_final_lease_expired', count: expired.count });
+
     const rows = await this.db.transcriptIngest.findMany({
       where: { status: { in: ['IMPORT_AUTHORIZED', 'IMPORT_FAILED'] }, attempts: { lt: maxAttempts },
         job: { not: Prisma.DbNull },

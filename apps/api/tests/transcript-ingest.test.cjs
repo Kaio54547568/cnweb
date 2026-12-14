@@ -149,7 +149,23 @@ test('transcript imports run from the service: caption discovery, queueing, retr
 
     const exhausted = await episode('exhausted');
     await service.queue(exhausted.id, { ...fileJob, content: vtt }, { local: false, requester: asker });
-    await db.transcriptIngest.update({ where: { episodeId: exhausted.id }, data: { status: 'IMPORT_FAILED', attempts: 5 } });
+    // A crash after the last claim must not force an operator to edit the database.
+    const where = { episodeId: exhausted.id };
+    await db.transcriptIngest.update({ where, data: { attempts: 5, nextAttemptAt: new Date(Date.now() + 60_000) } });
+    await service.runDue({ includeLocalMedia: false });
+    assert.equal((await service.summary(exhausted.id)).status, 'IMPORT_AUTHORIZED');
+    assert.equal(await service.retry(exhausted.id), false);
+    await db.transcriptIngest.update({ where, data: { nextAttemptAt: new Date(0) } });
+    await Promise.all([service.runDue({ includeLocalMedia: false }), service.runDue({ includeLocalMedia: false })]);
+    const timedOut = await service.summary(exhausted.id);
+    assert.equal(timedOut.status, 'IMPORT_FAILED');
+    assert.equal(timedOut.attempts, 5);
+    assert.ok(timedOut.lastError);
+    assert.equal(await db.subtitleRevision.count({ where }), 0);
+    assert.equal(await service.retry(exhausted.id), true);
+    assert.equal((await service.summary(exhausted.id)).attempts, 0);
+    await db.transcriptIngest.update({ where, data: { attempts: 5, nextAttemptAt: new Date(0) } });
+    await service.runDue({ includeLocalMedia: false });
     assert.equal((await service.runDue({ includeLocalMedia: false })).some((item) => item.episodeId === exhausted.id), false);
 
     // A failed job can only be replaced deliberately, using the version the editor saw.

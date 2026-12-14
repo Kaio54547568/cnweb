@@ -36,6 +36,8 @@ export function ImportPanel({ episodeId, draftId, hasPublishedOrDraft, onImporte
 }) {
   const [state, setState] = useState<Status | null>(null);
   const [busy, setBusy] = useState(false);
+  // Keep the same DOM form (including its FileList) while the worker changes status.
+  const [editingVersion, setEditingVersion] = useState<string>();
   const [source, setSource] = useState<'YOUTUBE' | 'FILE'>('FILE');
   const [format, setFormat] = useState<'srt' | 'vtt' | 'json'>('srt');
 
@@ -49,8 +51,7 @@ export function ImportPanel({ episodeId, draftId, hasPublishedOrDraft, onImporte
     const next = await send<Status>('/imports/' + episodeId);
     if (request !== sequence.current) return;
     setState(next);
-    if (!draftId && next.import && imported.has(next.import.status)) callbacks.current.onImported();
-  }, [episodeId, draftId]);
+  }, [episodeId]);
 
   useEffect(() => {
     let cancelled = false;
@@ -61,6 +62,13 @@ export function ImportPanel({ episodeId, draftId, hasPublishedOrDraft, onImporte
   // Worker nhập mỗi 30 giây; hỏi lại trạng thái trong lúc việc còn chờ.
   const item = state?.import ?? null;
   const failed = !!item?.job && retryable.has(item.status);
+  const editing = editingVersion !== undefined;
+  const changed = editing && editingVersion !== (item?.updatedAt ?? '');
+  const canQueue = !hasPublishedOrDraft && (!item?.job || failed);
+  const ready = !draftId && !!item && imported.has(item.status);
+  useEffect(() => {
+    if (ready && !editing) callbacks.current.onImported();
+  }, [ready, editing]);
   const waiting = !!item && (running.has(item.status) ||
     (item.status === 'IMPORT_FAILED' && failed && item.attempts < item.maxAttempts));
   useEffect(() => {
@@ -90,6 +98,7 @@ export function ImportPanel({ episodeId, draftId, hasPublishedOrDraft, onImporte
 
   async function queue(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!canQueue || changed || ready || busy) return;
     const form = event.currentTarget;
     const data = new FormData(form);
     await act(async () => {
@@ -118,6 +127,7 @@ export function ImportPanel({ episodeId, draftId, hasPublishedOrDraft, onImporte
       }
       await send('/imports/' + episodeId + '/queue', 'POST', job);
       form.reset();
+      setEditingVersion(undefined);
       await load();
       report('Đã đưa vào hàng đợi. Bản nháp sẽ xuất hiện khi nhập xong.');
     });
@@ -138,7 +148,6 @@ export function ImportPanel({ episodeId, draftId, hasPublishedOrDraft, onImporte
   }
 
   const tracks = item?.discovery?.tracks ?? [];
-  const canQueue = !hasPublishedOrDraft && (!item?.job || failed);
   const currentRights = state?.rights.current && state.rights.record?.draftId === draftId;
   return (
     <fieldset disabled={busy}>
@@ -167,7 +176,19 @@ export function ImportPanel({ episodeId, draftId, hasPublishedOrDraft, onImporte
               report('Đã xếp lại hàng đợi.');
             })}>Thử lại</button>
         </p>
-        {canQueue ? <form onSubmit={queue}>
+        {editing || (canQueue && !ready) ? <form key="queue" onSubmit={queue}
+          onChange={() => { if (!editing) setEditingVersion(item?.updatedAt ?? ''); }}>
+          {editing && ready ? <p role="status">
+            Đã nhập xong. Hãy sao chép nội dung đang sửa trước khi mở bản nháp.{' '}
+            <button type="button" onClick={() => {
+              if (window.confirm('Bỏ nội dung chưa gửi và mở bản nháp vừa nhập?')) onImported();
+            }}>Mở bản nháp vừa nhập</button>
+          </p> : changed && <p role="status">
+            Việc nhập đã thay đổi. Tệp và nội dung đang sửa vẫn được giữ.{' '}
+            {canQueue && <button type="button" onClick={() => setEditingVersion(item?.updatedAt ?? '')}>
+              Đã kiểm tra trạng thái mới
+            </button>}
+          </p>}
           <p><label>Nguồn phụ đề <select value={source}
             onChange={(event) => setSource(event.target.value as 'YOUTUBE' | 'FILE')}>
             <option value="FILE">Tệp hoặc nội dung có giấy phép</option>
@@ -192,7 +213,9 @@ export function ImportPanel({ episodeId, draftId, hasPublishedOrDraft, onImporte
             <option value="episode">Tính từ đầu tập</option>
             <option value="video">Tính từ đầu video YouTube gốc</option>
           </select></label></p>
-          <p><button>{failed ? 'Thay việc nhập lỗi và gửi lại' : 'Đưa vào hàng đợi nhập'}</button></p>
+          <p><button disabled={!canQueue || changed || ready}>
+            {failed ? 'Thay việc nhập lỗi và gửi lại' : 'Đưa vào hàng đợi nhập'}
+          </button></p>
         </form> : <p>{item?.job ? 'Đã có việc nhập trong hàng đợi.'
           : 'Tập đã có bản nháp, hãy dùng ô nhập thủ công ở trên để thay bản nháp.'}</p>}
         {draftId && <form onSubmit={saveRights}>

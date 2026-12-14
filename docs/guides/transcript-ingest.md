@@ -27,6 +27,8 @@ pnpm --filter @cnweb/api transcript:batch report
 
 - Khi nhập JSON qua hàng đợi để tạo bản nháp đầu tiên, mỗi câu nhận ID mới trong tập đích. ID gốc được giữ trong `provenance.original`. Nếu có `speakerId`, người nói phải thuộc tập đích. Khi sửa bản nháp đã có, tiếp tục giữ ID câu theo hướng dẫn trong CMS để bảo toàn liên kết sổ tay.
 - Chọn **Thử lại** để chạy lại nội dung cũ. Muốn sửa dữ liệu, chọn tệp mới và bấm **Thay việc nhập lỗi và gửi lại**. Chỉ thay được việc có nội dung đang ở trạng thái `IMPORT_FAILED` hoặc `NEEDS_PERMISSION`, khi tập chưa có bản nháp hoặc bản công bố.
+- Nếu worker tự thử lại trong lúc bạn sửa, CMS giữ tệp và nội dung trên biểu mẫu. Khi trạng thái thay đổi, kiểm tra lại trước khi xác nhận gửi. Nếu worker nhập thành công, sao chép phần cần giữ trước khi chọn **Mở bản nháp vừa nhập**.
+- Nếu lần thứ 5 bị ngắt, khi hết thời hạn xử lý, lần quét kế tiếp chuyển việc sang `IMPORT_FAILED` và ghi log `transcript_final_lease_expired`. Nội dung cũ vẫn còn để thử lại hoặc thay thế. Worker không tự chạy lần thứ 6.
 - Với API, lấy `import.updatedAt` từ `GET /editorial/imports/:episodeId` và gửi nguyên chuỗi đó trong trường `replaceFailedAt` của `POST /editorial/imports/:episodeId/queue`. Nếu việc nhập đã thay đổi, API trả `409 IMPORT_CHANGED`. Kiểm tra lại trạng thái trước khi gửi tiếp. Tệp thay thế không hợp lệ sẽ không làm mất việc cũ.
 - Worker lọc việc có `mediaPath` trước khi lấy tối đa 20 việc đến hạn. Dùng `transcript:batch run` trên máy có tệp nguồn để xử lý âm thanh cục bộ.
 - Khi triển khai, dừng worker cũ, cập nhật API và worker cùng phiên bản rồi cập nhật CMS. Nếu cần quay lui, dừng nhận việc mới, chờ việc đang chạy hoàn tất và khôi phục các tiến trình cùng phiên bản. Thay đổi này không cần migration.
