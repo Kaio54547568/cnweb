@@ -692,7 +692,7 @@ const ImportBookmarksModal: React.FC<{
       setError(null);
     }
     try {
-      const res = await endpoints.bookmarks(targetPage, signal, { kind: "word", limit: 50 });
+      const res = await endpoints.bookmarks(targetPage, signal, { kind: "word", limit: 25 });
       if (signal?.aborted) return;
       const words = res.items.filter((item): item is WordBookmark => item.kind === "word" && item.available);
       setItems((prev) => {
