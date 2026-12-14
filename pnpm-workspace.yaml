@@ -2,6 +2,11 @@ packages:
   - "apps/*"
   - "packages/*"
 
+# Prisma 6 pins vulnerable versions. Recheck both overrides on the next Prisma upgrade.
+overrides:
+  "@prisma/config@6.19.0>effect": "3.22.6"
+  "@prisma/config@6.19.0>deepmerge-ts": "8.0.2"
+
 # Cho phép chạy script cài đặt của các gói cần thiết (Prisma sinh client/engine, v.v.)
 allowBuilds:
   "@prisma/client": true

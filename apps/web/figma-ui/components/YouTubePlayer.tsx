@@ -54,7 +54,7 @@ export const YouTubePlayer: React.FC<{
   nativeControls?: boolean;
   onReady: (controls: PlayerControls, durationSeconds: number) => void;
   onDuration?: (durationSeconds: number) => void;
-  onTime: (seconds: number, discontinuity?: boolean) => void;
+  onTime: (seconds: number, discontinuity?: boolean, action?: "ended") => void;
   onPlayingChange: (playing: boolean) => void;
   onError: (message: string, code?: number) => void;
 }> = React.memo(({
@@ -136,6 +136,7 @@ export const YouTubePlayer: React.FC<{
                 const seconds = player?.getCurrentTime?.();
                 if (typeof seconds !== "number") return;
                 const state = player.getPlayerState?.();
+                if (state === 0) return; // The end event already delivered the final sample.
                 if (state === 1) {
                   if (segmentEnd !== null && seconds >= segmentEnd) player.pauseVideo();
                   else if (!correctedStart && seconds < segmentStart - 1) {
@@ -151,6 +152,10 @@ export const YouTubePlayer: React.FC<{
             onStateChange: (event: { data: number }) => {
               if (cancelled) return;
               if (event.data === 3) seeking = true;
+              if (event.data === 0) {
+                callbacks.current.onTime(duration() || position(), seeking, "ended");
+                seeking = false;
+              }
               callbacks.current.onPlayingChange(event.data === 1 || event.data === 3);
               // Phụ đề của Kotoba đã hiện riêng: tắt phụ đề YouTube (người xem có thể đã bật CC từ trước).
               if (event.data === 1 && nativeControls) player.unloadModule?.("captions");

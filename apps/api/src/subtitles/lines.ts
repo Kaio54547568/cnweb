@@ -33,11 +33,15 @@ export function cueView(line: Line): Cue {
   };
 }
 
-export async function writeLines(tx: Prisma.TransactionClient, episodeId: string, revisionId: string, cues: Cue[]) {
+export async function validateSpeakers(tx: Prisma.TransactionClient, episodeId: string, cues: Pick<Cue, 'speakerId'>[]) {
   const speakers = [...new Set(cues.flatMap((cue) => cue.speakerId ? [cue.speakerId] : []))];
-  if (speakers.length !== await tx.speaker.count({ where: { episodeId, id: { in: speakers } } })) {
+  if (speakers.length && speakers.length !== await tx.speaker.count({ where: { episodeId, id: { in: speakers } } })) {
     throw new ApiProblem(400, 'INVALID_SPEAKER', 'Speakers must belong to the same episode');
   }
+}
+
+export async function writeLines(tx: Prisma.TransactionClient, episodeId: string, revisionId: string, cues: Cue[]) {
+  await validateSpeakers(tx, episodeId, cues);
   await tx.subtitleCue.createMany({
     data: cues.map(({ id }) => ({ episodeId, id })), skipDuplicates: true,
   });
