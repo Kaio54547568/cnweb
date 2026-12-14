@@ -236,7 +236,7 @@ function PukuThread({
   }
 
   return (
-    <div hidden={phase === "closed"} data-phase={phase} className="puku-window">
+    <div hidden={phase === "closed"} data-phase={phase} data-glass-skip="" className="puku-window">
       <GlassPanel variant="elevated" radius={26} className="puku-panel" id="puku-dialog" display="flex"
         role="dialog" aria-labelledby="puku-title" onKeyDown={handleKey}>
         <header className="puku-header">

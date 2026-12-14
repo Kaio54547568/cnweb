@@ -55,13 +55,17 @@ const writeActive = (value: ActiveExam | null) => {
   }
 };
 
-export const ExamsScreen: React.FC<{ state: AppState; isMobile: boolean }> = ({ state, isMobile }) => {
-  const [view, setView] = useState<ExamView>({ kind: "library" });
+export const ExamsScreen: React.FC<{
+  state: AppState;
+  isMobile: boolean;
+  view: ExamView;
+  setView: (view: ExamView) => void;
+}> = ({ state, isMobile, view, setView }) => {
   const wrapper = screenWrapper(isMobile);
   const go = useCallback((next: ExamView) => {
     setView(next);
     window.scrollTo({ top: 0 });
-  }, []);
+  }, [setView]);
 
   // Đề các năm chạy hoàn toàn trên trình duyệt nên không cần đăng nhập.
   if (view.kind === "past-session") return <PastSession wrapper={wrapper} go={go} />;
@@ -86,7 +90,6 @@ const ExamLibrary: React.FC<{ wrapper: string; go: (v: ExamView) => void }> = ({
     <div className={`${wrapper} overflow-x-clip`}>
       <PageHeading
         title="Luyện thi JLPT"
-        subtitle="Làm đề JLPT N5–N1 các năm theo từng phần hoặc cả bài, chấm điểm tức thì."
         actions={
           <>
             {active && (
@@ -131,7 +134,7 @@ const HistoryPage: React.FC<{ state: AppState; wrapper: string; go: (v: ExamView
 
 /** Đề luyện ngắn đã làm (chấm trên máy chủ, lưu theo tài khoản). */
 const ShortExamHistory: React.FC<{ go: (v: ExamView) => void }> = ({ go }) => {
-  const exams = useAsync((signal) => endpoints.exams(signal), []);
+  const exams = useAsync((signal) => endpoints.exams(signal), [], true, endpoints.peekExams());
   if (exams.error) return <ErrorState error={exams.error} onRetry={exams.reload} />;
   const data = exams.data;
   if (!data) return <GridSkeleton count={1} itemClassName="h-32 w-full" />;

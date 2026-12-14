@@ -131,7 +131,7 @@ export const Brand: React.FC<{
       className="inline-flex min-h-10 items-center gap-2.5 text-left group focus:outline-none focus-visible:ring-2 focus-visible:ring-focus rounded-[10px] cursor-pointer"
     >
       <span className={`kotoba-mark relative ${boxSize} shrink-0 drop-shadow-[0_3px_8px_rgba(217,56,30,0.32)] motion-safe:transition-transform duration-200 motion-safe:group-hover:scale-105`} aria-hidden="true">
-        <img src="/kotoba-icon.png" alt="" className="size-full" />
+        <img src="/kotoba-icon.png" alt="" width={40} height={40} decoding="async" className="size-full" />
         {/* Trace the existing embossed 言 without replacing the glass artwork. */}
         <svg viewBox="0 0 248 248" className="absolute inset-0 size-full pointer-events-none"
           fill="none" stroke="white" strokeWidth="9" strokeLinecap="round" strokeLinejoin="round">
@@ -174,6 +174,7 @@ export type InteractiveVisualState =
 export const Button: React.FC<{
   variant?: ButtonVariant;
   size?: "sm" | "md" | "lg";
+  rendering?: "css" | "webgl";
   forceState?: InteractiveVisualState;
   loading?: boolean;
   disabled?: boolean;
@@ -188,6 +189,7 @@ export const Button: React.FC<{
 }> = ({
   variant = "primary",
   size = "md",
+  rendering = "webgl",
   forceState = "default",
   loading = false,
   disabled = false,
@@ -217,6 +219,7 @@ export const Button: React.FC<{
     return (
       <GlassButton
         type={type}
+        rendering={rendering}
         material={isNeutral ? "clear" : "tinted"}
         size={size}
         disabled={isDisabled || isLoading}
@@ -293,6 +296,7 @@ export const IconButton: React.FC<{
   onClick?: (e: React.MouseEvent<HTMLButtonElement>) => void;
   active?: boolean;
   variant?: "surface" | "elevated" | "ghost" | "brand";
+  rendering?: "css" | "webgl";
   forceState?: InteractiveVisualState;
   showAnnotation?: boolean;
   size?: "sm" | "md";
@@ -302,6 +306,7 @@ export const IconButton: React.FC<{
   onClick,
   active,
   variant = "surface",
+  rendering = "webgl",
   forceState = "default",
   showAnnotation = false,
   size = "md",
@@ -318,6 +323,7 @@ export const IconButton: React.FC<{
         : "text-fg";
     return (
       <GlassButton
+        rendering={rendering}
         material={isTinted ? "tinted" : "clear"}
         optics={isSelected ? SELECTED_GLASS_OPTICS : undefined}
         size={size === "sm" ? "md" : "lg"}
@@ -437,7 +443,8 @@ export const SidebarItem: React.FC<{
   dataTour?: string;
   forceState?: InteractiveVisualState;
   onClick?: () => void;
-}> = ({ icon, iconTone = "brand", label, selected = false, collapsed = false, badgeCount, dataTour, forceState = "default", onClick }) => {
+  onPrefetch?: () => void;
+}> = ({ icon, iconTone = "brand", label, selected = false, collapsed = false, badgeCount, dataTour, forceState = "default", onClick, onPrefetch }) => {
   const isSelected = selected || forceState === "selected";
   const isHover = forceState === "hover";
   const isFocus = forceState === "focus";
@@ -454,7 +461,12 @@ export const SidebarItem: React.FC<{
   if (forceState === "default") {
     if (collapsed) {
       return (
-        <div className="relative flex justify-center" data-tour={dataTour}>
+        <div
+          className="relative flex justify-center"
+          data-tour={dataTour}
+          onMouseEnter={onPrefetch}
+          onFocus={onPrefetch}
+        >
           <GlassButton
             material={isSelected ? "tinted" : "clear"}
             optics={isSelected ? SELECTED_GLASS_OPTICS : undefined}
@@ -485,7 +497,7 @@ export const SidebarItem: React.FC<{
       );
     }
     return (
-      <div data-tour={dataTour} className="w-full">
+      <div data-tour={dataTour} className="w-full" onMouseEnter={onPrefetch} onFocus={onPrefetch}>
         <GlassButton
           material={isSelected ? "tinted" : "clear"}
           optics={isSelected ? SELECTED_GLASS_OPTICS : undefined}
@@ -721,8 +733,9 @@ export const FilterChip: React.FC<{
   label: string;
   selected?: boolean;
   onClick?: () => void;
+  rendering?: "css" | "webgl";
   forceState?: InteractiveVisualState;
-}> = ({ label, selected = false, onClick, forceState = "default" }) => {
+}> = ({ label, selected = false, onClick, rendering = "webgl", forceState = "default" }) => {
   const isSelected = selected || forceState === "selected";
   const isFocus = forceState === "focus";
   const isHover = forceState === "hover";
@@ -730,6 +743,7 @@ export const FilterChip: React.FC<{
   if (forceState === "default") {
     return (
       <GlassButton
+        rendering={rendering}
         material={isSelected ? "tinted" : "clear"}
         optics={isSelected ? SELECTED_GLASS_OPTICS : undefined}
         size="md"
@@ -1071,30 +1085,44 @@ function isBrokenThumbUrl(url?: string): boolean {
   return false;
 }
 
+/** Chọn độ phân giải thumbnail YouTube phù hợp kích thước hiển thị (mqdefault 320×180 nhẹ hơn ~3× so với hqdefault 480×360 và đúng tỷ lệ 16:9). */
+function optimizeThumbUrl(url: string | undefined, size: "sm" | "md" | "lg"): string | undefined {
+  if (!url || size === "lg") return url;
+  const match = YT_THUMB_VALID_RE.exec(url);
+  if (!match) return url;
+  return `https://i.ytimg.com/vi/${match[1]}/mqdefault.jpg`;
+}
+
 export const Thumb: React.FC<{
   src?: string;
+  size?: "sm" | "md" | "lg";
   title?: string;
   subtitle?: string;
   genre?: string | null;
   level?: string | null;
   seed?: string;
   className?: string;
-}> = ({ src, title, subtitle, genre, level, seed, className = "" }) => {
+}> = ({ src, size = "md", title, subtitle, genre, level, seed, className = "" }) => {
+  const resolvedSrc = optimizeThumbUrl(src, size);
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
-  const broken = isBrokenThumbUrl(src) || failedSrc === src;
+  const broken = isBrokenThumbUrl(resolvedSrc) || failedSrc === resolvedSrc;
+  const dims = size === "sm" ? { width: 160, height: 90 } : size === "lg" ? { width: 480, height: 270 } : { width: 320, height: 180 };
 
-  if (!broken && src) {
+  if (!broken && resolvedSrc) {
     return (
       <img
-        src={src}
+        src={resolvedSrc}
         alt=""
+        width={dims.width}
+        height={dims.height}
+        decoding="async"
         className={`w-full h-full object-cover ${className}`}
         loading="lazy"
-        onError={() => setFailedSrc(src)}
+        onError={() => setFailedSrc(resolvedSrc)}
         onLoad={(e) => {
           const img = e.currentTarget;
-          if (src.includes("i.ytimg.com") && img.naturalWidth <= 120 && img.naturalHeight <= 90) {
-            setFailedSrc(src);
+          if (resolvedSrc.includes("i.ytimg.com") && img.naturalWidth <= 120 && img.naturalHeight <= 90) {
+            setFailedSrc(resolvedSrc);
           }
         }}
       />
@@ -1313,6 +1341,7 @@ export const EpisodeRow: React.FC<{
         >
           <Thumb
             src={episode.thumbnail}
+            size="sm"
             title={episode.title}
             subtitle={episode.seriesTitle || undefined}
             level={episode.level}
@@ -1354,6 +1383,7 @@ export const EpisodeRow: React.FC<{
       <div className="flex items-center gap-2 shrink-0 self-end sm:self-center">
         <Button
           size="sm"
+          rendering="css"
           variant={active || inProgress ? "tonal" : "secondary"}
           iconLeft={<Play className="w-3.5 h-3.5 fill-current" />}
           onClick={() => onWatch(episode)}
@@ -1363,6 +1393,7 @@ export const EpisodeRow: React.FC<{
         {onToggleSave && (
           <IconButton
             size="sm"
+            rendering="css"
             active={saved}
             ariaLabel={saved ? `Đã lưu tập ${episode.title}` : `Lưu tập ${episode.title}`}
             icon={

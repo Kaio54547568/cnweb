@@ -45,8 +45,8 @@ export const LibraryScreen: React.FC<{
   const level = state.levelFilter;
   const activeSeriesSlug = state.seriesFilter;
 
-  const series = useAsync((signal) => endpoints.series(signal), []);
-  const options = useAsync((signal) => endpoints.filters(signal), []);
+  const series = useAsync((signal) => endpoints.series(signal), [], true, endpoints.peekSeries());
+  const options = useAsync((signal) => endpoints.filters(signal), [], true, endpoints.peekFilters());
   const playableSeries = useMemo(
     () => (series.data ?? []).filter((item) => item.episodeCount > 0 || Boolean(item.youtubePlaylistId)),
     [series.data],

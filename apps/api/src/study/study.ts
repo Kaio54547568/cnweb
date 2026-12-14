@@ -155,6 +155,25 @@ function entryMeaning(entry: { glosses: Prisma.JsonValue; vietnamese: { meaningV
     .slice(0, 3).join('; ').slice(0, 500);
 }
 
+function bookmarkImportInput(body: unknown): string[] | undefined {
+  if (body === undefined || body === null) return undefined;
+  const input = objectBody(body, 'INVALID_BOOKMARK_IMPORT');
+  const keys = Object.keys(input);
+  if (!keys.length) return undefined;
+  if (keys.some((key) => key !== 'entryIds')) {
+    throw new ApiProblem(400, 'INVALID_BOOKMARK_IMPORT', 'Supply entryIds');
+  }
+  if (input.entryIds === undefined) return undefined;
+  if (!Array.isArray(input.entryIds) || input.entryIds.length > maxCardsPerDeck) {
+    throw new ApiProblem(400, 'INVALID_BOOKMARK_IMPORT', `Supply up to ${maxCardsPerDeck} entryIds`);
+  }
+  const ids: string[] = [];
+  for (const item of input.entryIds) {
+    ids.push(text(item, 'an entryId', 80, true, 'INVALID_BOOKMARK_IMPORT'));
+  }
+  return [...new Set(ids)];
+}
+
 @Injectable()
 export class Study {
   constructor(private readonly db: Database, private readonly identity: Identity) {}
@@ -279,13 +298,19 @@ export class Study {
     });
   }
 
-  /** Copy every saved dictionary word from the notebook into the deck, skipping words already there. */
-  async importBookmarks(accountId: string, deckId: string) {
+  /** Copy saved dictionary words from the notebook into the deck, skipping words already there. */
+  async importBookmarks(accountId: string, deckId: string, body?: unknown) {
+    const entryIds = bookmarkImportInput(body);
     return this.db.$transaction(async (tx) => {
       await this.identity.lockActive(tx, accountId);
       await this.ownedDeck(tx, accountId, deckId);
+      if (entryIds && entryIds.length === 0) return { added: 0 };
       const saved = await tx.bookmark.findMany({
-        where: { accountId, entryId: { not: null }, entry: { is: { reviewCards: { none: { deckId } } } } },
+        where: {
+          accountId,
+          entryId: entryIds ? { in: entryIds } : { not: null },
+          entry: { is: { reviewCards: { none: { deckId } } } },
+        },
         orderBy: { createdAt: 'asc' }, take: maxCardsPerDeck,
         select: { entry: { select: { id: true, headword: true, readings: true, glosses: true,
           vietnamese: { select: { meaningVi: true } } } } },
@@ -319,13 +344,14 @@ export class Study {
   }
 
   async due(accountId: string, deckId?: string) {
-    if (deckId) await this.ownedDeck(this.db, accountId, deckId);
     const where = { accountId, dueAt: { lte: new Date() }, ...(deckId && { deckId }) };
-    const [cards, total] = await Promise.all([
+    const [deck, cards, total] = await Promise.all([
+      deckId ? this.db.deck.findFirst({ where: { id: deckId, accountId }, select: { id: true } }) : Promise.resolve({ id: '' }),
       this.db.reviewCard.findMany({ where, orderBy: [{ dueAt: 'asc' }, { id: 'asc' }], take: maxDueBatch,
         select: cardFields }),
       this.db.reviewCard.count({ where }),
     ]);
+    if (deckId && !deck) throw new NotFoundException();
     return { cards: cards.map(cardView), total };
   }
 
@@ -419,33 +445,43 @@ export class Study {
 
   async dashboard(accountId: string) {
     const today = studyDay();
+    const now = new Date();
     const yearFrom = addDays(today, -365);
-    const [days, counts, reviews, [attempts], words, cues] = await Promise.all([
+    const [days, [agg]] = await Promise.all([
       this.db.studyDay.findMany({ where: { accountId, day: { lte: new Date(today + 'T00:00:00Z') } },
         orderBy: { day: 'asc' }, select: { day: true, reviews: true, exams: true, watch: true } }),
-      this.cardCounts(accountId),
-      this.db.reviewLog.count({ where: { accountId } }),
-      // Average individual scores, not pooled answers; round only after averaging.
-      this.db.$queryRaw<{ exams: number; averageScore: number }[]>`
-        SELECT count(*)::int AS exams,
-          coalesce(round(avg(CASE WHEN total = 0 THEN 0 ELSE correct::numeric * 100 / total END)), 0)::int AS "averageScore"
-        FROM exam_attempts WHERE account_id = ${accountId}::uuid
+      // Single round-trip for all scalar dashboard aggregates.
+      this.db.$queryRaw<{
+        cards: number; due: number; mastered: number; reviews: number;
+        exams: number; averageScore: number; savedWords: number; savedCues: number;
+      }[]>`
+        SELECT
+          (SELECT count(*)::int FROM review_cards WHERE account_id = ${accountId}::uuid) AS cards,
+          (SELECT count(*)::int FROM review_cards WHERE account_id = ${accountId}::uuid AND due_at <= ${now}) AS due,
+          (SELECT count(*)::int FROM review_cards WHERE account_id = ${accountId}::uuid
+            AND repetitions >= ${statusRules.masteredRepetitions}
+            AND interval_days >= ${statusRules.masteredDays}) AS mastered,
+          (SELECT count(*)::int FROM review_logs WHERE account_id = ${accountId}::uuid) AS reviews,
+          (SELECT count(*)::int FROM exam_attempts WHERE account_id = ${accountId}::uuid) AS exams,
+          (SELECT coalesce(round(avg(CASE WHEN total = 0 THEN 0 ELSE correct::numeric * 100 / total END)), 0)::int
+            FROM exam_attempts WHERE account_id = ${accountId}::uuid) AS "averageScore",
+          (SELECT count(*)::int FROM bookmarks WHERE account_id = ${accountId}::uuid AND entry_id IS NOT NULL) AS "savedWords",
+          (SELECT count(*)::int FROM bookmarks WHERE account_id = ${accountId}::uuid AND cue_id IS NOT NULL) AS "savedCues"
       `,
-      this.db.bookmark.count({ where: { accountId, entryId: { not: null } } }),
-      this.db.bookmark.count({ where: { accountId, cueId: { not: null } } }),
     ]);
     const activity = days.map((row) => ({ day: row.day.toISOString().slice(0, 10), reviews: row.reviews,
       exams: row.exams, watch: row.watch }));
     const activeDays = activity.filter((row) => row.reviews + row.exams + row.watch > 0).map((row) => row.day);
-    const { cards, due, mastered } = counts.totals;
     const heatFrom = addDays(today, -(heatmapDays - 1));
+    const totals = agg ?? {
+      cards: 0, due: 0, mastered: 0, reviews: 0, exams: 0, averageScore: 0, savedWords: 0, savedCues: 0,
+    };
     return {
       today: activity.find((row) => row.day === today) ?? { day: today, reviews: 0, exams: 0, watch: 0 },
       streak: { ...streaks(activeDays, today), activeDays: activeDays.filter((day) => day >= yearFrom).length },
       heatmap: activity.filter((row) => row.day >= heatFrom),
       heatmapFrom: heatFrom,
-      totals: { cards, due, mastered, reviews, ...attempts,
-        savedWords: words, savedCues: cues },
+      totals,
     };
   }
 
@@ -476,13 +512,13 @@ class StudyController {
   @Get('dashboard')
   @Header('Cache-Control', 'private, no-store')
   async dashboard(@Headers('authorization') auth: string | undefined) {
-    return this.study.dashboard(await this.actor(auth));
+    return this.identity.withReadActor(auth, (id) => this.study.dashboard(id));
   }
 
   @Get('decks')
   @Header('Cache-Control', 'private, no-store')
   async decks(@Headers('authorization') auth: string | undefined) {
-    return this.study.decks(await this.actor(auth));
+    return this.identity.withReadActor(auth, (id) => this.study.decks(id));
   }
 
   @Post('decks')
@@ -507,7 +543,7 @@ class StudyController {
   @Get('decks/:id')
   @Header('Cache-Control', 'private, no-store')
   async deck(@Headers('authorization') auth: string | undefined, @Param('id', ParseUUIDPipe) id: string) {
-    return this.study.deck(await this.actor(auth), id);
+    return this.identity.withReadActor(auth, (actorId) => this.study.deck(actorId, id));
   }
 
   @Patch('decks/:id')
@@ -525,7 +561,7 @@ class StudyController {
   @Get('decks/:id/due')
   @Header('Cache-Control', 'private, no-store')
   async deckDue(@Headers('authorization') auth: string | undefined, @Param('id', ParseUUIDPipe) id: string) {
-    return this.study.due(await this.actor(auth), id);
+    return this.identity.withReadActor(auth, (actorId) => this.study.due(actorId, id));
   }
 
   @Post('decks/:id/cards')
@@ -537,8 +573,9 @@ class StudyController {
 
   @Post('decks/:id/bookmarks')
   @HttpCode(200)
-  async importBookmarks(@Headers('authorization') auth: string | undefined, @Param('id', ParseUUIDPipe) id: string) {
-    return this.study.importBookmarks(await this.actor(auth), id);
+  async importBookmarks(@Headers('authorization') auth: string | undefined,
+    @Param('id', ParseUUIDPipe) id: string, @Body() body?: unknown) {
+    return this.study.importBookmarks(await this.actor(auth), id, body);
   }
 
   @Patch('cards/:id')
@@ -563,13 +600,13 @@ class StudyController {
   @Get('due')
   @Header('Cache-Control', 'private, no-store')
   async due(@Headers('authorization') auth: string | undefined) {
-    return this.study.due(await this.actor(auth));
+    return this.identity.withReadActor(auth, (id) => this.study.due(id));
   }
 
   @Get('exams')
   @Header('Cache-Control', 'private, no-store')
   async exams(@Headers('authorization') auth: string | undefined) {
-    return this.study.exams(await this.actor(auth));
+    return this.identity.withReadActor(auth, (id) => this.study.exams(id));
   }
 
   @Get('exams/:id')
@@ -588,7 +625,7 @@ class StudyController {
   @Get('attempts/:id')
   @Header('Cache-Control', 'private, no-store')
   async attempt(@Headers('authorization') auth: string | undefined, @Param('id', ParseUUIDPipe) id: string) {
-    return this.study.attempt(await this.actor(auth), id);
+    return this.identity.withReadActor(auth, (actorId) => this.study.attempt(actorId, id));
   }
 }
 

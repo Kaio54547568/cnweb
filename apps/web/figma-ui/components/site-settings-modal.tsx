@@ -85,6 +85,7 @@ export const SiteSettingsModal: React.FC<SiteSettingsModalProps> = ({
 
   return createPortal(
     <div
+      data-glass-skip=""
       className="kotoba-animate-backdrop fixed inset-0 z-[85] flex items-center justify-center bg-slate-950/35 dark:bg-black/65 backdrop-blur-[5px] p-4"
       onClick={(event) => {
         if (event.target === event.currentTarget) onClose();
@@ -110,7 +111,7 @@ export const SiteSettingsModal: React.FC<SiteSettingsModalProps> = ({
               </p>
             </div>
           </div>
-          <IconButton size="sm" ariaLabel="Đóng cài đặt" icon={<X className="w-4 h-4" />} onClick={onClose} />
+          <IconButton size="sm" rendering="css" ariaLabel="Đóng cài đặt" icon={<X className="w-4 h-4" />} onClick={onClose} />
         </header>
 
         <div className="min-h-0 flex-1 overflow-y-auto px-6 py-5 flex flex-col gap-5">
@@ -229,6 +230,7 @@ export const SiteSettingsModal: React.FC<SiteSettingsModalProps> = ({
                 </div>
                 <Button
                   size="sm"
+                  rendering="css"
                   variant="tonal"
                   onClick={() => {
                     onClose();
@@ -245,13 +247,14 @@ export const SiteSettingsModal: React.FC<SiteSettingsModalProps> = ({
         <footer className="flex items-center justify-between gap-3 border-t border-[var(--glass-border)] px-6 py-3.5">
           <Button
             size="sm"
+            rendering="css"
             variant="ghost"
             iconLeft={<RotateCcw className="w-3.5 h-3.5" />}
             onClick={onReset}
           >
             Mặc định
           </Button>
-          <Button size="md" variant="primary" onClick={onClose}>
+          <Button size="md" rendering="css" variant="primary" onClick={onClose}>
             Xong
           </Button>
         </footer>

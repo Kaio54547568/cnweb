@@ -176,122 +176,6 @@
     }
   },
   {
-    "slug": "chiikawa",
-    "sourceUrl": "https://www.youtube.com/watch?v=pbQQAwSQUX4",
-    "titleJa": "かためのプリン／ホットケーキ",
-    "seasonNumber": 1,
-    "episodeNumber": 1,
-    "contentType": "full_episode",
-    "publisherSource": "https://www.fujitv.co.jp/sns/",
-    "review": {
-      "result": "played",
-      "checkedAt": "2026-12-09T14:52:37Z",
-      "channelId": "UCrrsHarrLoiLTqu1LHxDJpw",
-      "durationSeconds": 90
-    }
-  },
-  {
-    "slug": "chiikawa",
-    "sourceUrl": "https://www.youtube.com/watch?v=i6d3K6ln-d4",
-    "titleJa": "スフィンクス／ほんものだ",
-    "seasonNumber": 1,
-    "episodeNumber": 2,
-    "contentType": "full_episode",
-    "publisherSource": "https://www.fujitv.co.jp/sns/",
-    "review": {
-      "result": "played",
-      "checkedAt": "2026-12-09T14:52:37Z",
-      "channelId": "UCrrsHarrLoiLTqu1LHxDJpw",
-      "durationSeconds": 90
-    }
-  },
-  {
-    "slug": "chiikawa",
-    "sourceUrl": "https://www.youtube.com/watch?v=pj41oa9VtoU",
-    "titleJa": "第111〜114話「すき焼き」編",
-    "seasonNumber": 1,
-    "episodeNumber": null,
-    "contentType": "compilation",
-    "expiresAt": "2026-12-11T07:59:00+09:00",
-    "publisherSource": "https://www.fujitv.co.jp/sns/",
-    "review": {
-      "result": "played",
-      "checkedAt": "2026-12-09T14:52:37Z",
-      "channelId": "UCrrsHarrLoiLTqu1LHxDJpw",
-      "durationSeconds": 270
-    }
-  },
-  {
-    "slug": "chiikawa",
-    "titleJa": "イカ／パイシチュー",
-    "episodeNumber": 3,
-    "sourceUrl": "https://www.youtube.com/watch?v=a7cwqxmn7rY",
-    "seasonNumber": 1,
-    "contentType": "full_episode",
-    "publisherSource": "https://www.fujitv.co.jp/sns/",
-    "review": {
-      "result": "played",
-      "checkedAt": "2026-12-09T14:52:37Z",
-      "channelId": "UCrrsHarrLoiLTqu1LHxDJpw",
-      "durationSeconds": 90
-    }
-  },
-  {
-    "slug": "chiikawa",
-    "titleJa": "おかし買えたよ",
-    "episodeNumber": 126,
-    "sourceUrl": "https://www.youtube.com/watch?v=wAbhvv5Xhbc",
-    "seasonNumber": 1,
-    "contentType": "full_episode",
-    "expiresAt": "2026-12-15T07:59:00+09:00",
-    "publisherSource": "https://www.fujitv.co.jp/sns/",
-    "review": {
-      "result": "played",
-      "checkedAt": "2026-12-09T14:52:37Z",
-      "channelId": "UCrrsHarrLoiLTqu1LHxDJpw",
-      "durationSeconds": 90
-    }
-  },
-  {
-    "slug": "chiikawa",
-    "sourceUrl": "https://www.youtube.com/watch?v=l9IAr7WY-Xk",
-    "titleJa": "ブロッコリー／ピザまん",
-    "seasonNumber": 1,
-    "episodeNumber": 4,
-    "contentType": "full_episode",
-    "publisherSource": "https://www.fujitv.co.jp/sns/",
-    "review": {
-      "result": "played",
-      "checkedAt": "2026-12-09T14:56:06Z",
-      "channelId": "UCrrsHarrLoiLTqu1LHxDJpw",
-      "durationSeconds": 90
-    }
-  },
-  {
-    "slug": "chiikawa",
-    "sourceUrl": "https://www.youtube.com/watch?v=cE8wVmwY7VY",
-    "titleJa": "チャリメラ／チャルメラ",
-    "seasonNumber": 1,
-    "episodeNumber": 5,
-    "contentType": "full_episode",
-    "publisherSource": "https://www.fujitv.co.jp/sns/",
-    "review": {
-      "result": "played",
-      "checkedAt": "2026-12-09T14:56:06Z",
-      "channelId": "UCrrsHarrLoiLTqu1LHxDJpw",
-      "durationSeconds": 90
-    }
-  },
-  {
-    "slug": "chiikawa",
-    "sourceUrl": "https://www.youtube.com/watch?v=lKaBeQUopwA",
-    "titleJa": "ヒカマーズ制裁②",
-    "seasonNumber": 1,
-    "episodeNumber": 125,
-    "contentType": "full_episode",
-    "publisherSource": "https://www.fujitv.co.jp/sns/"
-  },
-  {
     "slug": "detective-conan",
     "sourceUrl": "https://www.youtube.com/watch?v=DO3SispKNPU",
     "titleJa": "バレンタイン殺人事件",
@@ -305,16 +189,6 @@
       "result": "region_blocked",
       "checkedAt": "2026-12-09T15:35:06Z"
     }
-  },
-  {
-    "slug": "chiikawa",
-    "sourceUrl": "https://www.youtube.com/watch?v=RGj7oFO28-I",
-    "titleJa": "第41〜43、123〜125話「郎」編",
-    "seasonNumber": 1,
-    "episodeNumber": null,
-    "contentType": "compilation",
-    "expiresAt": "2026-10-30T07:59:00+09:00",
-    "publisherSource": "https://www.fujitv.co.jp/sns/"
   },
   {
     "slug": "detective-conan",

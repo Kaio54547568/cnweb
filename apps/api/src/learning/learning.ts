@@ -84,29 +84,44 @@ export class Learning {
   }
 
   async summary(accountId: string) {
-    const [words, cues] = await Promise.all([
-      this.db.bookmark.count({ where: { accountId, entryId: { not: null } } }),
-      this.db.bookmark.count({ where: { accountId, cueId: { not: null } } }),
-    ]);
-    return { words, cues };
+    const [row] = await this.db.$queryRaw<{ words: number; cues: number }[]>`
+      SELECT
+        (count(*) FILTER (WHERE entry_id IS NOT NULL))::int AS words,
+        (count(*) FILTER (WHERE cue_id IS NOT NULL))::int AS cues
+      FROM bookmarks WHERE account_id = ${accountId}::uuid
+    `;
+    return row ?? { words: 0, cues: 0 };
   }
 
-  async bookmarks(accountId: string, requestedPage: unknown) {
+  async bookmarks(accountId: string, requestedPage: unknown, requestedKind?: unknown, requestedLimit?: unknown) {
     if (requestedPage !== undefined &&
         (typeof requestedPage !== 'string' || !/^[1-9]\d{0,3}$/.test(requestedPage))) {
       throw new ApiProblem(400, 'INVALID_PAGE', 'Use page 1 to 9999');
     }
+    if (requestedKind !== undefined && requestedKind !== 'word' && requestedKind !== 'cue') {
+      throw new ApiProblem(400, 'INVALID_BOOKMARK_KIND', 'Use kind word or cue');
+    }
+    if (requestedLimit !== undefined &&
+        (typeof requestedLimit !== 'string' || !/^[1-9]\d?$/.test(requestedLimit) || Number(requestedLimit) > pageSize)) {
+      throw new ApiProblem(400, 'INVALID_LIMIT', `Use limit 1 to ${pageSize}`);
+    }
     const page = requestedPage === undefined ? 1 : Number(requestedPage);
+    const take = requestedLimit === undefined ? pageSize : Number(requestedLimit);
+    const kindFilter: Prisma.BookmarkWhereInput = requestedKind === 'word'
+      ? { entryId: { not: null } }
+      : requestedKind === 'cue'
+        ? { cueId: { not: null } }
+        : {};
     const rows = await this.db.bookmark.findMany({
-      where: { accountId },
+      where: { accountId, ...kindFilter },
       orderBy: [{ createdAt: 'desc' }, { key: 'asc' }],
-      skip: (page - 1) * pageSize,
-      take: pageSize + 1,
+      skip: (page - 1) * take,
+      take: take + 1,
       select: { key: true, episodeId: true, cueId: true, sourceEpisodeId: true, sourceCueId: true,
         entry: { select: dictionaryFields } },
     });
     // The lookahead row is for pagination only; it must not force a subtitle lookup.
-    const visible = rows.slice(0, pageSize);
+    const visible = rows.slice(0, take);
     const episodeIds = [...new Set(visible.flatMap((row) => [row.episodeId, row.sourceEpisodeId]
       .filter((id): id is string => id !== null)))];
     const cueIds = [...new Set(visible.flatMap((row) => [row.cueId, row.sourceCueId]
@@ -137,7 +152,7 @@ export class Learning {
           ...(cue.grammarNote && { grammarNote: cue.grammarNote }), ...(cue.level && { level: cue.level }),
           ...tokensView(cue.tokens) } };
     });
-    return { items, page, hasMore: rows.length > pageSize };
+    return { items, page, hasMore: rows.length > take };
   }
 
   async save(accountId: string, body: unknown) {
@@ -226,20 +241,21 @@ class LearningController {
 
   @Get('bookmarks')
   @Header('Cache-Control', 'private, no-store')
-  async bookmarks(@Headers('authorization') auth: string | undefined, @Query('page') page: unknown) {
-    return this.learning.bookmarks((await this.identity.requireActor(auth)).id, page);
+  async bookmarks(@Headers('authorization') auth: string | undefined, @Query('page') page: unknown,
+    @Query('kind') kind: unknown, @Query('limit') limit: unknown) {
+    return this.identity.withReadActor(auth, (id) => this.learning.bookmarks(id, page, kind, limit));
   }
 
   @Get('bookmarks/summary')
   @Header('Cache-Control', 'private, no-store')
   async summary(@Headers('authorization') auth: string | undefined) {
-    return this.learning.summary((await this.identity.requireActor(auth)).id);
+    return this.identity.withReadActor(auth, (id) => this.learning.summary(id));
   }
 
   @Get('bookmarks/status')
   @Header('Cache-Control', 'private, no-store')
   async bookmarkStatus(@Headers('authorization') auth: string | undefined, @Query() query: Record<string, unknown>) {
-    return this.learning.bookmarkStatus((await this.identity.requireActor(auth)).id, query);
+    return this.identity.withReadActor(auth, (id) => this.learning.bookmarkStatus(id, query));
   }
 
   @Post('bookmarks')
@@ -257,14 +273,14 @@ class LearningController {
   @Get('checkpoints')
   @Header('Cache-Control', 'private, no-store')
   async latest(@Headers('authorization') auth: string | undefined, @Query() query: Record<string, unknown>) {
-    return this.learning.latest((await this.identity.requireActor(auth)).id, query);
+    return this.identity.withReadActor(auth, (id) => this.learning.latest(id, query));
   }
 
   @Get('checkpoints/:episodeId')
   @Header('Cache-Control', 'private, no-store')
   async checkpoint(@Headers('authorization') auth: string | undefined,
     @Param('episodeId', ParseUUIDPipe) id: string) {
-    return this.learning.checkpoint((await this.identity.requireActor(auth)).id, id);
+    return this.identity.withReadActor(auth, (actorId) => this.learning.checkpoint(actorId, id));
   }
 
   @Put('checkpoints/:episodeId')

@@ -381,7 +381,7 @@ export const PukuOnboardingTour: React.FC<PukuOnboardingTourProps> = ({
   const eyeScale = layout.orbSize >= 110 ? 1.85 : layout.orbSize <= 66 ? 1 : 1.08;
 
   return createPortal(
-    <div role="dialog" aria-modal="true" aria-label="Hướng dẫn giới thiệu cùng Puku">
+    <div data-glass-skip="" role="dialog" aria-modal="true" aria-label="Hướng dẫn giới thiệu cùng Puku">
       {/* Lớp nền dịu khi chưa có spotlight (bước 0 giữa màn hình) */}
       {!docking && !layout.spotlight && (
         <div

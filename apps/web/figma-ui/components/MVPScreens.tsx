@@ -23,18 +23,35 @@ import {
   SidebarItem,
 } from "./DesignSystem";
 import type { AppState, ScreenId } from "./appState";
+import type { ExamView } from "../screens/ExamsScreen";
+import { usePastStore } from "../lib/past-papers-store";
 import { HomeScreen } from "../screens/HomeScreen";
 import { LibraryScreen, useLibraryControls } from "../screens/LibraryScreen";
 import { GridSkeleton } from "../screens/common";
+import { endpoints } from "../lib/api";
+import { loadLevelTags, loadLevels } from "../lib/past-bank";
 import { checkpointEpisode, formatTime } from "../lib/mappers";
 
 const screenLoading = () => <div className="p-4 md:p-6"><GridSkeleton /></div>;
-const AuthScreen = dynamic(() => import("../screens/AuthScreen").then((module) => module.AuthScreen), { loading: screenLoading });
-const NotebookScreen = dynamic(() => import("../screens/NotebookScreen").then((module) => module.NotebookScreen), { loading: screenLoading });
-const WatchScreen = dynamic(() => import("../screens/WatchScreen").then((module) => module.WatchScreen), { loading: screenLoading });
-const FlashcardsScreen = dynamic(() => import("../screens/FlashcardsScreen").then((module) => module.FlashcardsScreen), { loading: screenLoading });
-const ExamsScreen = dynamic(() => import("../screens/ExamsScreen").then((module) => module.ExamsScreen), { loading: screenLoading });
-const ProgressScreen = dynamic(() => import("../screens/ProgressScreen").then((module) => module.ProgressScreen), { loading: screenLoading });
+const loadAuthScreen = () => import("../screens/AuthScreen").then((module) => module.AuthScreen);
+const loadNotebookScreen = () => import("../screens/NotebookScreen").then((module) => module.NotebookScreen);
+const loadWatchScreen = () => import("../screens/WatchScreen").then((module) => module.WatchScreen);
+const loadFlashcardsScreen = () => import("../screens/FlashcardsScreen").then((module) => module.FlashcardsScreen);
+const loadExamsScreen = () => import("../screens/ExamsScreen").then((module) => module.ExamsScreen);
+const loadProgressScreen = () => import("../screens/ProgressScreen").then((module) => module.ProgressScreen);
+
+const AuthScreen = dynamic(loadAuthScreen, { loading: screenLoading });
+const NotebookScreen = dynamic(loadNotebookScreen, { loading: screenLoading });
+const WatchScreen = dynamic(loadWatchScreen, { loading: screenLoading });
+const FlashcardsScreen = dynamic(loadFlashcardsScreen, { loading: screenLoading });
+const ExamsScreen = dynamic(loadExamsScreen, { loading: screenLoading });
+const ProgressScreen = dynamic(loadProgressScreen, { loading: screenLoading });
+
+function allowPrefetch() {
+  if (typeof navigator === "undefined") return false;
+  const connection = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
+  return !connection?.saveData;
+}
 
 export type { ScreenId } from "./appState";
 
@@ -49,7 +66,9 @@ const DesktopSidebar: React.FC<{
   state: AppState;
   collapsed: boolean;
   onToggleCollapse: () => void;
-}> = React.memo(({ screen, state, collapsed, onToggleCollapse }) => {
+  onResumePaper: () => void;
+}> = React.memo(({ screen, state, collapsed, onToggleCollapse, onResumePaper }) => {
+  const { session } = usePastStore();
   const resume = state.checkpoints[0];
   const showResume = !collapsed && Boolean(resume) && screen !== "Home" && screen !== "Watch";
   return (
@@ -57,7 +76,7 @@ const DesktopSidebar: React.FC<{
       aria-label="Điều hướng chính"
       className={`${
         collapsed ? "w-[88px] px-3" : "w-[252px] px-4"
-      } kotoba-glass kotoba-glass-chrome shrink-0 border-y-0 border-l-0 hidden md:flex flex-col justify-between py-4 select-none sticky top-0 h-screen overflow-y-auto`}
+      } kotoba-glass kotoba-glass-chrome shrink-0 border-y-0 border-l-0 hidden md:flex flex-col justify-between py-4 select-none sticky top-0 h-screen overflow-y-auto overflow-x-hidden`}
     >
       <div className="flex flex-col gap-6">
         <div
@@ -95,6 +114,11 @@ const DesktopSidebar: React.FC<{
             dataTour="library"
             collapsed={collapsed}
             selected={screen === "Library" || screen === "Watch"}
+            onPrefetch={() => {
+              if (!allowPrefetch()) return;
+              void endpoints.series().catch(() => undefined);
+              void endpoints.filters().catch(() => undefined);
+            }}
             onClick={() => state.navigate("Library")}
           />
           <SidebarItem
@@ -104,6 +128,11 @@ const DesktopSidebar: React.FC<{
             collapsed={collapsed}
             selected={screen === "Notebook"}
             badgeCount={state.summary ? state.summary.words + state.summary.cues : 0}
+            onPrefetch={() => {
+              if (!allowPrefetch()) return;
+              void loadNotebookScreen();
+              if (state.isLoggedIn) endpoints.prefetchBookmarks("word", 12);
+            }}
             onClick={() => state.navigate("Notebook")}
           />
         </nav>
@@ -121,6 +150,14 @@ const DesktopSidebar: React.FC<{
             dataTour="review"
             collapsed={collapsed}
             selected={screen === "Review"}
+            onPrefetch={() => {
+              if (!allowPrefetch()) return;
+              void loadFlashcardsScreen();
+              if (state.isLoggedIn) {
+                endpoints.prefetchDecks();
+                endpoints.prefetchStarterDecks();
+              }
+            }}
             onClick={() => state.navigate("Review")}
           />
           <SidebarItem
@@ -130,6 +167,14 @@ const DesktopSidebar: React.FC<{
             dataTour="exams"
             collapsed={collapsed}
             selected={screen === "Exams"}
+            onPrefetch={() => {
+              if (!allowPrefetch()) return;
+              void loadExamsScreen();
+              void loadLevels().then((lvls) => {
+                const target = lvls.includes("N2") ? "N2" : lvls[0];
+                if (target) void loadLevelTags(target);
+              });
+            }}
             onClick={() => state.navigate("Exams")}
           />
           <SidebarItem
@@ -139,30 +184,60 @@ const DesktopSidebar: React.FC<{
             dataTour="progress"
             collapsed={collapsed}
             selected={screen === "Progress"}
+            onPrefetch={() => {
+              if (!allowPrefetch()) return;
+              void loadProgressScreen();
+              if (state.isLoggedIn) endpoints.prefetchDashboard();
+            }}
             onClick={() => state.navigate("Progress")}
           />
         </nav>
       </div>
 
-      {showResume && resume && (
-        <GlassPanel variant="surface" radius={16} className="p-3 flex-col gap-2.5">
-          <div className="text-xs text-muted">Đang học dở</div>
-          <div className="text-sm font-semibold text-fg truncate">{resume.title}</div>
-          <Button
-            size="sm"
-            variant="tonal"
-            fullWidth
-            iconLeft={<Play className="w-3.5 h-3.5 fill-current" />}
-            onClick={() =>
-              state.openEpisode(checkpointEpisode(resume), {
-                startAt: resume.positionMs / 1000,
-              })
-            }
+      <div className="mt-auto flex flex-col gap-3 pt-5">
+        {session && !session.graded && (
+          <button
+            type="button"
+            aria-label={`Làm tiếp bài JLPT: ${session.title}`}
+            title={session.title}
+            onClick={onResumePaper}
+            className={`jlpt-resume kotoba-glass flex cursor-pointer flex-col gap-2 rounded-2xl p-3 text-left text-fg hover:bg-brand-tint focus-visible:ring-2 focus-visible:ring-focus ${collapsed ? "items-center" : ""}`}
           >
-            Xem tiếp từ {formatTime(resume.positionMs / 1000)}
-          </Button>
-        </GlassPanel>
-      )}
+            <span className="flex items-center gap-2 text-xs font-semibold text-brand-ink">
+              <ClipboardCheck className="size-4" />
+              {!collapsed && "Đang thi dở"}
+            </span>
+            {!collapsed && (
+              <>
+                <span className="font-jp line-clamp-2 text-sm font-semibold">{session.title}</span>
+                <span className="flex items-center justify-between text-xs">
+                  <span className="tabular-nums text-muted">{Object.keys(session.answers).length}/{session.ids.length} câu</span>
+                  <span className="flex items-center gap-1 font-bold text-brand-ink">Làm tiếp <Play className="size-3 fill-current" /></span>
+                </span>
+              </>
+            )}
+          </button>
+        )}
+        {showResume && resume && (
+          <GlassPanel variant="surface" radius={16} className="p-3 flex-col gap-2.5">
+            <div className="text-xs text-muted">Đang học dở</div>
+            <div className="text-sm font-semibold text-fg truncate">{resume.title}</div>
+            <Button
+              size="sm"
+              variant="tonal"
+              fullWidth
+              iconLeft={<Play className="w-3.5 h-3.5 fill-current" />}
+              onClick={() =>
+                state.openEpisode(checkpointEpisode(resume), {
+                  startAt: resume.positionMs / 1000,
+                })
+              }
+            >
+              Xem tiếp từ {formatTime(resume.positionMs / 1000)}
+            </Button>
+          </GlassPanel>
+        )}
+      </div>
     </aside>
   );
 });
@@ -172,6 +247,10 @@ DesktopSidebar.displayName = "DesktopSidebar";
  * KHUNG ỨNG DỤNG (Desktop & Mobile) + 5 màn hình nối API
  * ========================================================================== */
 export const ScreenViewport: React.FC<{ screen: ScreenId; state: AppState }> = ({ screen, state }) => {
+  const [examView, setExamView] = useState<ExamView>({ kind: "library" });
+  useEffect(() => {
+    if (screen !== "Exams") setExamView({ kind: "library" });
+  }, [screen]);
   const [isMobile, setIsMobile] = useState(false);
   const libraryControls = useLibraryControls();
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
@@ -226,7 +305,7 @@ export const ScreenViewport: React.FC<{ screen: ScreenId; state: AppState }> = (
       case "Review":
         return <FlashcardsScreen state={state} isMobile={isMobile} />;
       case "Exams":
-        return <ExamsScreen state={state} isMobile={isMobile} />;
+        return <ExamsScreen state={state} isMobile={isMobile} view={examView} setView={setExamView} />;
       case "Progress":
         return <ProgressScreen state={state} isMobile={isMobile} />;
     }
@@ -255,6 +334,11 @@ export const ScreenViewport: React.FC<{ screen: ScreenId; state: AppState }> = (
         state={state}
         collapsed={sidebarCollapsed}
         onToggleCollapse={toggleSidebar}
+        onResumePaper={() => {
+          setExamView({ kind: "past-session" });
+          if (screen !== "Exams") state.navigate("Exams");
+          window.scrollTo({ top: 0 });
+        }}
       />
       <div className="flex-1 flex flex-col min-w-0 relative">
         {screen !== "Watch" && state.siteSettings.kanjiBackground && <SakuraDriftBackdrop />}

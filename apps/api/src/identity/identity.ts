@@ -74,7 +74,22 @@ export class Identity {
     return { id: account.id, role: account.role };
   }
 
-  private sessionAccountId(authorization: string | undefined) {
+  /**
+   * Run read-only queries in parallel with actor verification to eliminate a serial DB round-trip.
+   * Always prioritizes actor rejection (401) over data errors (e.g. 404).
+   */
+  async withReadActor<T>(authorization: string | undefined, read: (accountId: string) => Promise<T>): Promise<T> {
+    const accountId = this.sessionAccountId(authorization);
+    const [actorResult, dataResult] = await Promise.allSettled([
+      this.requireActor(authorization),
+      read(accountId),
+    ]);
+    if (actorResult.status === 'rejected') throw actorResult.reason;
+    if (dataResult.status === 'rejected') throw dataResult.reason;
+    return dataResult.value;
+  }
+
+  sessionAccountId(authorization: string | undefined) {
     const id = verifyAssertion(authorization, 'session');
     if (!accountIdPattern.test(id)) throw new UnauthorizedException();
     return id;

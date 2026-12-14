@@ -29,14 +29,23 @@ export const Panel: React.FC<{
   </GlassPanel>
 );
 
-export const PageHeading: React.FC<{ title: string; subtitle?: string; actions?: React.ReactNode }> = ({
+export const PageHeading: React.FC<{
+  title: string;
+  subtitle?: string;
+  titleAdornment?: React.ReactNode;
+  actions?: React.ReactNode;
+}> = ({
   title,
   subtitle,
+  titleAdornment,
   actions,
 }) => (
   <header className="flex flex-wrap items-start justify-between gap-3">
     <div className="min-w-0 flex-1 max-md:basis-full">
-      <h1 className="md-headline-medium md-em text-ink">{title}</h1>
+      <div className="flex items-center gap-2">
+        <h1 className="md-headline-medium md-em text-ink">{title}</h1>
+        {titleAdornment}
+      </div>
       {subtitle && <p className="text-sm text-muted mt-1">{subtitle}</p>}
     </div>
     {actions && <div className="flex max-w-full flex-wrap gap-2">{actions}</div>}
@@ -101,10 +110,11 @@ export const LevelBadge: React.FC<{ level: string | null | undefined }> = ({ lev
 export const Modal: React.FC<{
   title: string;
   description?: string;
+  size?: "md" | "lg";
   onClose: () => void;
   children?: React.ReactNode;
   footer?: React.ReactNode;
-}> = ({ title, description, onClose, children, footer }) => {
+}> = ({ title, description, size = "md", onClose, children, footer }) => {
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
@@ -120,6 +130,7 @@ export const Modal: React.FC<{
 
   return createPortal(
     <div
+      data-glass-skip=""
       className="kotoba-animate-backdrop fixed inset-0 z-[80] flex items-center justify-center bg-slate-950/35 dark:bg-black/65 backdrop-blur-[4px] p-4"
       onClick={(event) => {
         if (event.target === event.currentTarget) onClose();
@@ -129,14 +140,14 @@ export const Modal: React.FC<{
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className="kotoba-glass-modal kotoba-animate-modal flex max-h-[88dvh] w-full max-w-md flex-col gap-4 overflow-hidden rounded-[28px] p-6 text-fg"
+        className={`kotoba-glass-modal kotoba-animate-modal flex max-h-[88dvh] w-full ${size === "lg" ? "max-w-xl" : "max-w-md"} flex-col gap-4 overflow-hidden rounded-[28px] p-6 text-fg`}
       >
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <h2 className="md-title-large md-em text-ink">{title}</h2>
             {description && <p className="mt-1 text-sm text-muted leading-relaxed">{description}</p>}
           </div>
-          <IconButton size="sm" ariaLabel="Đóng hộp thoại" icon={<X className="w-4 h-4" />} onClick={onClose} />
+          <IconButton size="sm" rendering="css" ariaLabel="Đóng hộp thoại" icon={<X className="w-4 h-4" />} onClick={onClose} />
         </div>
         {children && <div className="min-h-0 overflow-y-auto">{children}</div>}
         {footer && <div className="flex flex-wrap items-center justify-end gap-2.5 pt-1">{footer}</div>}

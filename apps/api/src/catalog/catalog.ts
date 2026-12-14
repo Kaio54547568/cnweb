@@ -204,7 +204,19 @@ class Catalog {
     return { episodes, page: pageNumber, hasMore: rows.length > pageSize };
   }
 
-  async published(id: string, authorization: string | undefined) {
+  private async previewCueForRevision(revisionId: string) {
+    const translated = await this.db.subtitleLine.findFirst({
+      where: { revisionId, translationVi: { not: '' } },
+      ...lineView,
+    });
+    const line = translated ?? await this.db.subtitleLine.findFirst({
+      where: { revisionId },
+      ...lineView,
+    });
+    return line ? [cueView(line)] : [];
+  }
+
+  async published(id: string, authorization: string | undefined, preview = false) {
     // Run actor verification and episode metadata lookup in parallel to avoid a serial DB waterfall.
     const [, episode] = await Promise.all([
       authorization !== undefined ? this.identity.requireActor(authorization) : Promise.resolve(undefined),
@@ -221,7 +233,9 @@ class Catalog {
     }
     const { published } = episode;
     const card = episodeMeta(episode);
-    const cues = published ? await this.cuesForRevision(published.id) : [];
+    const cues = published
+      ? (preview ? await this.previewCueForRevision(published.id) : await this.cuesForRevision(published.id))
+      : [];
     return { ...card, youtubeId: card.videoStatus === 'VIDEO_PLAYABLE' && /^[\w-]{11}$/.test(episode.youtubeId)
       ? episode.youtubeId : null,
       revisionId: published?.id ?? null, cues };
@@ -250,8 +264,9 @@ class CatalogController {
   @Get(':episodeId')
   @Header('Cache-Control', 'private, no-store')
   published(@Param('episodeId', ParseUUIDPipe) episodeId: string,
+    @Query('preview') preview?: string,
     @Headers('authorization') authorization?: string) {
-    return this.catalog.published(episodeId, authorization);
+    return this.catalog.published(episodeId, authorization, preview === '1');
   }
 }
 
