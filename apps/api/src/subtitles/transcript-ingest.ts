@@ -12,6 +12,7 @@ import { Database } from '../database';
 import { ApiProblem } from '../http';
 import { Editorial } from './editorial';
 import { importInput, isUuid } from './input';
+import { validateSpeakers } from './lines';
 import { CaptionRequestError, downloadJapaneseCaption, japaneseCaptions, videoCaptionFlag } from './youtube-captions';
 
 export type Source = 'YOUTUBE' | 'FILE' | 'LICENSED_JSON' | 'MANUAL' | 'AUTHORIZED_ASR';
@@ -236,7 +237,12 @@ export class TranscriptIngestService {
    */
   async queue(episodeId: string, input: unknown, options: { local: boolean; requester?: ImportRequester }) {
     if (!input || typeof input !== 'object' || Array.isArray(input)) invalid('Supply a JSON object');
-    const specification = input as Job & { inputFile?: string };
+    const specification = input as Job & { inputFile?: string; replaceFailedAt?: string };
+    const { replaceFailedAt } = specification;
+    if (replaceFailedAt !== undefined && (typeof replaceFailedAt !== 'string' ||
+        !Number.isFinite(Date.parse(replaceFailedAt)) || new Date(replaceFailedAt).toISOString() !== replaceFailedAt)) {
+      invalid('Use the updatedAt timestamp of the failed import');
+    }
     const reviewer = options.requester?.by ?? specification.reviewer;
     const episode = await this.db.episode.findUnique({ where: { id: episodeId },
       select: { youtubeId: true, draftId: true, publishedId: true } });
@@ -282,19 +288,33 @@ export class TranscriptIngestService {
     const content = specification.inputFile ? await readFile(specification.inputFile, 'utf8') : specification.content;
     if (sourceType !== 'YOUTUBE' && !mediaPath) {
       if (content === undefined || JSON.stringify(content).length > 2_000_000) invalid('Expected subtitle input under 2 MB');
-      importInput({ expectedDraftId: null, format, content: format === 'json' && typeof content === 'string' ? JSON.parse(content) : content });
+      let parsed = content;
+      if (format === 'json' && typeof content === 'string') {
+        try { parsed = JSON.parse(content); } catch { invalid('Invalid subtitle JSON'); }
+      }
+      const { cues } = importInput({ expectedDraftId: null, format, content: parsed });
+      await validateSpeakers(this.db, episodeId, cues);
     }
     const job = { ...data, ...(mediaPath ? { mediaPath } : content !== undefined && { content }) };
-    const requested = options.requester && { requestedById: options.requester.by, requestId: options.requester.requestId };
+    const requested = { requestedById: options.requester?.by ?? null, requestId: options.requester?.requestId ?? null };
     await this.db.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM episodes WHERE id = ${episodeId}::uuid FOR NO KEY UPDATE`;
       const fresh = await tx.episode.findUniqueOrThrow({ where: { id: episodeId }, select: { draftId: true, youtubeId: true, publishedId: true } });
-      const existing = await tx.transcriptIngest.findUnique({ where: { episodeId } });
-      if (fresh.draftId || fresh.publishedId || fresh.youtubeId !== episode.youtubeId || existing?.job) {
+      if (fresh.draftId || fresh.publishedId || fresh.youtubeId !== episode.youtubeId) {
         throw new ApiProblem(409, 'TRANSCRIPT_EXISTS', 'Episode already has learning material or a queued import');
       }
       const update = { status: TranscriptImportStatus.IMPORT_AUTHORIZED, job: job as Prisma.InputJsonValue,
         attempts: 0, nextAttemptAt: new Date(), lastError: null, ...requested };
+      if (replaceFailedAt !== undefined) {
+        const replaced = await tx.transcriptIngest.updateMany({
+          where: { episodeId, status: { in: retryable }, updatedAt: new Date(replaceFailedAt), job: { not: Prisma.DbNull } },
+          data: update,
+        });
+        if (!replaced.count) throw new ApiProblem(409, 'IMPORT_CHANGED', 'Reload the failed import before replacing it');
+        return;
+      }
+      const existing = await tx.transcriptIngest.findUnique({ where: { episodeId }, select: { job: true } });
+      if (existing?.job) throw new ApiProblem(409, 'TRANSCRIPT_EXISTS', 'Episode already has a queued import');
       await tx.transcriptIngest.upsert({ where: { episodeId }, create: { episodeId, ...update }, update });
     });
     return { episodeId, status: 'IMPORT_AUTHORIZED' as const };
@@ -320,6 +340,9 @@ export class TranscriptIngestService {
   async runDue(options: { includeLocalMedia: boolean; limit?: number }): Promise<RunResult[]> {
     const rows = await this.db.transcriptIngest.findMany({
       where: { status: { in: ['IMPORT_AUTHORIZED', 'IMPORT_FAILED'] }, attempts: { lt: maxAttempts },
+        job: { not: Prisma.DbNull },
+        // Exclude CLI-only files before LIMIT so they cannot occupy every worker slot.
+        ...(!options.includeLocalMedia && { AND: [{ job: { path: ['mediaPath'], equals: Prisma.DbNull } }] }),
         nextAttemptAt: { lte: new Date() } }, take: options.limit ?? 100, orderBy: { nextAttemptAt: 'asc' },
       include: { episode: { select: { youtubeId: true, startSeconds: true, endSeconds: true, draftId: true } } },
     });
@@ -328,9 +351,10 @@ export class TranscriptIngestService {
       const job = row.job as unknown as Job | null;
       if (!job || (job.mediaPath && !options.includeLocalMedia)) continue;
       const attempts = row.attempts + 1;
+      const leaseUntil = new Date(Date.now() + (job.mediaPath ? 3_660_000 : 300_000));
       const claim = await this.db.transcriptIngest.updateMany({ where: { episodeId: row.episodeId, attempts: row.attempts,
-        status: row.status, nextAttemptAt: { lte: new Date() } },
-      data: { attempts, nextAttemptAt: new Date(Date.now() + (job.mediaPath ? 3_660_000 : 300_000)) } });
+        status: row.status, updatedAt: row.updatedAt, nextAttemptAt: { lte: new Date() } },
+      data: { attempts, status: 'IMPORT_AUTHORIZED', nextAttemptAt: leaseUntil } });
       if (!claim.count) continue;
       try {
         if (row.episode.draftId || row.episode.youtubeId !== job.youtubeId) throw new Error('Episode or draft changed');
@@ -347,12 +371,13 @@ export class TranscriptIngestService {
         const input = alignAsrSource(parsed.cues, job.sourceStartSeconds, job.offsetMs);
         const cues = job.timeline === 'video' || job.sourceType === 'AUTHORIZED_ASR'
           ? alignTranscript(input, offset * 1000, limit * 1000) : parsed.cues;
-        const normalized = cues.map((cue) => ({ ...cue, text: cue.text.normalize('NFC') }));
+        // A first draft gets its own cue IDs. Keep the exported IDs only in provenance.original.
+        const normalized = cues.map(({ id: _sourceId, ...cue }) => ({ ...cue, text: cue.text.normalize('NFC') }));
         const distinct = [...new Map(normalized.map((cue) => [JSON.stringify([cue.startMs, cue.endMs, cue.text]), cue])).values()];
         const { sourceType, sourceUrl, rightsUrl, reviewer, language, timeline, youtubeId } = job;
         const checksum = createHash('sha256').update(JSON.stringify(content)).digest('hex');
         const draft = await this.editorial.replaceDraft(row.episodeId, { expectedDraftId: null, format: 'json', content: { cues: distinct } },
-          row.requestId ?? randomUUID(), row.requestedById, { youtubeId, provenance: {
+          row.requestId ?? randomUUID(), row.requestedById, { youtubeId, leaseUntil, provenance: {
             sourceType, sourceUrl, rightsUrl, reviewer, language, timeline, youtubeId, format, checksum,
             original: content as Prisma.InputJsonValue, track: result.track ?? null, asrReason: job.asrReason ?? null,
             sourceStartSeconds: job.sourceStartSeconds ?? null, offsetMs: job.offsetMs ?? null,
@@ -363,7 +388,8 @@ export class TranscriptIngestService {
         const status = error instanceof CaptionRequestError && [401, 403].includes(error.status) ? 'NEEDS_PERMISSION' : 'IMPORT_FAILED';
         const message = error instanceof CaptionRequestError ? error.message : job.mediaPath
           ? 'Local ASR or transcript import failed. See worker output.' : 'Import failed validation or existing-draft protection';
-        await this.db.transcriptIngest.updateMany({ where: { episodeId: row.episodeId, attempts, status: row.status },
+        await this.db.transcriptIngest.updateMany({ where: { episodeId: row.episodeId, attempts,
+          status: 'IMPORT_AUTHORIZED', nextAttemptAt: leaseUntil },
           data: { status, lastError: message, nextAttemptAt: new Date(Date.now() + 30000 * 2 ** attempts) } });
         results.push({ episodeId: row.episodeId, status, message });
       }

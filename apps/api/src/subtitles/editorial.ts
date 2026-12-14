@@ -100,7 +100,7 @@ export class Editorial {
   }
 
   async replaceDraft(episodeId: string, body: unknown, requestId: string, authorId: string | null,
-    source?: { youtubeId: string; provenance: Prisma.InputJsonValue }) {
+    source?: { youtubeId: string; leaseUntil?: Date; provenance: Prisma.InputJsonValue }) {
     const input = importInput(body);
     const revision = await this.db.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM episodes WHERE id = ${episodeId}::uuid FOR NO KEY UPDATE`;
@@ -126,7 +126,10 @@ export class Editorial {
       if (!update.count) draftConflict();
       await writeLines(tx, episodeId, draft.id, cues);
       if (source) {
-        await tx.transcriptIngest.update({ where: { episodeId }, data: {
+        // Roll back the entire draft if another worker took over or a failed job was replaced.
+        await tx.transcriptIngest.update({ where: { episodeId,
+          ...(source.leaseUntil && { status: 'IMPORT_AUTHORIZED', nextAttemptAt: source.leaseUntil }),
+        }, data: {
           status: 'IMPORTED', job: Prisma.DbNull, lastError: null,
         } });
       }

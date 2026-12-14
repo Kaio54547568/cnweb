@@ -23,6 +23,14 @@ pnpm --filter @cnweb/api transcript:batch report
 3. Các nguồn file, JSON được cấp phép và ghi tay dùng `FILE`, `LICENSED_JSON` hoặc `MANUAL`. Có thể nhập thủ công trong CMS. Với âm thanh được phép và không có transcript phù hợp, dùng Whisper trong `apps/transcript` trên file nguồn đã được cấp phép, rồi nhập kết quả qua `AUTHORIZED_ASR` với `asrReason`. Giữ nguyên nội dung gốc. Bản dịch Nhật–Việt có thể đến từ JSON do pipeline hiện có chuẩn bị trên nội dung được phép xử lý, hoặc được biên tập trong CMS. Hàng chờ nhập không tự gửi nội dung tới dịch vụ dịch bên ngoài. [Pipeline hiện có](../../apps/transcript/README.md)
 4. Sau khi nhập, trạng thái `IMPORTED` nghĩa là câu đã được lưu. Worker ghi token Sudachi rồi đưa vào `REVIEW_REQUIRED`. Gắn hồ sơ quyền cho bản nháp bằng `anime:catalog rights`, kiểm tra bản dịch và publish qua CMS. Với video không nhúng được, bản đã được cấp quyền vẫn đọc được. Nếu nguồn đã xác nhận chỉ xem trên YouTube, từng mốc dẫn tới YouTube và giao diện ghi rõ chế độ đọc không đồng bộ tự động.
 
+### Nhập lại tệp và xử lý lỗi
+
+- Khi nhập JSON qua hàng đợi để tạo bản nháp đầu tiên, mỗi câu nhận ID mới trong tập đích. ID gốc được giữ trong `provenance.original`. Nếu có `speakerId`, người nói phải thuộc tập đích. Khi sửa bản nháp đã có, tiếp tục giữ ID câu theo hướng dẫn trong CMS để bảo toàn liên kết sổ tay.
+- Chọn **Thử lại** để chạy lại nội dung cũ. Muốn sửa dữ liệu, chọn tệp mới và bấm **Thay việc nhập lỗi và gửi lại**. Chỉ thay được việc có nội dung đang ở trạng thái `IMPORT_FAILED` hoặc `NEEDS_PERMISSION`, khi tập chưa có bản nháp hoặc bản công bố.
+- Với API, lấy `import.updatedAt` từ `GET /editorial/imports/:episodeId` và gửi nguyên chuỗi đó trong trường `replaceFailedAt` của `POST /editorial/imports/:episodeId/queue`. Nếu việc nhập đã thay đổi, API trả `409 IMPORT_CHANGED`. Kiểm tra lại trạng thái trước khi gửi tiếp. Tệp thay thế không hợp lệ sẽ không làm mất việc cũ.
+- Worker lọc việc có `mediaPath` trước khi lấy tối đa 20 việc đến hạn. Dùng `transcript:batch run` trên máy có tệp nguồn để xử lý âm thanh cục bộ.
+- Khi triển khai, dừng worker cũ, cập nhật API và worker cùng phiên bản rồi cập nhật CMS. Nếu cần quay lui, dừng nhận việc mới, chờ việc đang chạy hoàn tất và khôi phục các tiến trình cùng phiên bản. Thay đổi này không cần migration.
+
 ## Kết quả thực tế ngày 10/12/2026
 
 ### Video Wikimedia phát trong trình học
