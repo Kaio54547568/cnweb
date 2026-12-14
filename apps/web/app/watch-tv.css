@@ -239,8 +239,8 @@
   gap: 8px;
 }
 
-/* Keep the transcript at its natural height. As direct children of the
-   constrained flex viewport, skipped rows could shrink to just their padding. */
+/* The follower measures real row positions, including after a distant seek.
+   Estimated off-screen heights would move earlier lines as they become visible. */
 .tv-dialog { overflow-anchor: none; }
 .tv-cue-list {
   flex: none;
@@ -261,8 +261,7 @@
   background-image: var(--glass-control-sheen);
   box-shadow: var(--glass-rim);
   transition: background-color 140ms ease, border-color 140ms ease;
-  content-visibility: auto;
-  contain-intrinsic-size: auto 76px;
+  contain: layout style;
 }
 .tv-cue:hover { background-color: var(--glass-elevated); border-color: var(--glass-selected-border); }
 .tv-cue.active {
