@@ -83,7 +83,7 @@ export const ExamsScreen: React.FC<{ state: AppState; isMobile: boolean }> = ({ 
 const ExamLibrary: React.FC<{ wrapper: string; go: (v: ExamView) => void }> = ({ wrapper, go }) => {
   const active = typeof window === "undefined" ? null : readActive();
   return (
-    <div className={wrapper}>
+    <div className={`${wrapper} overflow-x-clip`}>
       <PageHeading
         title="Luyện thi JLPT"
         subtitle="Làm đề JLPT N5–N1 các năm theo từng phần hoặc cả bài, chấm điểm tức thì."

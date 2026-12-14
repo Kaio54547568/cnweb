@@ -2,7 +2,8 @@
   position: fixed;
   z-index: 70;
   right: max(16px, env(safe-area-inset-right));
-  bottom: max(18px, env(safe-area-inset-bottom));
+  --dock-bottom: max(18px, env(safe-area-inset-bottom), calc(var(--mobile-nav-height, 0px) + 12px));
+  bottom: var(--dock-bottom);
   display: grid;
   justify-items: end;
   align-items: end;
@@ -95,7 +96,7 @@
 }
 .puku-panel {
   flex-direction: column;
-  max-height: min(575px, calc(100dvh - 100px));
+  max-height: min(575px, calc(100dvh - var(--dock-bottom) - 16px - env(safe-area-inset-top)));
   color: var(--text-primary);
   overflow: hidden;
   backdrop-filter: blur(18px) saturate(1.45);
