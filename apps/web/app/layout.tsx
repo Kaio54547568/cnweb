@@ -1,13 +1,16 @@
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
+import { siteName, siteTitle } from '@/lib/site-title';
 import '../design/tokens/fonts.css';
 import '../design/tokens/tokens.css';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'Kotoba — Học tiếng Nhật qua video',
+  title: siteTitle,
+  applicationName: siteName,
+  openGraph: { siteName, title: siteTitle },
   description:
-    'Học tiếng Nhật qua video YouTube với phụ đề Nhật–Việt, furigana và sổ tay lưu từ vựng, câu hữu ích.',
+    'Học tiếng Nhật qua video tương tác với phụ đề Nhật–Việt. Tra từ trong câu, luyện nói theo và hỏi trợ lý AI Puku.',
 };
 
 const JP_FONT_HREF =

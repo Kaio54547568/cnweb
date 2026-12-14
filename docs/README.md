@@ -8,3 +8,5 @@
 | `guides/` | Hướng dẫn cho dev: cài đặt, quy trình, mẹo |
 
 Viết bằng Markdown, tên file `kebab-case`. Tài liệu đổi theo code thì sửa trong cùng PR.
+
+Để demo: [Công nghệ và API](guides/tech-api-map.md) và [Slide Flashcard](guides/flashcard-slide.md).

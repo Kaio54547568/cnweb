@@ -16,6 +16,7 @@ export interface PukuTarget {
 }
 
 const suggestions = ["Làm sao để lưu từ vào Sổ tay?", "Làm sao để nghe lại một câu?"];
+const signedInSuggestions = [...suggestions, "Gợi ý anime để luyện shadowing"];
 const Markdown = dynamic(() => import("react-markdown"));
 const answerElements = ["p", "strong", "em", "h3", "ul", "ol", "li", "br", "code"];
 const pukuGlassOptics: GlassOptics = {
@@ -249,7 +250,7 @@ function PukuThread({
           </p>
           {!target && messages.length === 0 && !pending && (
             <div className="puku-suggestions">
-              {suggestions.map((question) => <button type="button" key={question} onClick={() => void send(question)}>{question}</button>)}
+              {(signedIn ? signedInSuggestions : suggestions).map((question) => <button type="button" key={question} onClick={() => void send(question)}>{question}</button>)}
             </div>
           )}
           {messages.map(({ role, text }, index) => role === "assistant" ? (

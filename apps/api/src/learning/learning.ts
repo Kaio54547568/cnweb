@@ -120,23 +120,22 @@ export class Learning {
       select: { key: true, episodeId: true, cueId: true, sourceEpisodeId: true, sourceCueId: true,
         entry: { select: dictionaryFields } },
     });
-    const pageRows = rows.slice(0, take);
-    const episodeIds = [...new Set(pageRows.flatMap((row) => [row.episodeId, row.sourceEpisodeId]
+    // The lookahead row is for pagination only; it must not force a subtitle lookup.
+    const visible = rows.slice(0, take);
+    const episodeIds = [...new Set(visible.flatMap((row) => [row.episodeId, row.sourceEpisodeId]
       .filter((id): id is string => id !== null)))];
-    const cueIds = [...new Set(pageRows.flatMap((row) => [row.cueId, row.sourceCueId]
+    const cueIds = [...new Set(visible.flatMap((row) => [row.cueId, row.sourceCueId]
       .filter((id): id is string => id !== null)))];
-    const episodes = episodeIds.length > 0
-      ? await this.db.episode.findMany({
-        where: { id: { in: episodeIds }, OR: [readableEpisodes(true), transcriptEpisodes(true)] },
-        select: { id: true, title: true, published: { where: approvedRevision, select: { lines: {
-          where: { cueId: { in: cueIds } },
-          select: { cueId: true, startMs: true, text: true, translationVi: true, tokens: true,
-            grammarNote: true, level: true },
-        } } } },
-      })
-      : [];
+    const episodes = !episodeIds.length ? [] : await this.db.episode.findMany({
+      where: { id: { in: episodeIds }, OR: [readableEpisodes(true), transcriptEpisodes(true)] },
+      select: { id: true, title: true, published: { where: approvedRevision, select: { lines: {
+        where: { cueId: { in: cueIds } },
+        select: { cueId: true, startMs: true, text: true, translationVi: true, tokens: true,
+          grammarNote: true, level: true },
+      } } } },
+    });
     const current = new Map(episodes.map((episode) => [episode.id, episode]));
-    const items = pageRows.map((row) => {
+    const items = visible.map((row) => {
       if (row.entry) {
         const origin = row.sourceEpisodeId ? current.get(row.sourceEpisodeId) : undefined;
         const line = origin?.published?.lines.find((item) => item.cueId === row.sourceCueId);

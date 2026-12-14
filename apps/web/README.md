@@ -35,6 +35,8 @@ Mở `http://localhost:3000` và đăng nhập Google. Tài khoản mới có va
 
 ## Kiểm tra quyền xem
 
+Trong CMS, ghi quyền cho bản nháp rồi lưu một chỉnh sửa để tạo bản mới. Trạng thái quyền phải tải lại và yêu cầu ghi quyền cho bản mới. Để xử lý tệp JSON hoặc thay một lần nhập lỗi, xem [hướng dẫn nhập lại phụ đề](../../docs/guides/transcript-ingest.md#nhập-lại-tệp-và-xử-lý-lỗi).
+
 Tạo hoặc tìm tập theo tiêu đề ở trang biên tập. Nhập phụ đề, sửa bản dịch và chọn người nói trong bảng theo câu, sau đó lưu bản nháp rồi duyệt xuất bản. Nút làm mới trạng thái NLP giữ các chỉnh sửa chưa lưu. Tìm tập theo tên tập, series hoặc kênh trên trang chủ. Dùng cửa sổ riêng tư để kiểm tra khách thấy metadata nhưng chỉ xem được tập đã đánh dấu mẫu. Đổi lại thành “Cần đăng nhập” để kiểm tra quyền có hiệu lực ngay.
 
 Next.js chuyển tiếp các đường dẫn ứng dụng được cho phép. Khi gửi thao tác ghi, trình duyệt phải gửi JSON từ origin cấu hình trong `AUTH_URL`. Cookie phiên chỉ được đọc bởi Auth.js, còn NestJS nhận xác nhận có chữ ký hạn tối đa 30 giây và tự tra quyền hiện hành. Endpoint tạo tài khoản từ danh tính Google chỉ dùng cho callback server-to-server.
@@ -45,7 +47,7 @@ Trên staging, đặt `AUTH_URL` là URL HTTPS công khai của web, thêm URI c
 
 Chạy `pnpm --filter @cnweb/web test` để kiểm tra phiên làm bài, yêu cầu ôn thẻ, tự dừng phụ đề và thao tác ghi từ tab cũ. Khi đổi tài khoản trong cùng tab, màn xem lấy lại tập theo ID và nạp vị trí của tài khoản mới. Web từ chối ghi vị trí hoặc Sổ tay nếu tài khoản gửi thao tác khác phiên hiện tại.
 
-Để thử chế độ tự dừng, chọn hai câu liền nhau rồi bật **Mỗi câu**. Khi video qua mốc cuối câu, dòng vừa kết thúc vẫn được chọn để nghe lại. Tua đến câu khác hoặc đổi độ lệch phụ đề sẽ đặt lại mốc theo dõi.
+Để thử chế độ tự dừng, chọn vài câu ngắn liền nhau ở cuối tập rồi bật **Mỗi câu** ở tốc độ 2×. Nếu nhiều câu kết thúc giữa hai lần đọc thời gian, nhấn **Tiếp tục** hoặc **Space** để xem lần lượt từng câu trước khi video phát lại. Chế độ **Nói theo** tự chuyển sau mỗi lần đếm ngược. Nhấn **R** để nghe lại câu đang dừng. Tua, đổi độ lệch phụ đề hoặc tắt tự dừng sẽ bỏ các câu đang chờ.
 
 Khi Puku chưa trả lời được, câu hỏi vẫn hiện trong hội thoại với nút **Thử lại**. Gửi lại câu đó hoặc chọn câu gợi ý sẽ giữ nguyên nội dung đang nhập. Kiểm tra thao tác này bằng `pnpm --filter @cnweb/web test`.
 

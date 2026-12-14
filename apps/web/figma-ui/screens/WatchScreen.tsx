@@ -19,7 +19,8 @@ import { ApiError, endpoints, errorMessage, type ApiDictionary } from "../lib/ap
 import { useSession } from "next-auth/react";
 import { createCheckpointWriter } from "../lib/checkpoint-writer";
 import { useAsync } from "../lib/hooks";
-import { createCueClock } from "../lib/cue-timing";
+import { createCueClock, visibleCueRows } from "../lib/cue-timing";
+import { followTranscript } from "../lib/transcript-follow";
 import { toRomaji } from "../lib/romaji";
 import { cueKey, formatTime, glossText, toEpisode, toTranscript, toWordEntry, wordKey } from "../lib/mappers";
 import { ErrorState, LoginPrompt, isNotFound, isUnauthorized } from "./common";
@@ -169,12 +170,13 @@ const PlayIcon = () => <TvIcons.Play />;
 const HEART_SPARK_ANGLES = [0, 60, 120, 180, 240, 300];
 
 const TranscriptCue = React.memo(function TranscriptCue({
-  item, index, color, active, playing, saved, handlers, highlight, onSeek, sourceLink, onSave, onAsk,
+  item, index, color, active, concurrent, playing, saved, handlers, highlight, onSeek, sourceLink, onSave, onAsk,
 }: {
   item: TranscriptItem;
   index: number;
   color?: string;
   active: boolean;
+  concurrent: boolean;
   playing: boolean;
   saved: boolean;
   handlers: WordHandlers;
@@ -188,7 +190,7 @@ const TranscriptCue = React.memo(function TranscriptCue({
     <div
       data-cue={item.id}
       aria-current={active || undefined}
-      className={`tv-cue${active ? " active" : ""}${color === NONSPEECH_COLOR ? " nonspeech" : ""}`}
+      className={`tv-cue${active || concurrent ? " active" : ""}${color === NONSPEECH_COLOR ? " nonspeech" : ""}`}
     >
       {onSeek ? (
         <button
@@ -255,6 +257,7 @@ type TranscriptProps = {
   transcript: TranscriptItem[];
   episodeId: string;
   activeIndex: number;
+  concurrent?: ReadonlySet<number>;
   playing: boolean;
   savedKeys: ReadonlySet<string>;
   speakerColor: Record<string, string>;
@@ -297,7 +300,7 @@ const TranscriptCues = React.memo(function TranscriptCues(props: TranscriptProps
 });
 
 const TranscriptBlock = React.memo(function TranscriptBlock({
-  start, transcript, episodeId, activeIndex, playing, savedKeys, speakerColor, handlers, highlight, onSeek, externalTime, onSave, onAsk,
+  start, transcript, episodeId, activeIndex, concurrent, playing, savedKeys, speakerColor, handlers, highlight, onSeek, externalTime, onSave, onAsk,
 }: TranscriptProps & { start: number }) {
   return transcript.map((item, index) => (
     <TranscriptCue
@@ -305,6 +308,7 @@ const TranscriptBlock = React.memo(function TranscriptBlock({
       item={item}
       index={start + index}
       active={index === activeIndex}
+      concurrent={concurrent?.has(start + index) ?? false}
       playing={playing && index === activeIndex}
       saved={savedKeys.has(cueKey(episodeId, item.id))}
       color={speakerColor[item.id]}
@@ -379,7 +383,7 @@ const WatchInner: React.FC<{ account?: string; state: AppState; target: WatchTar
   }, [isLoggedIn, ep.id, mergeSavedKeys]);
 
   const transcript = useMemo<TranscriptItem[]>(
-    () => (detail.data ? detail.data.cues.map(toTranscript) : []),
+    () => (detail.data ? detail.data.cues.map(toTranscript).sort((a, b) => a.seconds - b.seconds) : []),
     [detail.data],
   );
   const cueById = useMemo(
@@ -430,18 +434,17 @@ const WatchInner: React.FC<{ account?: string; state: AppState; target: WatchTar
   const [offset, setOffset] = useState(0);
   useEffect(() => setOffset(readNumber(offsetKey)), [offsetKey]);
 
-  /* ---- Trình phát (tách tick 250ms vào ref để KHÔNG re-render cả màn hình 4 lần/giây) ---- */
+  /* ---- Trình phát (giữ thời gian trong ref, chỉ cập nhật giao diện khi đổi câu) ---- */
   const controlsRef = useRef<PlayerControls | null>(null);
   const timeRef = useRef(initialStartSeconds);
-  const userSeekedRef = useRef(false);
-  const appliedResumeRef = useRef(false);
+  const resumeClosed = useRef(false);
 
   const [playing, setPlaying] = useState(false);
   const [playerReady, setPlayerReady] = useState(false);
   const [playerDuration, setPlayerDuration] = useState(0);
   const [playerError, setPlayerError] = useState<string | null>(null);
   const [activeIdx, setActiveIdx] = useState(-1);
-  const [shownId, setShownId] = useState<string | null>(null);
+  const [visibleRows, setVisibleRows] = useState<number[]>([]);
   const [syncOpen, setSyncOpen] = useState(false);
   const [syncTime, setSyncTime] = useState(initialStartSeconds);
   const [hint, setHint] = useState("");
@@ -458,8 +461,8 @@ const WatchInner: React.FC<{ account?: string; state: AppState; target: WatchTar
   playingRef.current = playing;
   const activeIdxRef = useRef(activeIdx);
   activeIdxRef.current = activeIdx;
-  const shownIdRef = useRef(shownId);
-  shownIdRef.current = shownId;
+  const visibleRowsRef = useRef(visibleRows);
+  visibleRowsRef.current = visibleRows;
   const syncOpenRef = useRef(syncOpen);
   syncOpenRef.current = syncOpen;
 
@@ -473,28 +476,27 @@ const WatchInner: React.FC<{ account?: string; state: AppState; target: WatchTar
     setHint("");
   }, []);
 
-  const play = useCallback(() => {
-    clearShadow();
-    controlsRef.current?.play();
-  }, [clearShadow]);
-
   useEffect(() => {
     if (playerReady) controlsRef.current?.setRate(S.rate);
   }, [S.rate, playerReady]);
 
-  /* Nếu checkpoint từ server về sau khi player đã mount và người dùng chưa tua tay, tua mượt đến vị trí cũ */
-  useEffect(() => {
-    if (!needResume || !playerReady || appliedResumeRef.current || userSeekedRef.current) return;
-    const posMs = resume.data?.checkpoint?.positionMs ?? 0;
-    if (posMs > 1000 && Math.abs(posMs / 1000 - initialStartSeconds) > 2) {
-      appliedResumeRef.current = true;
-      const posSec = posMs / 1000;
-      controlsRef.current?.seek(posSec);
+  // Resume is a one-shot startup hint. An in-flight response must never
+  // override playback, a native scrub, or an explicit choice in the transcript.
+  const applyResume = useCallback((controls: PlayerControls) => {
+    if (!needResume || resumeClosed.current || !resume.data) return;
+    resumeClosed.current = true;
+    const posSec = (resume.data.checkpoint?.positionMs ?? 0) / 1000;
+    if (posSec > 1 && Math.abs(posSec - initialStartSeconds) > 2) {
+      controls.seek(posSec);
       timeRef.current = posSec;
     }
-  }, [needResume, playerReady, resume.data, initialStartSeconds]);
+  }, [needResume, resume.data, initialStartSeconds]);
 
-  const syncCueAtTime = useCallback((seconds: number, discontinuity = false) => {
+  useEffect(() => {
+    if (playerReady && controlsRef.current) applyResume(controlsRef.current);
+  }, [playerReady, applyResume]);
+
+  const syncCueAtTime = useCallback(function sync(seconds: number, discontinuity = false, action?: "resume" | "ended") {
     timeRef.current = seconds;
     const list = transcriptRef.current;
     const t = seconds + offsetRef.current;
@@ -502,24 +504,27 @@ const WatchInner: React.FC<{ account?: string; state: AppState; target: WatchTar
 
     const curSettings = settingsRef.current;
     const autoPause = curSettings.viewMode !== "watch" || curSettings.autoPause === "each";
-    const { index: idx, pause } = sampleCue(list, t, playingRef.current, autoPause, curSettings.rate, discontinuity);
-    if (discontinuity && shadowTimer.current) clearShadow();
+    const playback = action === "resume" ? "resume" : action === "ended" || playingRef.current;
+    const sample = sampleCue(list, t, playback, autoPause, curSettings.rate, discontinuity);
+    const { index: idx, pause } = sample;
+    if (discontinuity) clearShadow();
     const cue = idx >= 0 ? list[idx] : undefined;
-    const showUntil = cue ? Math.max(cue.endSeconds + 0.25, cue.seconds + 1) : 0;
-    const nextShownId = cue && t < showUntil ? cue.id : null;
+    // Keep the last started index for keyboard navigation across silent gaps.
+    const nextRows = visibleCueRows(list, t, sample);
 
     if (idx !== activeIdxRef.current) {
       activeIdxRef.current = idx;
       setActiveIdx(idx);
     }
-    if (nextShownId !== shownIdRef.current) {
-      shownIdRef.current = nextShownId;
-      setShownId(nextShownId);
+    const prior = visibleRowsRef.current;
+    if (prior.length !== nextRows.length || nextRows.some((index, i) => prior[i] !== index)) {
+      visibleRowsRef.current = nextRows;
+      setVisibleRows(nextRows);
     }
 
     /* Tự dừng cuối câu cho chế độ Đọc / Nói theo / Tự dừng */
     if (pause && cue) {
-      controlsRef.current?.pause();
+      if (!action) controlsRef.current?.pause();
       if (curSettings.viewMode === "shadow") {
         const wait = Math.max(1.5, ((cue.endSeconds - cue.seconds) * 1.3) / (curSettings.rate || 1) + 0.5);
         const until = Date.now() + wait * 1000;
@@ -529,7 +534,7 @@ const WatchInner: React.FC<{ account?: string; state: AppState; target: WatchTar
             shadowTimer.current = null;
             setShadowProgress(null);
             setHint("");
-            controlsRef.current?.play();
+            sync(timeRef.current, false, "resume");
             return;
           }
           setShadowProgress(Math.max(0, Math.min(1, left / wait)));
@@ -542,13 +547,20 @@ const WatchInner: React.FC<{ account?: string; state: AppState; target: WatchTar
       } else {
         setHint("Đã tự dừng cuối câu – nhấn Space để tiếp tục");
       }
+    } else if (action === "resume") {
+      controlsRef.current?.play();
     }
   }, [sampleCue, clearShadow]);
+
+  const play = useCallback(() => {
+    clearShadow();
+    syncCueAtTime(timeRef.current, false, "resume");
+  }, [clearShadow, syncCueAtTime]);
 
   /* Cập nhật lại câu đang khớp khi transcript tải xong hoặc người dùng chỉnh offset */
   useEffect(() => {
     syncCueAtTime(timeRef.current, true);
-  }, [transcript, offset, syncCueAtTime]);
+  }, [transcript, offset, S.autoPause, S.viewMode, syncCueAtTime]);
 
   useEffect(() => {
     if (playing && !shadowTimer.current) setHint("");
@@ -559,16 +571,32 @@ const WatchInner: React.FC<{ account?: string; state: AppState; target: WatchTar
     controlsRef.current = controls;
     setPlayerReady(true);
     if (duration) setPlayerDuration(duration);
+    applyResume(controls);
+  }, [applyResume]);
+
+  const handlePlayingChange = useCallback((next: boolean) => {
+    if (next) resumeClosed.current = true;
+    playingRef.current = next;
+    setPlaying(next);
   }, []);
+
+  const handlePlayerTime = useCallback((seconds: number, discontinuity = false, action?: "ended") => {
+    // Initial metadata seeks can report the starting position while paused.
+    // Only actual movement should disqualify a still-pending resume.
+    if (Math.abs(seconds - initialStartSeconds) > (discontinuity ? 0.01 : 1)) resumeClosed.current = true;
+    if (discontinuity) follower.current?.resume();
+    syncCueAtTime(seconds, discontinuity, action);
+  }, [initialStartSeconds, syncCueAtTime]);
 
   const seekToCue = useCallback(
     (index: number) => {
-      userSeekedRef.current = true;
+      resumeClosed.current = true;
       clearShadow();
       const controls = controlsRef.current;
       const list = transcriptRef.current;
       if (!controls || index >= list.length) return;
       const seconds = index < 0 ? 0 : Math.max(0, list[index].seconds - offsetRef.current + 0.01);
+      follower.current?.resume();
       controls.seek(seconds);
       syncCueAtTime(seconds, true);
       controls.play();
@@ -722,29 +750,34 @@ const WatchInner: React.FC<{ account?: string; state: AppState; target: WatchTar
   const [menu, setMenu] = useState<"mode" | "sub" | null>(null);
   const [modal, setModal] = useState<"settings" | "help" | null>(null);
 
-  const active = activeIdx >= 0 ? transcript[activeIdx] : undefined;
-  const shown = shownId ? cueById.get(shownId) : undefined;
+  // Show all simultaneous lines without losing a single focus target for
+  // keyboard navigation, the analysis tab, and screen readers.
+  const visibleIdx = visibleRows.at(-1) ?? -1;
+  const shown = transcript[visibleIdx];
+  const concurrent = useMemo(() => visibleRows.length > 1
+    ? new Set(visibleRows.slice(0, -1)) : undefined, [visibleRows]);
 
   const listRef = useRef<HTMLDivElement>(null);
-  const lastUserScroll = useRef(0);
-  const programmatic = useRef(false);
-  const activeId = active?.id;
-  useEffect(() => {
-    const box = listRef.current;
-    if (!box || !activeId || tab !== "dialog" || Date.now() - lastUserScroll.current < 3000) return;
-    const row = box.querySelector<HTMLElement>(`[data-cue="${CSS.escape(activeId)}"]`);
-    if (!row) return;
-    programmatic.current = true;
-    box.scrollTo({
-      top: row.offsetTop - box.clientHeight / 2 + row.offsetHeight / 2,
-      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
-    });
-    const id = window.setTimeout(() => (programmatic.current = false), 600);
+  const rowsRef = useRef<HTMLDivElement>(null);
+  const follower = useRef<ReturnType<typeof followTranscript> | null>(null);
+  const dialogOpen = S.panel && tab === "dialog" && !detail.loading && transcript.length > 0;
+  // Keep a gap anchor only for reopening the panel, not for continuous scrolling.
+  const followId = shown?.id ?? transcript[activeIdx]?.id;
+  useLayoutEffect(() => {
+    if (!dialogOpen || !listRef.current || !rowsRef.current) return;
+    const controller = followTranscript(listRef.current, rowsRef.current);
+    follower.current = controller;
     return () => {
-      window.clearTimeout(id);
-      programmatic.current = false;
+      controller.dispose();
+      follower.current = null;
     };
-  }, [activeId, tab]);
+  }, [dialogOpen]);
+
+  useLayoutEffect(() => {
+    if (!dialogOpen) return;
+    const row = followId ? rowsRef.current?.querySelector<HTMLElement>(`[data-cue="${CSS.escape(followId)}"]`) : null;
+    follower.current?.show(shown ? row ?? undefined : undefined, playing, row ?? undefined);
+  }, [dialogOpen, followId, playing, shown]);
 
   /* ---- Toàn màn hình ---- */
   const mainRef = useRef<HTMLElement>(null);
@@ -884,7 +917,7 @@ const WatchInner: React.FC<{ account?: string; state: AppState; target: WatchTar
   } as React.CSSProperties;
 
   const lineFor = (item: TranscriptItem) => (
-    <div key={item.id} className="tv-line kotoba-sub-enter">
+    <div key={item.id} className="tv-line">
       <div className="ja">
         <CueText item={item} color={speakerColor[item.id]} handlers={handlers} highlight={popup?.key} />
       </div>
@@ -893,7 +926,7 @@ const WatchInner: React.FC<{ account?: string; state: AppState; target: WatchTar
   );
 
   const subtitle = shown ? (
-    lineFor(shown)
+    visibleRows.map(index => transcript[index] && lineFor(transcript[index]))
   ) : activeIdx < 0 ? (
     <div className="tv-line tv-credit">
       <div className="ja">{title}</div>
@@ -906,7 +939,7 @@ const WatchInner: React.FC<{ account?: string; state: AppState; target: WatchTar
   );
 
   const episodeCount = seriesSlug ? episodes.length || 1 : 1;
-  const analysis = active ?? transcript[0];
+  const analysis = shown ?? (activeIdx < 0 ? transcript[0] : undefined);
   const hasPlayablePlayer = Boolean(youtubeId) || licensedPlayable;
 
   return (
@@ -944,6 +977,7 @@ const WatchInner: React.FC<{ account?: string; state: AppState; target: WatchTar
             aria-expanded={syncOpen}
             onClick={(e) => {
               e.stopPropagation();
+              setSyncTime(timeRef.current);
               setSyncOpen((v) => !v);
             }}
           >
@@ -979,8 +1013,8 @@ const WatchInner: React.FC<{ account?: string; state: AppState; target: WatchTar
                 nativeControls
                 onReady={handlePlayerReady}
                 onDuration={setPlayerDuration}
-                onTime={syncCueAtTime}
-                onPlayingChange={setPlaying}
+                onTime={handlePlayerTime}
+                onPlayingChange={handlePlayingChange}
                 onError={setPlayerError}
               />
             ) : detail.data && externalMedia && licensedPlayable ? (
@@ -990,8 +1024,8 @@ const WatchInner: React.FC<{ account?: string; state: AppState; target: WatchTar
                 segmentStart={detail.data.startSeconds}
                 segmentEnd={detail.data.endSeconds}
                 onReady={handlePlayerReady}
-                onTime={syncCueAtTime}
-                onPlayingChange={setPlaying}
+                onTime={handlePlayerTime}
+                onPlayingChange={handlePlayingChange}
                 onError={setPlayerError}
               />
             ) : detail.data && !detail.data.youtubeId ? (
@@ -1035,7 +1069,7 @@ const WatchInner: React.FC<{ account?: string; state: AppState; target: WatchTar
             )}
             {overlayActive && shown && (
               <div ref={overlayRef} className="tv-overlay" style={{ visibility: overlayTooTall ? "hidden" : undefined }}>
-                {lineFor(shown)}
+                {subtitle}
               </div>
             )}
           </div>
@@ -1081,6 +1115,7 @@ const WatchInner: React.FC<{ account?: string; state: AppState; target: WatchTar
                     </svg>
                   )}
                   <span>{hint}</span>
+                  <button type="button" className="shrink-0 underline py-2" onClick={play}>Tiếp tục</button>
                 </div>
               )}
             </div>
@@ -1214,10 +1249,7 @@ const WatchInner: React.FC<{ account?: string; state: AppState; target: WatchTar
               aria-label="Bảng phụ đề và phân tích"
               size="md"
               value={tab}
-              onValueChange={(value) => {
-                setTab(value);
-                if (value === "dialog") lastUserScroll.current = 0;
-              }}
+              onValueChange={setTab}
               highlightClassName="bg-tonal text-on-tonal"
               className="flex-1 justify-between"
               options={[
@@ -1229,13 +1261,7 @@ const WatchInner: React.FC<{ account?: string; state: AppState; target: WatchTar
           </div>
 
           {tab === "dialog" && (
-            <div
-              className="tv-body"
-              ref={listRef}
-              onScroll={() => {
-                if (!programmatic.current) lastUserScroll.current = Date.now();
-              }}
-            >
+            <div className="tv-body tv-dialog" ref={listRef}>
               {detail.loading ? (
                 <>
                   <Skeleton className="h-20 w-full" />
@@ -1243,20 +1269,23 @@ const WatchInner: React.FC<{ account?: string; state: AppState; target: WatchTar
                   <Skeleton className="h-20 w-full" />
                 </>
               ) : transcript.length ? (
-                <TranscriptCues
-                  transcript={transcript}
-                  episodeId={ep.id}
-                  activeIndex={activeIdx}
-                  playing={playing}
-                  savedKeys={state.savedKeys}
-                  speakerColor={speakerColor}
-                  handlers={handlers}
-                  highlight={popup?.key}
-                  onSeek={hasPlayablePlayer ? seekToCue : undefined}
-                  externalTime={hasPlayablePlayer ? undefined : externalTime}
-                  onSave={saveCue}
-                  onAsk={askCue}
-                />
+                <div ref={rowsRef} className="tv-cue-list">
+                  <TranscriptCues
+                    transcript={transcript}
+                    episodeId={ep.id}
+                    activeIndex={visibleIdx}
+                    concurrent={concurrent}
+                    playing={playing}
+                    savedKeys={state.savedKeys}
+                    speakerColor={speakerColor}
+                    handlers={handlers}
+                    highlight={popup?.key}
+                    onSeek={hasPlayablePlayer ? seekToCue : undefined}
+                    externalTime={hasPlayablePlayer ? undefined : externalTime}
+                    onSave={saveCue}
+                    onAsk={askCue}
+                  />
+                </div>
               ) : (
                 <div className="tv-empty">Tập này chưa có phụ đề hội thoại.</div>
               )}
@@ -1268,7 +1297,7 @@ const WatchInner: React.FC<{ account?: string; state: AppState; target: WatchTar
               {analysis ? (
                 <AnalysisPanel
                   item={analysis}
-                  index={Math.max(0, activeIdx)}
+                  index={Math.max(0, visibleIdx)}
                   total={transcript.length}
                   color={speakerColor[analysis.id]}
                   handlers={handlers}
@@ -1365,7 +1394,7 @@ const WatchInner: React.FC<{ account?: string; state: AppState; target: WatchTar
           color={syncColor}
           text={sync.text}
           time={syncTime}
-          index={activeIdx}
+          index={visibleIdx}
           total={transcript.length}
           offset={offset}
           onOffset={(value) => {

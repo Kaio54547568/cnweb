@@ -149,8 +149,68 @@ test('transcript imports run from the service: caption discovery, queueing, retr
 
     const exhausted = await episode('exhausted');
     await service.queue(exhausted.id, { ...fileJob, content: vtt }, { local: false, requester: asker });
-    await db.transcriptIngest.update({ where: { episodeId: exhausted.id }, data: { status: 'IMPORT_FAILED', attempts: 5 } });
+    // A crash after the last claim must not force an operator to edit the database.
+    const where = { episodeId: exhausted.id };
+    await db.transcriptIngest.update({ where, data: { attempts: 5, nextAttemptAt: new Date(Date.now() + 60_000) } });
+    await service.runDue({ includeLocalMedia: false });
+    assert.equal((await service.summary(exhausted.id)).status, 'IMPORT_AUTHORIZED');
+    assert.equal(await service.retry(exhausted.id), false);
+    await db.transcriptIngest.update({ where, data: { nextAttemptAt: new Date(0) } });
+    await Promise.all([service.runDue({ includeLocalMedia: false }), service.runDue({ includeLocalMedia: false })]);
+    const timedOut = await service.summary(exhausted.id);
+    assert.equal(timedOut.status, 'IMPORT_FAILED');
+    assert.equal(timedOut.attempts, 5);
+    assert.ok(timedOut.lastError);
+    assert.equal(await db.subtitleRevision.count({ where }), 0);
+    assert.equal(await service.retry(exhausted.id), true);
+    assert.equal((await service.summary(exhausted.id)).attempts, 0);
+    await db.transcriptIngest.update({ where, data: { attempts: 5, nextAttemptAt: new Date(0) } });
+    await service.runDue({ includeLocalMedia: false });
     assert.equal((await service.runDue({ includeLocalMedia: false })).some((item) => item.episodeId === exhausted.id), false);
+
+    // A failed job can only be replaced deliberately, using the version the editor saw.
+    const failedAt = (await service.summary(exhausted.id)).updatedAt.toISOString();
+    const exported = { id: randomUUID(), startMs: 0, endMs: 1000, text: '日', translation: 'Ngày', level: 'N5' };
+    const corrected = { ...fileJob, replaceFailedAt: failedAt, format: 'json', content: { cues: [exported] } };
+    const other = await requester();
+    const options = { local: false, requester: other };
+    await assert.rejects(service.queue(exhausted.id, fileJob, options), { code: 'TRANSCRIPT_EXISTS' });
+    await assert.rejects(service.queue(exhausted.id, { ...corrected, content: '{' }, options), { status: 400 });
+    await assert.rejects(service.queue(exhausted.id, { ...corrected,
+      content: { cues: [{ ...exported, speakerId: randomUUID() }] } }, options), { code: 'INVALID_SPEAKER' });
+    await assert.rejects(service.queue(exhausted.id, { ...corrected, replaceFailedAt: new Date(0).toISOString() },
+      options), { code: 'IMPORT_CHANGED' });
+    assert.equal((await service.summary(exhausted.id)).attempts, 5);
+    await service.queue(exhausted.id, corrected, options);
+    await assert.rejects(service.queue(exhausted.id, corrected, options), { code: 'IMPORT_CHANGED' });
+    assert.equal((await service.summary(exhausted.id)).attempts, 0);
+    assert.equal(await service.retry(exhausted.id), false);
+    // A previous worker finishing late must roll back its tentative draft and leave the replacement queued.
+    await assert.rejects(new Editorial(db).replaceDraft(exhausted.id, {
+      expectedDraftId: null, format: 'vtt', content: vtt,
+    }, randomUUID(), asker.by, { youtubeId: exhausted.youtubeId, leaseUntil: new Date(0), provenance: {} }),
+    { code: 'P2025' });
+    assert.equal(await db.subtitleRevision.count({ where: { episodeId: exhausted.id } }), 0);
+    assert.equal((await service.summary(exhausted.id)).status, 'IMPORT_AUTHORIZED');
+
+    // CLI-only media queued earlier must not fill up the worker's first page.
+    const media = await Promise.all(Array.from({ length: 20 }, (_, i) => episode('media-' + i)));
+    await db.transcriptIngest.createMany({ data: media.map(({ id, youtubeId }) => ({
+      episodeId: id, status: 'IMPORT_AUTHORIZED', nextAttemptAt: new Date(0),
+      job: { sourceType: 'AUTHORIZED_ASR', youtubeId, mediaPath: 'test-only.webm' },
+    })) });
+    const processed = await service.runDue({ includeLocalMedia: false, limit: 20 });
+    assert.equal(processed.find((row) => row.episodeId === exhausted.id)?.status, 'IMPORTED');
+    assert.equal(await db.transcriptIngest.count({ where: { episodeId: { in: media.map((e) => e.id) }, attempts: 0 } }), 20);
+    const repaired = await db.episode.findUniqueOrThrow({ where: { id: exhausted.id },
+      include: { draft: { include: { lines: true } } } });
+    assert.equal(repaired.draft.authorId, other.by);
+    assert.equal(repaired.draft.requestId, other.requestId);
+    assert.notEqual(repaired.draft.lines[0].cueId, exported.id);
+    assert.equal(repaired.draft.lines[0].translationVi, exported.translation);
+    assert.equal(repaired.draft.lines[0].level, exported.level);
+    assert.deepEqual(repaired.draft.provenance.original, corrected.content);
+    await assert.rejects(service.queue(exhausted.id, corrected, options), { code: 'TRANSCRIPT_EXISTS' });
 
     // Transcript rights attach to exactly one draft and fail when the draft moved on.
     const rightsInput = { draftId: stored.draft.id, transcriptSource: 'https://example.com/transcript',
@@ -214,6 +274,12 @@ test('CMS import routes require an editor and create a reviewable draft', async 
     assert.equal(queued.status, 202);
     assert.equal((await queued.json()).import.status, 'IMPORT_AUTHORIZED');
     assert.equal((await send(path + '/queue', editor.id, 'POST', job)).status, 409);
+    await db.transcriptIngest.update({ where: { episodeId: episode.id }, data: { status: 'NEEDS_PERMISSION' } });
+    const failed = (await (await send(path, editor.id)).json()).import;
+    const replacement = { ...job, replaceFailedAt: failed.updatedAt };
+    assert.equal((await send(path + '/queue', learner.id, 'POST', replacement)).status, 403);
+    assert.equal((await send(path + '/queue', editor.id, 'POST', replacement)).status, 202);
+    assert.equal((await send(path + '/queue', editor.id, 'POST', replacement)).status, 409);
 
     // The worker's step, run here against the same database, produces a draft credited to the editor.
     const service = new TranscriptIngestService(db, new Editorial(db));
@@ -239,6 +305,17 @@ test('CMS import routes require an editor and create a reviewable draft', async 
     const recordedView = (await (await send(path, editor.id)).json()).rights;
     assert.deepEqual([recordedView.required, recordedView.current, recordedView.record.reviewer], [true, true, editor.id]);
     assert.equal((await db.episode.findUniqueOrThrow({ where: { id: episode.id } })).animeTranscriptRights.reviewer, editor.id);
+    const edited = await send('/editorial/episodes/' + episode.id + '/draft', editor.id, 'PUT', {
+      expectedDraftId: draft.id, format: 'json', content: { cues: draft.cues.map(cue => ({ ...cue, translation: 'Đã sửa' })) },
+    });
+    assert.ok(edited.ok);
+    const newDraft = await edited.json();
+    const afterEdit = (await (await send(path, editor.id)).json()).rights;
+    assert.equal(afterEdit.current, false);
+    assert.equal(afterEdit.record.draftId, draft.id);
+    assert.equal((await send(path + '/transcript-rights', editor.id, 'PUT', body)).status, 409);
+    assert.equal((await send(path + '/transcript-rights', editor.id, 'PUT', { ...body, draftId: newDraft.id })).status, 200);
+    assert.equal((await (await send(path, editor.id)).json()).rights.current, true);
   } catch (error) {
     console.error(output.join(''));
     throw error;

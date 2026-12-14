@@ -1,6 +1,7 @@
 import {
   ArgumentsHost, Catch, ExceptionFilter, HttpException, Logger, NestMiddleware,
 } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import type { NextFunction, Request, Response } from 'express';
 
@@ -40,7 +41,10 @@ export class ApiErrors implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
     const res = host.switchToHttp().getResponse<Response>();
     const requestId = res.locals.requestId;
-    const status = exception instanceof HttpException ? exception.getStatus() : 500;
+    // Schema drift is an availability failure. Keep SQL, identifiers and ORM metadata out of responses.
+    const prismaCode = exception instanceof Prisma.PrismaClientKnownRequestError ? exception.code : undefined;
+    const schemaMissing = prismaCode === 'P2021' || prismaCode === 'P2022';
+    const status = exception instanceof HttpException ? exception.getStatus() : schemaMissing ? 503 : 500;
     const [code, message] = exception instanceof ApiProblem ? [exception.code, exception.message]
       : errors[status] ?? (status >= 500
       ? ['INTERNAL_ERROR', 'Internal server error']
@@ -50,7 +54,7 @@ export class ApiErrors implements ExceptionFilter {
     }
     if (status >= 500) {
       logger.error({ service: 'api', operation: 'request_error', requestId, code,
-        errorType: exception instanceof Error ? exception.name : undefined });
+        errorType: exception instanceof Error ? exception.name : undefined, prismaCode });
     }
     res.status(status).json({ error: { code, message }, requestId });
   }

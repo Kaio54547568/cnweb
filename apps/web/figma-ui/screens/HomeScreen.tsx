@@ -11,6 +11,7 @@ import {
   Subtitles,
 } from "lucide-react";
 import { GlassButton } from "@/components/liquid-glass";
+import { siteName, siteSubtitle } from "@/lib/site-title";
 import { preloadWatch } from "../lib/preload-watch";
 import { heroSrcSet } from "../lib/hero-image";
 import { GlassPanel } from "../components/GlassPanel";
@@ -164,9 +165,7 @@ export const HomeScreen: React.FC<{ state: AppState; isMobile: boolean }> = ({ s
   const heroBanner = (
     <section aria-labelledby="kotoba-hero-heading" className="flex flex-col gap-3.5">
       <div
-        className={`relative w-full overflow-hidden rounded-[28px] border border-white/60 dark:border-white/15 shadow-[0_14px_38px_-14px_rgba(196,72,48,0.28)] dark:shadow-[0_18px_46px_-14px_rgba(0,0,0,0.65)] ${
-          isMobile ? "min-h-[340px]" : "aspect-[21/9] min-h-[340px] max-h-[430px]"
-        }`}
+        className="relative flex flex-col w-full min-h-[clamp(340px,38vw,430px)] overflow-hidden rounded-[28px] border border-white/60 dark:border-white/15 shadow-[0_14px_38px_-14px_rgba(196,72,48,0.28)] dark:shadow-[0_18px_46px_-14px_rgba(0,0,0,0.65)]"
       >
         {/* React preloads this high-priority image with its srcSet. The 340px minimum
             height needs 605px of a 16:9 source even when object-cover crops the sides. */}
@@ -189,26 +188,20 @@ export const HomeScreen: React.FC<{ state: AppState; isMobile: boolean }> = ({ s
           className="absolute inset-x-0 bottom-0 h-28 bg-gradient-to-t from-slate-950/45 via-slate-950/15 to-transparent"
         />
 
-        <div className="relative z-10 h-full flex flex-col items-center justify-between text-center px-4 py-5 sm:px-8 sm:py-7 gap-4">
+        <div className="relative z-10 flex-1 flex flex-col items-center justify-between text-center px-4 py-5 sm:px-8 sm:py-7 gap-4">
           <span className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-white/80 dark:bg-slate-900/75 backdrop-blur-md border border-white/75 dark:border-white/20 text-xs font-bold text-[#9c2317] dark:text-amber-200 shadow-xs">
             <Sparkles className="w-3.5 h-3.5 text-[#d9381e] dark:text-amber-300" />
             Kotoba · Học tiếng Nhật cùng Puku
           </span>
 
-          <div className="flex flex-col items-center gap-2 max-w-xl">
-            <h1
-              id="kotoba-hero-heading"
-              className="font-display font-black tracking-tight text-4xl sm:text-5xl lg:text-[3.4rem] leading-none text-[#b91c1c] dark:text-white [text-shadow:0_2px_0_rgba(255,255,255,0.92),0_6px_18px_rgba(185,28,28,0.22)] dark:[text-shadow:0_4px_20px_rgba(0,0,0,0.65)]"
-            >
-              KOTOBA
-            </h1>
-            <p className="inline-flex items-center px-4 py-1.5 rounded-full bg-gradient-to-r from-[#d9381e] via-[#e84b26] to-[#f26b2e] text-white font-extrabold text-sm sm:text-base tracking-wide shadow-[0_6px_18px_-4px_rgba(217,56,30,0.55)]">
-              HỌC TIẾNG NHẬT ĐA NGỮ CẢNH
-            </p>
-            <p className="text-xs sm:text-sm font-bold text-[#3d1c16] dark:text-amber-50/95 [text-shadow:0_1px_10px_rgba(255,255,255,0.95)] dark:[text-shadow:0_2px_10px_rgba(0,0,0,0.8)]">
-              — Xem video thực tế · Tra từ tức thì · Ôn nhớ tự nhiên —
-            </p>
-          </div>
+          <h1 id="kotoba-hero-heading" className="flex flex-col items-center gap-2 max-w-xl">
+            <span className="font-display font-black tracking-tight text-4xl sm:text-5xl lg:text-[3.4rem] leading-none text-[#b91c1c] dark:text-white [text-shadow:0_2px_0_rgba(255,255,255,0.92),0_6px_18px_rgba(185,28,28,0.22)] dark:[text-shadow:0_4px_20px_rgba(0,0,0,0.65)]">
+              {siteName}<span className="sr-only">: </span>
+            </span>
+            <span className="max-w-md text-balance rounded-2xl px-4 py-1.5 bg-gradient-to-r from-[#c2301a] to-[#c3431c] text-white font-extrabold text-sm sm:text-base shadow-[0_6px_18px_-4px_rgba(217,56,30,0.55)]">
+              {siteSubtitle}
+            </span>
+          </h1>
 
           <div className="flex flex-wrap items-center justify-center gap-2 max-w-4xl">
             {heroFeatures.map((feat) => (

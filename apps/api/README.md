@@ -48,7 +48,7 @@ PYTHON_BIN="$PWD/.venv/bin/python" pnpm run start:worker
 Khi triển khai bằng Docker, chạy từ root monorepo: `docker build -f apps/api/Dockerfile --target api -t cnweb-api .` hoặc `docker build -f apps/api/Dockerfile --target worker -t cnweb-worker .`. Target worker đóng gói Python, SudachiPy và từ điển. Target `build` có Prisma CLI và schema để chạy migration riêng.
 
 - `GET /api/v1/health/live` kiểm tra tiến trình API.
-- `GET /api/v1/health/ready` kiểm tra kết nối PostgreSQL. Redis gián đoạn được ghi log riêng để luồng đọc có thể tiếp tục.
+- `GET /api/v1/health/ready` kiểm tra kết nối PostgreSQL và các cột cần cho kho video, duyệt phụ đề, nhập liệu và thẻ ôn. Xem [cách kiểm tra và khôi phục](../../docs/guides/api-readiness.md). Redis gián đoạn được ghi log riêng để luồng đọc có thể tiếp tục.
 - `GET /api/v1/openapi.json` trả hợp đồng OpenAPI.
 
 ## Kiểm tra API → worker
@@ -137,6 +137,27 @@ từ vựng và phụ đề bằng Gemini, đặt `GEMINI_API_KEY` trong môi tr
 đăng nhập và dùng Redis để giới hạn số lượt theo tài khoản.
 
 Khi câu hỏi gắn với phụ đề, Puku kiểm tra quyền đọc như trang chi tiết tập. Tập chỉ cho đọc vẫn có thể dùng Puku khi bản phụ đề đã được duyệt và cho phép đọc độc lập. Nếu câu không thuộc bản công bố đang được phép đọc, API trả `404 PUKU_CUE_NOT_FOUND` trước khi trừ hạn mức phút và ngày.
+
+### Gợi ý video
+
+Trong chat chung, thử **Gợi ý anime để luyện shadowing** hoặc **Tóm tắt Chiikawa tập 1**.
+Puku lọc các tập có thể phát theo cùng điều kiện với Kho nội dung (kể cả chế độ demo).
+Puku xếp hạng tối đa 60 ứng viên ngắn trước, ưu tiên khớp chủ đề, mức ước lượng và
+phụ đề đã duyệt; tối đa 3 lựa chọn được đưa vào ngữ cảnh Gemini. Hỏi trên một câu
+phụ đề vẫn kiểm tra quyền riêng, chỉ bổ sung ghi chú về tập đang đọc.
+
+[video-summaries.json](src/puku/video-summaries.json) gồm mô tả bộ và ghi chú tiếng
+Việt theo tiêu đề, khoảng tập hoặc tài liệu danh mục, **không phải** tóm tắt từ
+việc xem toàn bộ phim. Nguồn liệt kê trong tệp. Khóa ghép là slug bộ, YouTube ID,
+giây đầu và cuối: video bị thay thế không kế thừa mô tả tập cũ. Khi thêm nguồn,
+chỉ thêm ghi chú có căn cứ, chạy `pnpm --filter @cnweb/api build` và
+`pnpm --filter @cnweb/api test:puku`. Tập mới chưa có ghi chú dùng tiêu đề và
+mô tả chung của bộ, không suy đoán cốt truyện. Không cần nhập lại dữ liệu.
+
+Danh sách trong tệp không cấp quyền phát. Nếu truy vấn kho lỗi, Puku chỉ dùng
+ghi chú bộ công khai kèm cảnh báo chưa xác nhận khả năng phát. Nếu Gemini không
+sẵn sàng hoặc chỉ trả hướng dẫn chung, Puku dùng các gợi ý trong kho đã lọc.
+Các lượt gợi ý này vẫn cần đăng nhập và chịu giới hạn phút/ngày.
 
 ## Migration và staging
 

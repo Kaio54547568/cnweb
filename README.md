@@ -1,4 +1,4 @@
-# Kotoba
+# KOTOBA: Xây dựng nền tảng website hỗ trợ học tiếng Nhật thông qua video tương tác tích hợp AI
 
 **Học tiếng Nhật qua video, từ câu thoại đến flashcard.**
 
