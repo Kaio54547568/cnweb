@@ -961,7 +961,7 @@ export const Header: React.FC<{
   }
 
   return (
-    <header className="kotoba-glass kotoba-glass-chrome h-[72px] px-6 border-x-0 border-t-0 flex items-center justify-between gap-6 shrink-0 sticky top-0 z-30">
+    <header className="kotoba-glass kotoba-glass-chrome h-[72px] overflow-x-clip px-6 border-x-0 border-t-0 flex items-center justify-between gap-6 shrink-0 sticky top-0 z-30">
       <div className="w-full max-w-[460px]">
         <SearchField value={searchQuery} onChange={onSearchChange} />
       </div>
