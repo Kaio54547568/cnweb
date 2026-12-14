@@ -462,7 +462,8 @@ test('catalog and learning expose card metadata', async (t) => {
     assert.equal((await (await approval()).json()).approvedAt, approved.approvedAt, 'approving twice keeps the first record');
     const approvedDraft = await (await cms('/draft', 'GET')).json();
     assert.equal(approvedDraft.approvedAt, approved.approvedAt);
-    assert.equal((await cms('/approval', 'DELETE')).status, 204);
+    assert.equal((await cms('/approval', 'DELETE', {})).status, 400);
+    assert.equal((await cms('/approval', 'DELETE', { draftId: draft.id })).status, 204);
     assert.equal((await published()).status, 422, 'revoked approval blocks publication');
     await approval();
     const resaved = await (await cms('/draft', 'PUT', { expectedDraftId: draft.id, format: 'json',
@@ -470,6 +471,12 @@ test('catalog and learning expose card metadata', async (t) => {
     assert.notEqual(resaved.id, draft.id);
     assert.equal((await (await cms('/draft', 'GET')).json()).approvedAt, null, 'a new draft starts unapproved');
     assert.equal((await published()).status, 409, 'the old draft is no longer current');
+    const approvedNew = await (await cms('/approval', 'POST', { draftId: resaved.id })).json();
+    assert.ok(approvedNew.approvedAt);
+    const stale = await cms('/approval', 'DELETE', { draftId: draft.id });
+    assert.equal(stale.status, 409);
+    assert.equal((await stale.json()).error.code, 'REVISION_CONFLICT');
+    assert.equal((await (await cms('/draft', 'GET')).json()).approvedAt, approvedNew.approvedAt);
     draft.id = resaved.id;
     const untranslated = await (await cms('/draft', 'PUT', { expectedDraftId: draft.id, format: 'json',
       content: { cues: [{ startMs: 0, endMs: 500, text: 'はい' }] } })).json();

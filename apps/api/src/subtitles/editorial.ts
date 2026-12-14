@@ -176,13 +176,14 @@ export class Editorial {
   }
 
   /** Withdraws the approval of the current draft. The published copy, if any, is unchanged; unpublish separately. */
-  async revokeApproval(episodeId: string, requestId: string, editorId: string) {
-    const draftId = await this.db.$transaction(async (tx) => {
+  async revokeApproval(episodeId: string, body: unknown, requestId: string, editorId: string) {
+    const draftId = draftReferenceInput(body);
+    await this.db.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM episodes WHERE id = ${episodeId}::uuid FOR NO KEY UPDATE`;
       const episode = await tx.episode.findUnique({ where: { id: episodeId }, select: { draftId: true } });
-      if (!episode?.draftId) throw new NotFoundException();
-      await tx.subtitleRevision.update({ where: { id: episode.draftId }, data: { approvedAt: null, approvedById: null } });
-      return episode.draftId;
+      if (!episode) throw new NotFoundException();
+      if (episode.draftId !== draftId) draftConflict();
+      await tx.subtitleRevision.update({ where: { id: draftId }, data: { approvedAt: null, approvedById: null } });
     });
     this.logger.log({ service: 'api', operation: 'draft_approval_revoked', episodeId, revisionId: draftId,
       editorId, requestId });

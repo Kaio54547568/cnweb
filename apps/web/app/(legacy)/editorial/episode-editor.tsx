@@ -433,7 +433,7 @@ export function EpisodeEditor({ initialPage, initialSeries, initialChannels }: {
   async function revokeApproval() {
     if (!draft || !approved || !window.confirm('Rút lại việc duyệt bản nháp này?')) return;
     await run(async () => {
-      await send(path + '/approval', 'DELETE');
+      await send(path + '/approval', 'DELETE', { draftId: draft.id });
       setDraft({ ...draft, approvedAt: null, approvedById: null });
       setMessage('Đã rút duyệt.');
     });

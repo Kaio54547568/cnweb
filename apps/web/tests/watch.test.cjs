@@ -38,7 +38,7 @@ test('a short cue entirely between ticks at double speed still pauses', () => {
   assert.deepEqual(sample([], 1.3, true, true, 2, true), { index: -1, pause: false });
 });
 
-test('a stale tab cannot save bookmarks or a checkpoint under the new session', async (t) => {
+function mockRoute(t) {
   // Exercise the actual route handler without starting Auth.js or a backend.
   const ts = require('typescript');
   const source = require('node:fs').readFileSync(require.resolve('../app/api/v1/[...path]/route.ts'), 'utf8');
@@ -46,9 +46,7 @@ test('a stale tab cannot save bookmarks or a checkpoint under the new session', 
     compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
   });
   const origin = 'https://example.test';
-  const accountA = crypto.randomUUID();
   const accountB = crypto.randomUUID();
-  const episode = crypto.randomUUID();
   const upstream = t.mock.fn(async () => new Response(null, { status: 204 }));
   const imports = {
     '@/auth': { auth: async () => ({ accountId: accountB }) },
@@ -63,6 +61,25 @@ test('a stale tab cannot save bookmarks or a checkpoint under the new session', 
     const params = Promise.resolve({ path: path.slice('/api/v1/'.length).split('/').map(decodeURIComponent) });
     return route[options.method](request, { params });
   });
+  return { upstream, accountB };
+}
+
+test('approval DELETE forwards the exact draft ID without changing other DELETE requests', async (t) => {
+  const { upstream } = mockRoute(t);
+  const episode = crypto.randomUUID();
+  const draftId = crypto.randomUUID();
+  const url = '/api/v1/editorial/episodes/' + episode;
+  const options = { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ draftId }) };
+  assert.equal((await fetch(url + '/approval', options)).status, 204);
+  assert.deepEqual(JSON.parse(new TextDecoder().decode(upstream.mock.calls[0].arguments[1].body)), { draftId });
+  assert.equal((await fetch(url + '/publication', { method: 'DELETE' })).status, 204);
+  assert.equal(upstream.mock.calls[1].arguments[1].body, undefined);
+});
+
+test('a stale tab cannot save bookmarks or a checkpoint under the new session', async (t) => {
+  const { upstream, accountB } = mockRoute(t);
+  const accountA = crypto.randomUUID();
+  const episode = crypto.randomUUID();
   const conflict = { status: 409, code: 'ACCOUNT_CHANGED' };
   await assert.rejects(endpoints.saveCheckpoint(episode, 5000, accountA), conflict);
   await assert.rejects(endpoints.saveBookmark({ entryId: 'jmdict:123' }, accountA), conflict);

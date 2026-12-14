@@ -73,9 +73,12 @@ class EditorialController {
 
   @Delete(':episodeId/approval')
   @HttpCode(204)
-  async revokeApproval(@Param('episodeId', ParseUUIDPipe) episodeId: string,
+  @ApiBody({ schema: { type: 'object', required: ['draftId'], properties: {
+    draftId: { type: 'string', format: 'uuid' },
+  } } })
+  async revokeApproval(@Param('episodeId', ParseUUIDPipe) episodeId: string, @Body() body: unknown,
     @Req() request: EditorRequest, @Res({ passthrough: true }) response: Response) {
-    await this.editorial.revokeApproval(episodeId, response.locals.requestId, request.actor.id);
+    await this.editorial.revokeApproval(episodeId, body, response.locals.requestId, request.actor.id);
   }
 
   @Post(':episodeId/publish')

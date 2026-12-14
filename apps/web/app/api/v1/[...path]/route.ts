@@ -118,7 +118,7 @@ async function proxy(request: Request, context: { params: Promise<{ path: string
     if (!process.env.AUTH_URL || request.headers.get('origin') !== new URL(process.env.AUTH_URL).origin) {
       return problem(403, 'FORBIDDEN_ORIGIN', 'Request must come from the application origin');
     }
-    if (method !== 'DELETE') {
+    if (method !== 'DELETE' || editorial.exec(pathname)?.[1] === 'approval') {
       if (request.headers.get('content-type')?.split(';')[0].trim().toLowerCase() !== 'application/json') {
         return problem(415, 'JSON_REQUIRED', 'Use application/json');
       }
