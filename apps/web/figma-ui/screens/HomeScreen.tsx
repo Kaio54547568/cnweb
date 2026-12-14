@@ -90,7 +90,7 @@ const QUICK_TAGS: readonly QuickTag[] = [
 ];
 
 export const HomeScreen: React.FC<{ state: AppState; isMobile: boolean }> = ({ state, isMobile }) => {
-  const series = useAsync((signal) => endpoints.series(signal), []);
+  const series = useAsync((signal) => endpoints.series(signal), [], true, endpoints.peekSeries());
   const recent = useAsync((signal) => endpoints.episodes(new URLSearchParams({ page: "1" }), signal), []);
 
   const checkpoint = state.checkpoints[0];
@@ -100,8 +100,13 @@ export const HomeScreen: React.FC<{ state: AppState; isMobile: boolean }> = ({ s
     return pick ? toEpisode(pick) : null;
   }, [checkpoint, recent.data, state.isLoggedIn]);
 
-  const dashboard = useAsync((signal) => endpoints.dashboard(signal), [], state.isLoggedIn);
-  const detail = useAsync((signal) => endpoints.episode(focus!.id, signal), [focus?.id], Boolean(focus));
+  const dashboard = useAsync(
+    (signal) => endpoints.dashboard(signal),
+    [],
+    state.isLoggedIn,
+    state.isLoggedIn ? endpoints.peekDashboard() : null,
+  );
+  const detail = useAsync((signal) => endpoints.episodePreview(focus!.id, signal), [focus?.id], Boolean(focus));
   const sampleCue = detail.data?.cues.find((cue) => cue.translation) ?? detail.data?.cues[0];
   const sample = sampleCue ? toTranscript(sampleCue) : null;
   const thumbnail = focus?.thumbnail || detail.data?.thumbnailUrl || "";
@@ -168,7 +173,8 @@ export const HomeScreen: React.FC<{ state: AppState; isMobile: boolean }> = ({ s
         <img
           srcSet={heroSrcSet}
           sizes="(max-width: 639px) 605px, (max-width: 767px) calc(100vw - 32px), min(1232px, max(605px, 100vw - 136px))"
-          src="/kotoba-hero-puku.jpg"
+          src="/kotoba-hero-puku-960.webp"
+          decoding="async"
           fetchPriority="high"
           alt="Linh thú Puku học tiếng Nhật cùng sách, tai nghe và anime trên hiên nhà Nhật lúc hoàng hôn hoa anh đào"
           className="absolute inset-0 w-full h-full object-cover object-center select-none"

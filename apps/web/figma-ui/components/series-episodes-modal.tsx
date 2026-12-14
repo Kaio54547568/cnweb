@@ -131,6 +131,7 @@ export const SeriesEpisodesModal: React.FC<SeriesEpisodesModalProps> = ({
 
   return createPortal(
     <div
+      data-glass-skip=""
       className="kotoba-animate-backdrop fixed inset-0 z-[80] flex items-center justify-center bg-slate-950/35 dark:bg-black/65 backdrop-blur-[4px] p-3 sm:p-6"
       onClick={(event) => {
         if (event.target === event.currentTarget) onClose();
@@ -149,6 +150,7 @@ export const SeriesEpisodesModal: React.FC<SeriesEpisodesModalProps> = ({
               <div className="hidden sm:block w-24 aspect-video shrink-0 overflow-hidden rounded-[12px] border border-[var(--glass-border)] bg-canvas">
                 <Thumb
                   src={series.thumbnailUrl ?? undefined}
+                  size="sm"
                   title={series.title}
                   genre={series.genre}
                   level={series.level}
@@ -173,6 +175,7 @@ export const SeriesEpisodesModal: React.FC<SeriesEpisodesModalProps> = ({
 
           <IconButton
             size="sm"
+            rendering="css"
             ariaLabel="Đóng danh sách tập"
             icon={<X className="w-4 h-4" />}
             onClick={onClose}
@@ -180,7 +183,7 @@ export const SeriesEpisodesModal: React.FC<SeriesEpisodesModalProps> = ({
         </header>
 
         {/* ---- Nội dung cuộn được ---- */}
-        <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4 sm:px-6 flex flex-col gap-4">
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-4 sm:px-6 flex flex-col gap-4">
           {series && (
             <div className="flex flex-col items-start gap-2.5 text-sm">
               {series.description && <p className="text-fg leading-relaxed">{series.description}</p>}
@@ -209,6 +212,7 @@ export const SeriesEpisodesModal: React.FC<SeriesEpisodesModalProps> = ({
               {latest && state.isLoggedIn && (
                 <Button
                   size="sm"
+                  rendering="css"
                   variant="primary"
                   iconLeft={<Play className="w-3.5 h-3.5 fill-current" />}
                   onClick={() => {
@@ -225,8 +229,8 @@ export const SeriesEpisodesModal: React.FC<SeriesEpisodesModalProps> = ({
           {/* Bộ lọc khả năng phát */}
           <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
             <div className="flex flex-wrap gap-2" aria-label="Lọc khả năng phát">
-              <FilterChip label="Xem được ngay" selected={playableOnly} onClick={() => setPlayableOnly(true)} />
-              <FilterChip label="Tất cả tập đã tìm thấy" selected={!playableOnly} onClick={() => setPlayableOnly(false)} />
+              <FilterChip rendering="css" label="Xem được ngay" selected={playableOnly} onClick={() => setPlayableOnly(true)} />
+              <FilterChip rendering="css" label="Tất cả tập đã tìm thấy" selected={!playableOnly} onClick={() => setPlayableOnly(false)} />
             </div>
             {!loading && (
               <span className="text-xs font-medium text-muted">
@@ -276,8 +280,8 @@ export const SeriesEpisodesModal: React.FC<SeriesEpisodesModalProps> = ({
                     )}
                     {isPlayableEpisode(raw) ? (
                       <div
-                        className="cv-row kotoba-stagger-item flex flex-col gap-1"
-                        style={{ "--stagger-i": index } as React.CSSProperties}
+                        className={`cv-row flex flex-col gap-1 ${index < 8 ? "kotoba-stagger-item" : ""}`}
+                        style={index < 8 ? ({ "--stagger-i": index } as React.CSSProperties) : undefined}
                       >
                         <EpisodeRow
                           episode={episode}
@@ -326,7 +330,7 @@ export const SeriesEpisodesModal: React.FC<SeriesEpisodesModalProps> = ({
                         )}
                         {raw.canReadTranscript && (
                           <div className="pt-1">
-                            <Button size="sm" variant="tonal" onClick={() => handleOpenEpisode(episode)}>
+                            <Button size="sm" rendering="css" variant="tonal" onClick={() => handleOpenEpisode(episode)}>
                               Đọc phụ đề
                             </Button>
                           </div>

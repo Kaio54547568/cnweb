@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { GlassButton, GlassButtonGroup, GlassButtonGroupItem, GlassSelect, GlassTabs } from "@/components/liquid-glass";
 import {
   ArrowLeft, ArrowRight, BarChart3, Check, CheckCircle2, ChevronRight, ClipboardCheck, Clock3, Headphones, History,
-  ListChecks, Pause, Play, RotateCcw, Search, SlidersHorizontal, Sparkles, Target, Trophy, X,
+  ListChecks, Pause, Play, RotateCcw, Search, SlidersHorizontal, Target, Trophy,
 } from "lucide-react";
 import { Badge, Button, EmptyState, ProgressBar, Skeleton } from "../components/DesignSystem";
 import { HankoStamp, JLPT_KANJI_META, JlptKanjiWatermark } from "../components/kotoba-visuals";
@@ -12,8 +12,16 @@ import {
   filterPool, imagesOf, instrOf, passageOf, pastMinutes, scoreSession, tabKeyOf, tabsFor, tagLabel, typeMeta,
   type PastBank, type PastQuestion, type PastSection, type PastType, type RawExam, type StatusFilter,
 } from "../lib/past-papers";
-import { loadBank, loadLevels } from "../lib/past-bank";
-import { canGrade, pastActions, usePastStore, type PastSession as Session } from "../lib/past-papers-store";
+import {
+  loadBank,
+  loadExam,
+  loadExamsForIds,
+  loadLevelTags,
+  loadLevels,
+  peekLevelTags,
+  peekLevels,
+} from "../lib/past-bank";
+import { canGrade, currentPaper, type NewPaper, pastActions, usePastStore, type PastSession as Session } from "../lib/past-papers-store";
 import {
   BackButton, LevelBadge, Modal, PageHeading, Panel, SectionTitle, StatTile, formatDateTime, inputClass,
 } from "./study-ui";
@@ -37,7 +45,7 @@ const typeLabel: Record<PastType, string> = {
 const missingTitle = "Chưa có dữ liệu đề thi";
 const missingHint =
   "Nội dung đề không nằm trong mã nguồn. Chạy scripts/jlpt/n2build.py để tạo apps/web/public/jlpt (xem docs/guides/jlpt-past-papers.md), rồi tải lại trang.";
-const partLabel = (p: PastSection | "all") => (p === "all" ? "言語知識・読解・聴解" : PAST_SECTION_JP[p]);
+const partLabel = (p: PastSection | "all") => (p === "all" ? "Cả đề" : SECTION_META[p].vi);
 const cx = (...names: (string | false | null | undefined)[]) => names.filter(Boolean).join(" ");
 
 const SECTION_META: Record<PastSection, { vi: string; dot: string; pill: string; tileHover: string }> = {
@@ -112,8 +120,47 @@ function usePastBank(level: string | undefined, attempt = 0): BankState {
   if (result?.level !== level || result.attempt !== attempt) return { status: "loading" };
   return result.bank ? { status: "ready", bank: result.bank } : { status: "missing" };
 }
+type TagsState = { status: "loading" } | { status: "missing" } | { status: "ready"; tags: string[] };
+function useLevelTags(level: string | undefined): TagsState {
+  const [result, setResult] = useState<{ level: string; tags: string[] | null } | undefined>(() => {
+    const cached = peekLevelTags(level);
+    return level && cached ? { level, tags: cached } : undefined;
+  });
+  useEffect(() => {
+    if (!level) return;
+    const cached = peekLevelTags(level);
+    if (cached) {
+      setResult({ level, tags: cached });
+      return;
+    }
+    let live = true;
+    loadLevelTags(level).then((tags) => {
+      if (live) setResult({ level, tags });
+    });
+    return () => { live = false; };
+  }, [level]);
+  if (!level) return { status: "missing" };
+  if (result?.level !== level) return { status: "loading" };
+  return result.tags?.length ? { status: "ready", tags: result.tags } : { status: "missing" };
+}
+function usePastSessionBank(level: string | undefined, ids: string[] | undefined, attempt = 0): BankState {
+  const key = ids?.join(",") ?? "";
+  const [result, setResult] = useState<{ level: string; key: string; attempt: number; bank: PastBank | null }>();
+  useEffect(() => {
+    if (!level || !ids?.length) return;
+    let live = true;
+    loadExamsForIds(level, ids, attempt > 0).then((bank) => {
+      if (live) setResult({ level, key, attempt, bank });
+    });
+    return () => { live = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [level, key, attempt]);
+  if (!level || !ids?.length) return { status: "missing" };
+  if (result?.level !== level || result.key !== key || result.attempt !== attempt) return { status: "loading" };
+  return result.bank ? { status: "ready", bank: result.bank } : { status: "missing" };
+}
 function useLevels() {
-  const [levels, setLevels] = useState<string[] | null>(null);
+  const [levels, setLevels] = useState<string[] | null>(() => peekLevels());
   useEffect(() => {
     let live = true;
     loadLevels().then((l) => {
@@ -215,11 +262,100 @@ const LevelCardsPicker: React.FC<{
 
 /* ------------------------------------------------------------------ mục trong trang Luyện thi */
 
+const INITIAL_YEARS = 3;
+
+function PaperSwitchDialog({ current, next, cancel, replace }: {
+  current: Session;
+  next: NewPaper;
+  cancel: () => void;
+  replace: () => void;
+}) {
+  const ref = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const dialog = ref.current!;
+    document.querySelector("aside .jlpt-resume")?.scrollIntoView({ block: "nearest" });
+    dialog.showModal();
+    return () => dialog.close();
+  }, []);
+  return (
+    <dialog
+      ref={ref}
+      data-glass-skip=""
+      aria-labelledby="jlpt-switch-title"
+      aria-describedby="jlpt-switch-description"
+      onCancel={cancel}
+      onClick={(event) => { if (event.target === event.currentTarget) cancel(); }}
+      className="jlpt-switch m-auto w-[min(28rem,92vw)] rounded-[24px] bg-transparent p-0 text-fg backdrop:bg-slate-950/40"
+    >
+      <div className="kotoba-glass-modal flex flex-col gap-4 rounded-[24px] p-5 sm:p-6">
+        <h2 id="jlpt-switch-title" className="text-xl font-bold text-ink">Chuyển sang đề mới?</h2>
+        <div className="jlpt-resume flex flex-col gap-1 rounded-2xl bg-brand-tint p-3 text-on-brand-tint">
+          <span className="text-xs font-semibold">Đang thi dở · {Object.keys(current.answers).length}/{current.ids.length} câu</span>
+          <strong className="font-jp text-sm">{current.title}</strong>
+        </div>
+        <p id="jlpt-switch-description" className="text-sm leading-relaxed">
+          Nếu bắt đầu <strong>{next.title}</strong>, bạn sẽ mất bài đang làm và các đáp án chưa nộp.
+        </p>
+        <div className="flex flex-wrap justify-end gap-2">
+          <Button rendering="css" variant="secondary" onClick={cancel}>Giữ bài cũ</Button>
+          <Button rendering="css" variant="destructive" onClick={replace}>Đổi đề</Button>
+        </div>
+      </div>
+    </dialog>
+  );
+}
+
+function usePaperStart(go: Go) {
+  const [pending, setPending] = useState<{ current: Session; next: NewPaper } | null>(null);
+  const [changed, setChanged] = useState(false);
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
+  const startPaper = async (next: NewPaper, confirmed?: Session) => {
+    if (!mounted.current || !next.ids.length) return;
+    const current = currentPaper();
+    if (!confirmed && current && !current.graded) {
+      if (current.resultKey && current.resultKey === next.resultKey) {
+        go({ kind: "past-session" });
+        return;
+      }
+      setPending({ current, next });
+      return;
+    }
+    setPending(null);
+    const started = await pastActions.start(next, { confirmed });
+    if (!mounted.current) return;
+    if (started) go({ kind: "past-session" });
+    else setChanged(true);
+  };
+  const switchDialog = pending ? (
+    <PaperSwitchDialog
+      current={pending.current}
+      next={pending.next}
+      cancel={() => setPending(null)}
+      replace={() => void startPaper(pending.next, pending.current)}
+    />
+  ) : changed ? (
+    <Modal title="Bài thi đã thay đổi" description="Bài hiện tại vẫn được giữ. Hãy kiểm tra lại trước khi đổi đề." onClose={() => setChanged(false)} />
+  ) : null;
+  return { startPaper, switchDialog };
+}
+
 export const PastPapersSection: React.FC<{ go: Go }> = ({ go }) => {
+  const { startPaper, switchDialog } = usePaperStart(go);
   const { levels, shown, loadable, setLevel } = useLevel();
-  // Chỉ tải cấp có trong index.json; cấp khác hiện "chưa có đề" mà không gọi mạng.
-  const state = usePastBank(loadable);
+  // Chỉ tải danh sách kỳ thi (index.json ~300B); nội dung từng đề chỉ tải khi người học bấm mở.
+  const state = useLevelTags(loadable);
   const { progress, results, session } = usePastStore();
+  const [visibleYears, setVisibleYears] = useState<{ level: string; count: number }>({
+    level: shown,
+    count: INITIAL_YEARS,
+  });
+  const [openingKey, setOpeningKey] = useState<string | null>(null);
+  const [openError, setOpenError] = useState<string | null>(null);
+  const yearLimit = visibleYears.level === shown ? visibleYears.count : INITIAL_YEARS;
 
   const header = (
     <div className="flex flex-wrap items-center justify-between gap-3">
@@ -244,23 +380,18 @@ export const PastPapersSection: React.FC<{ go: Go }> = ({ go }) => {
       </div>
     </div>
   );
-  const resumeBanner = session ? (
-    <Panel className="p-4 flex flex-wrap items-center justify-between gap-3 border-brand/35">
-      <div className="flex items-center gap-3 min-w-0">
-        <span className="w-10 h-10 shrink-0 rounded-[14px] bg-brand-tint text-on-brand-tint flex items-center justify-center">
-          <Sparkles className="w-5 h-5" />
-        </span>
-        <div className="min-w-0">
-          <p className="text-xs font-semibold uppercase tracking-wide text-brand-ink">Phiên làm bài chưa hoàn thành</p>
-          <p lang="ja" className="font-jp truncate text-sm font-bold text-fg">
-            {session.title}
-          </p>
-        </div>
-      </div>
-      <Button size="sm" iconLeft={<Play className="w-4 h-4" />} onClick={() => go({ kind: "past-session" })}>
-        Tiếp tục bài đang làm
-      </Button>
-    </Panel>
+  const resumeBanner = session && !session.graded ? (
+    <button
+      type="button"
+      className="jlpt-resume kotoba-glass flex w-full items-center justify-between gap-3 rounded-2xl p-3 text-left md:hidden"
+      onClick={() => go({ kind: "past-session" })}
+    >
+      <span className="min-w-0">
+        <span className="text-xs text-muted">Đang thi dở · {Object.keys(session.answers).length}/{session.ids.length} câu</span>
+        <strong className="font-jp block truncate text-sm text-fg">{session.title}</strong>
+      </span>
+      <span className="shrink-0 text-sm font-bold text-brand-ink">Làm tiếp</span>
+    </button>
   ) : null;
   const picker = <LevelCardsPicker levels={ALL_LEVELS} available={levels} value={shown} onChange={setLevel} />;
   if (levels === null || state.status === "loading") {
@@ -306,55 +437,68 @@ export const PastPapersSection: React.FC<{ go: Go }> = ({ go }) => {
     );
   }
 
-  const { bank } = state;
-  const lv = bank.level.toLowerCase();
-  const done = bank.list.filter((q) => progress[q.id]);
-  const right = done.filter((q) => progress[q.id][0]).length;
-  const donePct = bank.list.length ? Math.round((done.length / bank.list.length) * 100) : 0;
-  const accuracy = done.length ? Math.round((right / done.length) * 100) : 0;
-  const years = [...new Set(bank.tags.map((tag) => tag.slice(0, 4)))].sort().reverse();
+  const { tags } = state;
+  const lv = shown.toLowerCase();
+  const prefix = `${lv}-`;
+  const levelProgressEntries = Object.entries(progress).filter(([id]) => id.startsWith(prefix));
+  const doneCount = levelProgressEntries.length;
+  const rightCount = levelProgressEntries.filter(([, entry]) => entry[0]).length;
+  const accuracy = doneCount ? Math.round((rightCount / doneCount) * 100) : 0;
+  const completedExams = tags.filter((tag) => Boolean(results[`${lv}|${tag}|all`])).length;
+  const years = [...new Set(tags.map((tag) => tag.slice(0, 4)))].sort().reverse();
+  const shownYears = years.slice(0, yearLimit);
+
   const start = async (tag: string, part: PastSection | "all") => {
-    const started = await pastActions.start({
-      level: bank.level,
-      title: `${bank.level} ${tagLabel(tag)} · ${partLabel(part)}`,
-      sub: "Làm hết rồi chấm",
-      mode: "exam",
-      ids: examIds(bank, tag, part),
-      minutes: pastMinutes(bank.level, part),
-      resultKey: `${lv}|${tag}|${part}`,
-    });
-    if (started) go({ kind: "past-session" });
+    const key = `${tag}|${part}`;
+    if (openingKey) return;
+    setOpeningKey(key);
+    setOpenError(null);
+    try {
+      const bank = await loadExam(shown, tag);
+      if (!bank) {
+        setOpenError(`Không tải được đề ${shown} ${tagLabel(tag)}. Hãy thử lại.`);
+        return;
+      }
+      const ids = examIds(bank, tag, part);
+      if (!ids.length) {
+        setOpenError(`Đề ${shown} ${tagLabel(tag)} chưa có phần ${part === "all" ? "này" : SECTION_META[part].vi}.`);
+        return;
+      }
+      await startPaper({
+        level: bank.level,
+        title: `${bank.level} ${tagLabel(tag)} · ${partLabel(part)}`,
+        sub: "Làm hết rồi chấm",
+        mode: "exam",
+        ids,
+        minutes: pastMinutes(bank.level, part),
+        resultKey: `${lv}|${tag}|${part}`,
+      });
+    } finally {
+      setOpeningKey(null);
+    }
   };
   return (
     <section className="flex flex-col gap-5">
+      {switchDialog}
       {resumeBanner}
       {header}
       {picker}
-      <Panel className="p-4 sm:p-5 flex flex-col gap-4">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <LevelBadge level={bank.level} />
-            <p className="text-base font-bold text-ink">
-              Ngân hàng đề {bank.level} · {bank.tags.length} kỳ thi
-            </p>
-            <span className="text-xs font-medium text-muted">({bank.list.length} câu hỏi)</span>
-          </div>
-          <span className="text-xs font-semibold tabular-nums text-muted">Hoàn thành {donePct}%</span>
+      {openError && (
+        <div role="alert">
+          <Panel className="p-3.5 text-sm text-danger border-danger/35 flex items-center justify-between gap-2">
+            <span>{openError}</span>
+            <Button size="sm" variant="ghost" onClick={() => setOpenError(null)}>
+              Đóng
+            </Button>
+          </Panel>
         </div>
-        <ProgressBar percent={donePct} />
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <StatTile
-            icon={<ClipboardCheck className="w-5 h-5" />}
-            label="Câu đã làm"
-            value={`${done.length}/${bank.list.length}`}
-          />
-          <StatTile icon={<CheckCircle2 className="w-5 h-5" />} label="Tỉ lệ đúng" value={`${accuracy}%`} />
-          <StatTile icon={<Target className="w-5 h-5" />} label="Câu đang sai" value={done.length - right} />
-        </div>
-      </Panel>
-
-      {years.map((year) => {
-        const yearTags = bank.tags.filter((tag) => tag.startsWith(year)).reverse();
+      )}
+      <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted">
+        <strong className="text-ink">{shown} · Đã làm {completedExams}/{tags.length} đề</strong>
+        {doneCount > 0 && <span>{doneCount} câu · Đúng {accuracy}% · Sai {doneCount - rightCount} câu</span>}
+      </div>
+      {shownYears.map((year) => {
+        const yearTags = tags.filter((tag) => tag.startsWith(year)).reverse();
         return (
           <div key={year} className="flex flex-col gap-3">
             <div className="flex items-center gap-3 pt-1">
@@ -366,10 +510,9 @@ export const PastPapersSection: React.FC<{ go: Go }> = ({ go }) => {
             </div>
             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
               {yearTags.map((tag, idx) => {
-                const parts = PAST_SECTIONS.filter((p) => bank.list.some((q) => q.tag === tag && q.sec === p));
                 const full = results[`${lv}|${tag}|all`];
                 const fullPct = full ? Math.round((full[0] / full[1]) * 100) : null;
-                const totalQ = bank.list.filter((q) => q.tag === tag).length;
+                const isOpeningFull = openingKey === `${tag}|all`;
                 return (
                   <Panel
                     key={tag}
@@ -379,8 +522,8 @@ export const PastPapersSection: React.FC<{ go: Go }> = ({ go }) => {
                     <div className="flex items-start justify-between gap-2">
                       <div>
                         <div className="flex items-center gap-2">
-                          <LevelBadge level={bank.level} />
-                          <span className="text-xs font-medium text-muted">{totalQ} câu</span>
+                          <LevelBadge level={shown} />
+                          {full && <span className="text-xs font-medium text-muted">{full[1]} câu</span>}
                         </div>
                         <p className="mt-1.5 text-xl font-bold text-ink">{tagLabel(tag)}</p>
                       </div>
@@ -396,17 +539,19 @@ export const PastPapersSection: React.FC<{ go: Go }> = ({ go }) => {
                       )}
                     </div>
                     <div className="grid grid-cols-2 gap-2">
-                      {parts.map((p) => {
+                      {PAST_SECTIONS.map((p) => {
                         const r = results[`${lv}|${tag}|${p}`];
                         const pct = r ? Math.round((r[0] / r[1]) * 100) : null;
                         const meta = SECTION_META[p];
+                        const isOpeningPart = openingKey === `${tag}|${p}`;
                         return (
                           <button
                             key={p}
                             type="button"
-                            onClick={() => start(tag, p)}
+                            disabled={Boolean(openingKey)}
+                            onClick={() => void start(tag, p)}
                             className={cx(
-                              "kotoba-glass-control kotoba-glass-button rounded-[14px] px-3 py-2.5 text-left cursor-pointer flex flex-col gap-1",
+                              "kotoba-glass-control kotoba-glass-button rounded-[14px] px-3 py-2.5 text-left cursor-pointer flex flex-col gap-1 disabled:opacity-60",
                               meta.tileHover,
                             )}
                           >
@@ -423,11 +568,11 @@ export const PastPapersSection: React.FC<{ go: Go }> = ({ go }) => {
                                   pct === null ? "text-muted" : pct >= 60 ? "text-success" : "text-danger",
                                 )}
                               >
-                                {pct === null ? "—" : `${pct}%`}
+                                {isOpeningPart ? "…" : pct === null ? "—" : `${pct}%`}
                               </span>
                             </div>
                             <span className="text-[11px] text-muted">
-                              {meta.vi} · {pastMinutes(bank.level, p)}p
+                              {meta.vi} · {pastMinutes(shown, p)}p
                             </span>
                           </button>
                         );
@@ -437,10 +582,12 @@ export const PastPapersSection: React.FC<{ go: Go }> = ({ go }) => {
                       variant="secondary"
                       size="sm"
                       fullWidth
+                      loading={isOpeningFull}
+                      disabled={Boolean(openingKey)}
                       iconLeft={<Clock3 className="w-4 h-4" />}
-                      onClick={() => start(tag, "all")}
+                      onClick={() => void start(tag, "all")}
                     >
-                      Làm cả bài · {pastMinutes(bank.level, "all")} phút
+                      Làm cả bài · {pastMinutes(shown, "all")} phút
                       {fullPct !== null ? ` · ${fullPct}%` : ""}
                     </Button>
                   </Panel>
@@ -450,6 +597,17 @@ export const PastPapersSection: React.FC<{ go: Go }> = ({ go }) => {
           </div>
         );
       })}
+      {yearLimit < years.length && (
+        <div className="flex justify-center pt-1">
+          <Button
+            variant="secondary"
+            size="md"
+            onClick={() => setVisibleYears({ level: shown, count: yearLimit + INITIAL_YEARS })}
+          >
+            Xem thêm các năm trước ({shownYears.length}/{years.length} năm)
+          </Button>
+        </div>
+      )}
       <p className="text-xs leading-6 text-muted">
         Đề do cộng đồng tái hiện sau kỳ thi, có thể lệch với đề gốc. Điểm tính theo số câu đúng, không phải thang điểm
         chuẩn hoá của JLPT. Tiến độ phần này lưu trên trình duyệt này.
@@ -559,7 +717,7 @@ export const PastHistory: React.FC = () => {
 export const PastSession: React.FC<{ wrapper: string; go: Go }> = ({ wrapper, go }) => {
   const { session } = usePastStore();
   const [attempt, setAttempt] = useState(0);
-  const state = usePastBank(session?.level, attempt);
+  const state = usePastSessionBank(session?.level, session?.ids, attempt);
   const back = <BackButton label="Luyện thi JLPT" onClick={() => go({ kind: "library" })} />;
   if (!session) {
     return (
@@ -607,7 +765,7 @@ const Runner: React.FC<{ bank: PastBank; session: Session; wrapper: string; go: 
   const tabs = useMemo(() => tabsFor(bank, ids), [bank, ids]);
   const tab = tabs.find((x) => x.key === session.tab) ?? tabs[0];
   const [confirm, setConfirm] = useState(false);
-  const [quitOpen, setQuitOpen] = useState(false);
+  const [leavingTimed, setLeavingTimed] = useState(false);
   const [gridOpen, setGridOpen] = useState(false);
   const dock = useRef<HTMLElement>(null);
   const spacer = useRef<HTMLDivElement>(null);
@@ -662,7 +820,7 @@ const Runner: React.FC<{ bank: PastBank; session: Session; wrapper: string; go: 
       sub: session.title,
       mode: "instant",
       ids: ids.filter((id) => units.has(bank.byId[id].unit)),
-    }, session.id);
+    }, { expectedId: session.id });
   };
   const leave = () => {
     void pastActions.quit(session.id);
@@ -683,7 +841,7 @@ const Runner: React.FC<{ bank: PastBank; session: Session; wrapper: string; go: 
       blocks.push(
         <div
           key={`m-${mk}`}
-          className="kotoba-glass mt-6 first:mt-3 rounded-[18px] p-4 flex flex-wrap items-baseline gap-x-3 gap-y-2 border-l-4 border-l-brand/70"
+          className="kotoba-glass mt-4 first:mt-0 rounded-[18px] p-4 flex flex-wrap items-baseline gap-x-3 gap-y-2 border-l-4 border-l-brand/70"
         >
           <span
             lang="ja"
@@ -697,7 +855,7 @@ const Runner: React.FC<{ bank: PastBank; session: Session; wrapper: string; go: 
           </span>
           <Html className="w-full min-w-0 text-sm sm:text-[15px] leading-7 sm:w-auto sm:flex-1 text-fg" html={instrOf(bank, q)} />
           <span className="rounded-full bg-elevated px-2.5 py-0.5 text-xs font-semibold text-muted">
-            {tagLabel(q.tag)} · {typeLabel[q.type]}
+            {session.resultKey ? "" : tagLabel(q.tag) + " · "}{typeLabel[q.type]}
           </span>
         </div>,
       );
@@ -715,6 +873,8 @@ const Runner: React.FC<{ bank: PastBank; session: Session; wrapper: string; go: 
                 <img
                   key={src}
                   src={src}
+                  loading="lazy"
+                  decoding="async"
                   alt={`Trang gốc, đề ${tagLabel(q.tag)}`}
                   className="w-full rounded-[12px] border border-line bg-white"
                 />
@@ -774,28 +934,31 @@ const Runner: React.FC<{ bank: PastBank; session: Session; wrapper: string; go: 
 
   return (
     <div className={wrapper}>
-      <Panel className="p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">
-        <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-2">
-            <LevelBadge level={bank.level} />
-            <span className="text-xs font-semibold uppercase tracking-wide text-brand-ink">{session.sub}</span>
-            <span className="rounded-full bg-elevated px-2.5 py-0.5 text-xs font-semibold tabular-nums text-muted">
-              {answered}/{ids.length} câu
-            </span>
-          </div>
-          <h1 lang="ja" className="font-jp mt-1.5 text-xl sm:text-2xl font-bold text-ink">
-            {session.title}
-          </h1>
-        </div>
-        <Button
-          variant="secondary"
-          size="sm"
-          iconLeft={<X className="w-4 h-4" />}
-          onClick={() => (session.graded ? leave() : setQuitOpen(true))}
-        >
-          Thoát
+      <div className="flex flex-wrap items-center gap-3">
+        <h1 className="font-jp min-w-0 flex-1 text-lg font-bold text-ink sm:text-xl">{session.title}</h1>
+        {tabs.length > 1 && (
+          <GlassSelect
+            rendering="css"
+            aria-label="Chọn phần thi"
+            size="sm"
+            value={tab.key}
+            onValueChange={(key) => { if (key) void pastActions.setTab(session.id, key); }}
+            options={tabs.map((item) => ({
+              value: item.key,
+              label: `${SECTION_META[item.sec].vi} · ${item.label}`,
+            }))}
+            className="order-last w-full sm:order-none sm:w-56"
+          />
+        )}
+        <Button variant="secondary" size="sm" iconLeft={<ArrowLeft className="size-4" />}
+          onClick={() => {
+            if (session.graded) leave();
+            else if (session.timerEnd) setLeavingTimed(true);
+            else go({ kind: "library" });
+          }}>
+          {session.graded ? "Về kho đề" : "Lưu và thoát"}
         </Button>
-      </Panel>
+      </div>
       {session.graded && (
         <ResultCard
           bank={bank}
@@ -810,37 +973,6 @@ const Runner: React.FC<{ bank: PastBank; session: Session; wrapper: string; go: 
           {hasListening && playerTag && bank.exams[playerTag].listen && (
             <Player key={playerTag} tag={playerTag} level={bank.level} listen={bank.exams[playerTag].listen!} />
           )}
-          <nav
-            aria-label="Các phần"
-            className="kotoba-glass mt-1 flex flex-wrap items-center gap-1.5 rounded-[18px] p-2.5"
-          >
-            {tabs.map((x, i) => (
-              <span key={x.key} className="contents">
-                {(i === 0 || tabs[i - 1].sec !== x.sec) && multiSection && (
-                  <span
-                    lang="ja"
-                    className={cx(
-                      "font-jp ml-1 first:ml-0 inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-bold",
-                      SECTION_META[x.sec].pill,
-                    )}
-                  >
-                    {PAST_SECTION_JP[x.sec]}
-                  </span>
-                )}
-                <button
-                  type="button"
-                  onClick={() => pastActions.setTab(session.id, x.key)}
-                  aria-pressed={x.key === tab?.key}
-                  className={cx(
-                    "kotoba-glass-control kotoba-glass-button font-jp rounded-full px-3.5 py-1.5 text-sm font-semibold cursor-pointer",
-                    x.key === tab?.key ? "kotoba-glass-selected bg-brand-tint text-on-brand-tint" : "text-fg",
-                  )}
-                >
-                  {x.label}
-                </button>
-              </span>
-            ))}
-          </nav>
           <div className="flex flex-col gap-3">{blocks}</div>
           <div className="mt-8 flex justify-between gap-3 border-t border-line pt-5">
             <Button
@@ -900,7 +1032,7 @@ const Runner: React.FC<{ bank: PastBank; session: Session; wrapper: string; go: 
           <div className={cx("mt-3 border-t border-line pt-3 lg:block", gridOpen ? "block" : "hidden")}>
             {tabs.map((x) => (
               <div key={x.key} className="mb-3">
-                <p lang="ja" className="font-jp mb-1.5 text-xs font-bold text-fg">
+                <p lang="ja" className={cx("font-jp mb-1.5 text-xs font-bold", x.key === tab.key ? "text-brand-ink" : "text-muted")}>
                   {multiSection ? `${PAST_SECTION_JP[x.sec]} · ` : ""}
                   {x.label}
                 </p>
@@ -937,6 +1069,19 @@ const Runner: React.FC<{ bank: PastBank; session: Session; wrapper: string; go: 
         </aside>
       </div>
       <div ref={spacer} aria-hidden="true" className="shrink-0 mb-[var(--mobile-nav-height,env(safe-area-inset-bottom))] lg:hidden" />
+      {leavingTimed && !session.graded && (
+        <Modal
+          title="Rời bài đang bấm giờ?"
+          description="Đáp án đã được lưu trên trình duyệt này. Đồng hồ vẫn chạy khi bạn rời bài."
+          onClose={() => setLeavingTimed(false)}
+          footer={
+            <>
+              <Button variant="secondary" onClick={() => setLeavingTimed(false)}>Ở lại</Button>
+              <Button onClick={() => go({ kind: "library" })}>Lưu và thoát</Button>
+            </>
+          }
+        />
+      )}
       {confirm && (
         <Modal
           title="Nộp bài?"
@@ -954,23 +1099,6 @@ const Runner: React.FC<{ bank: PastBank; session: Session; wrapper: string; go: 
                 }}
               >
                 Nộp bài
-              </Button>
-            </>
-          }
-        />
-      )}
-      {quitOpen && (
-        <Modal
-          title="Thoát bài?"
-          description="Bỏ bài đang làm? Các câu đã trả lời trong bài này sẽ không được chấm."
-          onClose={() => setQuitOpen(false)}
-          footer={
-            <>
-              <Button variant="secondary" onClick={() => setQuitOpen(false)}>
-                Hủy
-              </Button>
-              <Button variant="destructive" onClick={leave}>
-                Thoát
               </Button>
             </>
           }
@@ -1428,6 +1556,7 @@ const Player: React.FC<{ tag: string; level: string; listen: NonNullable<RawExam
 /* ------------------------------------------------------------------ luyện tùy chỉnh */
 
 export const PastCustom: React.FC<{ wrapper: string; go: Go }> = ({ wrapper, go }) => {
+  const { startPaper, switchDialog } = usePaperStart(go);
   const { levels, loadable, setLevel } = useLevel();
   const state = usePastBank(levels === null ? undefined : (loadable ?? levels[0]));
   const { filter, progress } = usePastStore();
@@ -1480,17 +1609,17 @@ export const PastCustom: React.FC<{ wrapper: string; go: Go }> = ({ wrapper, go 
     const ids = buildSessionIds(bank, pool, filter.n, filter.order);
     const name =
       filter.types.length <= 3 ? filter.types.map((x) => typeMeta(x).jp).join("・") : `${filter.types.length} dạng bài`;
-    const started = await pastActions.start({
+    await startPaper({
       level: bank.level,
       title: `Luyện tùy chỉnh · ${name}`,
       sub: `${filter.kw ? `“${filter.kw}” · ` : ""}${tagLabel(from)}–${tagLabel(to)}`,
       mode: filter.mode,
       ids,
     });
-    if (started) go({ kind: "past-session" });
   };
   return (
     <div className={`${wrapper} max-w-4xl`}>
+      {switchDialog}
       {back}
       <PageHeading
         title="Luyện tùy chỉnh"
@@ -1674,6 +1803,7 @@ export const PastCustom: React.FC<{ wrapper: string; go: Go }> = ({ wrapper, go 
 /* ------------------------------------------------------------------ câu sai & thống kê */
 
 export const PastReview: React.FC<{ wrapper: string; go: Go }> = ({ wrapper, go }) => {
+  const { startPaper, switchDialog } = usePaperStart(go);
   const { levels, loadable, setLevel } = useLevel();
   const state = usePastBank(levels === null ? undefined : (loadable ?? levels[0]));
   const { progress } = usePastStore();
@@ -1692,18 +1822,18 @@ export const PastReview: React.FC<{ wrapper: string; go: Go }> = ({ wrapper, go 
   const wrongIds = Object.keys(progress).filter((id) => bank.byId[id] && !progress[id][0]);
   const drill = async (ids: string[], title: string) => {
     const units = new Set(ids.map((id) => bank.byId[id].unit));
-    const started = await pastActions.start({
+    await startPaper({
       level: bank.level,
       title,
       sub: "Câu sai & thống kê",
       mode: "instant",
       ids: bank.list.filter((q) => units.has(q.unit)).map((q) => q.id),
     });
-    if (started) go({ kind: "past-session" });
   };
   const recent = [...wrongIds].sort((a, b) => progress[b][3] - progress[a][3]).slice(0, 30);
   return (
     <div className={`${wrapper} max-w-4xl`}>
+      {switchDialog}
       {back}
       <PageHeading
         title="Câu sai & thống kê"

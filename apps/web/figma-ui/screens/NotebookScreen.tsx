@@ -7,15 +7,36 @@ import { ApiBookmarkItem, endpoints } from "../lib/api";
 import { formatTime, stubEpisode, toTranscript, toWordEntry } from "../lib/mappers";
 import { ErrorState, GridSkeleton, LoginPrompt } from "./common";
 
+const NOTEBOOK_PAGE_SIZE = 12;
+
+type TabState = {
+  items: ApiBookmarkItem[];
+  page: number;
+  hasMore: boolean;
+  loaded: boolean;
+};
+
+function initialTabState(kind: "word" | "cue"): TabState {
+  const cached = endpoints.peekBookmarks(1, { kind, limit: NOTEBOOK_PAGE_SIZE });
+  if (cached) {
+    return { items: cached.items, page: 1, hasMore: cached.hasMore, loaded: true };
+  }
+  return { items: [], page: 1, hasMore: false, loaded: false };
+}
+
 export const NotebookScreen: React.FC<{ state: AppState; isMobile: boolean }> = ({ state, isMobile }) => {
   const [tab, setTab] = useState<"words" | "sentences">("words");
-  const [items, setItems] = useState<ApiBookmarkItem[]>([]);
-  const [page, setPage] = useState(1);
-  const [hasMore, setHasMore] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const [tabsState, setTabsState] = useState<Record<"words" | "sentences", TabState>>(() => ({
+    words: initialTabState("word"),
+    sentences: initialTabState("cue"),
+  }));
+  const [loading, setLoading] = useState(() => !initialTabState("word").loaded);
   const [error, setError] = useState<unknown>(null);
   const [tick, setTick] = useState(0);
   const { isLoggedIn, mergeSavedKeys, authStatus } = state;
+
+  const activeKind: "word" | "cue" = tab === "words" ? "word" : "cue";
+  const current = tabsState[tab];
 
   useEffect(() => {
     if (!isLoggedIn) {
@@ -23,13 +44,27 @@ export const NotebookScreen: React.FC<{ state: AppState; isMobile: boolean }> = 
       return;
     }
     const controller = new AbortController();
-    setLoading(true);
+    const cached = endpoints.peekBookmarks(current.page, { kind: activeKind, limit: NOTEBOOK_PAGE_SIZE });
+    if (!cached && !current.loaded) setLoading(true);
     setError(null);
     endpoints
-      .bookmarks(page, controller.signal)
+      .bookmarks(current.page, controller.signal, { kind: activeKind, limit: NOTEBOOK_PAGE_SIZE })
       .then((result) => {
-        setItems((previous) => (page === 1 ? result.items : [...previous, ...result.items]));
-        setHasMore(result.hasMore);
+        if (controller.signal.aborted) return;
+        setTabsState((prev) => {
+          const prevTab = prev[tab];
+          const nextItems =
+            result.page === 1
+              ? result.items
+              : [
+                  ...prevTab.items,
+                  ...result.items.filter((item) => !prevTab.items.some((existing) => existing.key === item.key)),
+                ];
+          return {
+            ...prev,
+            [tab]: { items: nextItems, page: result.page, hasMore: result.hasMore, loaded: true },
+          };
+        });
         setLoading(false);
         mergeSavedKeys(result.items.map((item) => item.key));
       })
@@ -39,13 +74,17 @@ export const NotebookScreen: React.FC<{ state: AppState; isMobile: boolean }> = 
         setLoading(false);
       });
     return () => controller.abort();
-  }, [isLoggedIn, authStatus, page, tick, mergeSavedKeys]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isLoggedIn, authStatus, tab, activeKind, current.page, tick, mergeSavedKeys]);
 
   const remove = async (key: string) => {
     if (!state.accountId) return;
     try {
       await endpoints.removeBookmark(key, state.accountId);
-      setItems((previous) => previous.filter((item) => item.key !== key));
+      setTabsState((prev) => ({
+        ...prev,
+        [tab]: { ...prev[tab], items: prev[tab].items.filter((item) => item.key !== key) },
+      }));
       state.markSaved(key, false);
       state.refreshSummary();
       state.notify("Đã xóa khỏi Sổ tay");
@@ -54,8 +93,9 @@ export const NotebookScreen: React.FC<{ state: AppState; isMobile: boolean }> = 
     }
   };
 
-  const words = items.filter((item) => item.kind === "word");
-  const sentences = items.filter((item) => item.kind === "cue");
+  const words = tabsState.words.items.filter((item) => item.kind === "word");
+  const sentences = tabsState.sentences.items.filter((item) => item.kind === "cue");
+  const hasMore = current.hasMore;
   const containerPad = isMobile ? "p-4" : "p-6";
   const wrapper = `${containerPad} ${isMobile ? "gap-5" : "gap-6"} flex flex-col w-full max-w-[1280px] mx-auto`;
 
@@ -93,11 +133,14 @@ export const NotebookScreen: React.FC<{ state: AppState; isMobile: boolean }> = 
         <ErrorState
           error={error}
           onRetry={() => {
-            setPage(1);
+            setTabsState((prev) => ({
+              ...prev,
+              [tab]: { ...prev[tab], page: 1 },
+            }));
             setTick((t) => t + 1);
           }}
         />
-      ) : loading && items.length === 0 ? (
+      ) : loading && current.items.length === 0 ? (
         <GridSkeleton count={3} itemClassName="h-40 w-full" />
       ) : (
         <>
@@ -185,7 +228,17 @@ export const NotebookScreen: React.FC<{ state: AppState; isMobile: boolean }> = 
 
           {hasMore && (
             <div>
-              <Button variant="secondary" size="md" disabled={loading} onClick={() => setPage((p) => p + 1)}>
+              <Button
+                variant="secondary"
+                size="md"
+                disabled={loading}
+                onClick={() =>
+                  setTabsState((prev) => ({
+                    ...prev,
+                    [tab]: { ...prev[tab], page: prev[tab].page + 1 },
+                  }))
+                }
+              >
                 {loading ? "Đang tải…" : "Tải thêm"}
               </Button>
             </div>

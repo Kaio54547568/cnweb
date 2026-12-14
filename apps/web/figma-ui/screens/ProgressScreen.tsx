@@ -56,7 +56,12 @@ const Heatmap: React.FC<{ data: ApiDashboard }> = ({ data }) => {
 };
 
 export const ProgressScreen: React.FC<{ state: AppState; isMobile: boolean }> = ({ state, isMobile }) => {
-  const dashboard = useAsync((signal) => endpoints.dashboard(signal), [], state.isLoggedIn);
+  const dashboard = useAsync(
+    (signal) => endpoints.dashboard(signal),
+    [],
+    state.isLoggedIn,
+    state.isLoggedIn ? endpoints.peekDashboard() : null,
+  );
   const wrapper = screenWrapper(isMobile);
 
   if (!state.isLoggedIn) {

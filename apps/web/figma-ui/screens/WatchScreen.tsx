@@ -629,20 +629,31 @@ const WatchInner: React.FC<{ account?: string; state: AppState; target: WatchTar
   const hoverTimer = useRef<number | null>(null);
   const hideTimer = useRef<number | null>(null);
   const lookupAbort = useRef<AbortController | null>(null);
+  const activeLookupRef = useRef<string | null>(null);
 
   const openLookup = useCallback(
     (key: string, term: string, rect: DOMRect, surface?: string, cue?: TranscriptItem) => {
       if (hideTimer.current) window.clearTimeout(hideTimer.current);
-      lookupAbort.current?.abort();
+      if (hoverTimer.current) window.clearTimeout(hoverTimer.current);
       const cacheKey = `${term}|${surface ?? ""}`;
+      const requestKey = `${key}|${cacheKey}`;
+      // Nếu vừa rê chuột rồi bấm nhanh đúng từ đang tra, giữ nguyên request đang chạy thay vì hủy rồi gọi lại.
+      if (activeLookupRef.current === requestKey && lookupAbort.current && !lookupAbort.current.signal.aborted) {
+        setPopup((p) => (p && p.key === key ? { ...p, rect } : { kind: "word", key, term, surface, cue, rect }));
+        return;
+      }
+      lookupAbort.current?.abort();
+      activeLookupRef.current = null;
       const cached = cache.current.get(cacheKey);
       setPopup({ kind: "word", key, term, surface, cue, rect, data: cached });
       if (cached) return;
       const controller = new AbortController();
       lookupAbort.current = controller;
+      activeLookupRef.current = requestKey;
       endpoints
         .dictionary(term, surface, controller.signal)
         .then((data) => {
+          if (activeLookupRef.current === requestKey) activeLookupRef.current = null;
           cache.current.set(cacheKey, data);
           setPopup((p) => (p && p.key === key ? { ...p, data } : p));
           const first = data.entries[0] ?? data.kanji[0];
@@ -654,6 +665,7 @@ const WatchInner: React.FC<{ account?: string; state: AppState; target: WatchTar
           }
         })
         .catch((error) => {
+          if (activeLookupRef.current === requestKey) activeLookupRef.current = null;
           if (controller.signal.aborted || (error as Error).name === "AbortError") return;
           setPopup((p) => (p && p.key === key ? { ...p, error } : p));
           if (error instanceof ApiError && error.status === 429) fail(error);
@@ -664,6 +676,7 @@ const WatchInner: React.FC<{ account?: string; state: AppState; target: WatchTar
   const closePopup = useCallback(() => {
     if (hoverTimer.current) window.clearTimeout(hoverTimer.current);
     lookupAbort.current?.abort();
+    activeLookupRef.current = null;
     setPopup(null);
   }, []);
   const lookupWord = useCallback(
@@ -1518,6 +1531,7 @@ const WordPopup: React.FC<{
   const node = (
     <div
       ref={ref}
+      data-glass-skip=""
       className="tv-pop kotoba-pop-enter"
       style={pos}
       role="dialog"
@@ -1597,7 +1611,7 @@ const SyncPopup: React.FC<{
     return () => document.removeEventListener("click", close);
   }, [onClose]);
   return (
-    <div className="tv-pop tv-sync" role="dialog" aria-label="Trạng thái đồng bộ">
+    <div data-glass-skip="" className="tv-pop tv-sync" role="dialog" aria-label="Trạng thái đồng bộ">
       <div className="state">
         <i style={{ background: color }} />
         {text}
@@ -1628,7 +1642,7 @@ const SyncPopup: React.FC<{
 
 /* ------------------------------------------------------------------ Cài đặt & trợ giúp */
 const ModalShell: React.FC<{ label: string; onClose: () => void; children: React.ReactNode }> = ({ label, onClose, children }) => (
-  <div className="tv-modal-back kotoba-animate-backdrop" onClick={(e) => e.target === e.currentTarget && onClose()}>
+  <div data-glass-skip="" className="tv-modal-back kotoba-animate-backdrop" onClick={(e) => e.target === e.currentTarget && onClose()}>
     <div className="tv-modal kotoba-animate-modal" role="dialog" aria-modal="true" aria-label={label}>
       {children}
     </div>

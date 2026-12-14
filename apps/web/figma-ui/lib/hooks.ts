@@ -12,13 +12,15 @@ export function useAsync<T>(
   fn: (signal: AbortSignal) => Promise<T>,
   deps: unknown[],
   enabled = true,
+  initialData: T | null = null,
 ): AsyncState<T> {
-  const [data, setData] = useState<T | null>(null);
+  const [data, setData] = useState<T | null>(initialData);
   const [error, setError] = useState<unknown>(null);
-  const [loading, setLoading] = useState(enabled);
+  const [loading, setLoading] = useState(enabled && initialData === null);
   const [tick, setTick] = useState(0);
   const fnRef = useRef(fn);
   fnRef.current = fn;
+  const hasDataRef = useRef(initialData !== null);
 
   useEffect(() => {
     if (!enabled) {
@@ -26,12 +28,13 @@ export function useAsync<T>(
       return;
     }
     const controller = new AbortController();
-    setLoading(true);
+    if (!hasDataRef.current) setLoading(true);
     setError(null);
     fnRef
       .current(controller.signal)
       .then((result) => {
         if (!controller.signal.aborted) {
+          hasDataRef.current = true;
           setData(result);
           setLoading(false);
         }
@@ -39,7 +42,7 @@ export function useAsync<T>(
       .catch((err) => {
         if (controller.signal.aborted || (err as Error)?.name === "AbortError") return;
         setError(err);
-        setData(null);
+        if (!hasDataRef.current) setData(null);
         setLoading(false);
       });
     return () => controller.abort();

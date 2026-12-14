@@ -183,7 +183,7 @@
   }
 
   .font-jp {
-    font-family: "Noto Sans JP", "Be Vietnam Pro", sans-serif;
+    font-family: "Noto Sans JP", "Hiragino Kaku Gothic ProN", "Yu Gothic", "Meiryo", "Be Vietnam Pro", sans-serif;
   }
 
   h1,
@@ -628,5 +628,17 @@ input[type="range"].seek {
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
+  }
+}
+
+/* The dialog leaves the sidebar visible so the draft can be identified. */
+@keyframes jlpt-draft-shake {
+  0%, 100% { translate: 0; }
+  20%, 60% { translate: -5px; }
+  40%, 80% { translate: 5px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  body:has(.jlpt-switch[open]) .jlpt-resume {
+    animation: jlpt-draft-shake 420ms ease-out;
   }
 }

@@ -157,9 +157,11 @@ async function proxy(request: Request, context: { params: Promise<{ path: string
     (!accountId && episode.test(pathname))
   );
   // Forward query strings only on routes that accept them.
+  const episodePreviewQuery = method === 'GET' && episode.test(pathname) && new URLSearchParams(search).get('preview') === '1'
+    ? '?preview=1' : '';
   const query = method === 'GET' &&
     ['/episodes', '/dictionary', '/learning/bookmarks', '/learning/bookmarks/status', '/learning/checkpoints', '/editorial/episodes'].includes(pathname)
-    ? search : '';
+    ? search : episodePreviewQuery;
   try {
     const guestKey = pathname === '/dictionary' && !accountId ? clientKey(request.headers) : undefined;
     const previewGuest = preview && !accountId;
@@ -186,7 +188,19 @@ async function proxy(request: Request, context: { params: Promise<{ path: string
       headers.set('Location', location.href);
       return new Response(null, { status: 307, headers });
     }
-    if (!preview && cachePublicCatalog && upstream.status === 200) {
+    if (jlpt && pathname.endsWith('.json') && upstream.status === 200) {
+      headers.set('Cache-Control', 'public, max-age=3600, stale-while-revalidate=86400');
+      headers.set('Vercel-CDN-Cache-Control', 'public, s-maxage=86400, stale-while-revalidate=604800');
+    } else if (method === 'GET' && pathname === '/dictionary' && upstream.status === 200) {
+      if (!accountId) {
+        headers.set('Cache-Control', 'public, max-age=3600, stale-while-revalidate=86400');
+        headers.set('Vercel-CDN-Cache-Control', 'public, s-maxage=86400, stale-while-revalidate=604800');
+      } else {
+        headers.set('Cache-Control', 'private, max-age=600');
+      }
+    } else if (method === 'GET' && pathname === '/study/starter-decks' && upstream.status === 200) {
+      headers.set('Cache-Control', 'private, max-age=3600');
+    } else if (!preview && cachePublicCatalog && upstream.status === 200) {
       headers.set('Cache-Control', 'public, max-age=30, stale-while-revalidate=120');
       headers.set('Vercel-CDN-Cache-Control', 'public, s-maxage=60, stale-while-revalidate=300');
     }

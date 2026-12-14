@@ -14,7 +14,16 @@ import {
   readSiteSettings,
   type SiteSettings,
 } from "./components/site-settings-modal";
-import { ApiBookmarkBody, ApiBookmarkSummary, ApiCheckpoint, ApiError, ApiMe, endpoints, errorMessage } from "./lib/api";
+import {
+  ApiBookmarkBody,
+  ApiBookmarkSummary,
+  ApiCheckpoint,
+  ApiError,
+  ApiMe,
+  clearUserCache,
+  endpoints,
+  errorMessage,
+} from "./lib/api";
 import { cueKey, toEpisode, wordKey } from "./lib/mappers";
 
 const WireframesWorkspace = dynamic(() =>
@@ -288,7 +297,10 @@ function AccountApp({ wireframes, auth, episodeId, onEpisodeChange }: {
   useLayoutEffect(() => {
     const controller = new AbortController();
     requests.current = controller;
-    return () => controller.abort();
+    return () => {
+      controller.abort();
+      clearUserCache();
+    };
   }, []);
 
   const saveCheckpoint = useCallback(async (episodeId: string, positionMs: number) => {
@@ -327,10 +339,6 @@ function AccountApp({ wireframes, auth, episodeId, onEpisodeChange }: {
       .catch((error) => {
         if (!controller.signal.aborted) fail(error);
       });
-    endpoints
-      .bookmarks(1, controller.signal)
-      .then(({ items }) => setSavedKeys((prev) => new Set([...prev, ...items.map((item) => item.key)])))
-      .catch(() => undefined);
     refreshCheckpoints();
     refreshSummary();
     return () => controller.abort();

@@ -20,25 +20,46 @@ export interface ApiOptions {
   keepalive?: boolean;
 }
 
+const RETRYABLE_GET_STATUSES = new Set([502, 503, 504]);
+
 export async function api<T>(path: string, options: ApiOptions = {}): Promise<T> {
   const method = options.method ?? "GET";
+  const attempt = async (): Promise<Response> => {
+    try {
+      return await fetch("/api/v1" + path, {
+        method,
+        headers: {
+          ...(options.body !== undefined && { "Content-Type": "application/json" }),
+          ...(options.expectedAccountId && { "X-Expected-Account": options.expectedAccountId }),
+        },
+        keepalive: options.keepalive,
+        body: options.body === undefined ? undefined : JSON.stringify(options.body),
+        cache: options.cache ?? "no-store",
+        credentials: "same-origin",
+        signal: options.signal,
+      });
+    } catch (error) {
+      if ((error as Error).name === "AbortError") throw error;
+      throw new ApiError(0, "NETWORK", "Không kết nối được máy chủ");
+    }
+  };
+
   let response: Response;
   try {
-    response = await fetch("/api/v1" + path, {
-      method,
-      headers: {
-        ...(options.body !== undefined && { "Content-Type": "application/json" }),
-        ...(options.expectedAccountId && { "X-Expected-Account": options.expectedAccountId }),
-      },
-      keepalive: options.keepalive,
-      body: options.body === undefined ? undefined : JSON.stringify(options.body),
-      cache: options.cache ?? "no-store",
-      credentials: "same-origin",
-      signal: options.signal,
-    });
+    response = await attempt();
+    if (method === "GET" && RETRYABLE_GET_STATUSES.has(response.status) && !options.signal?.aborted) {
+      await response.body?.cancel().catch(() => undefined);
+      await new Promise((resolve) => setTimeout(resolve, 450));
+      if (!options.signal?.aborted) response = await attempt();
+    }
   } catch (error) {
-    if ((error as Error).name === "AbortError") throw error;
-    throw new ApiError(0, "NETWORK", "Không kết nối được máy chủ");
+    if (method === "GET" && error instanceof ApiError && error.status === 0 && !options.signal?.aborted) {
+      await new Promise((resolve) => setTimeout(resolve, 450));
+      if (options.signal?.aborted) throw new DOMException("Aborted", "AbortError");
+      response = await attempt();
+    } else {
+      throw error;
+    }
   }
   if (response.status === 204) return undefined as T;
   const text = await response.text();
@@ -391,9 +412,20 @@ export interface ApiDashboard {
 
 /* ---------------------- Bộ nhớ đệm client (TTL + dedup in-flight) ---------------------- */
 const CACHE_TTL_MS = 60_000;
+const USER_CACHE_TTL_MS = 60_000;
+const STARTER_CACHE_TTL_MS = 10 * 60_000;
 const CACHE_MAX = 80;
 const responseCache = new Map<string, { value: unknown; expiresAt: number }>();
 const inflight = new Map<string, Promise<unknown>>();
+const userCache = new Map<string, { value: unknown; expiresAt: number }>();
+const userInflight = new Map<string, Promise<unknown>>();
+let userCacheEpoch = 0;
+
+function peekFrom<T>(store: Map<string, { value: unknown; expiresAt: number }>, key: string): T | null {
+  const hit = store.get(key);
+  if (hit && hit.expiresAt > Date.now()) return hit.value as T;
+  return null;
+}
 
 function cachedGet<T>(key: string, fetcher: () => Promise<T>, ttlMs = CACHE_TTL_MS): Promise<T> {
   const now = Date.now();
@@ -419,47 +451,102 @@ function cachedGet<T>(key: string, fetcher: () => Promise<T>, ttlMs = CACHE_TTL_
   return promise;
 }
 
+function cachedUserGet<T>(key: string, fetcher: () => Promise<T>, ttlMs = USER_CACHE_TTL_MS): Promise<T> {
+  const now = Date.now();
+  const hit = userCache.get(key);
+  if (hit && hit.expiresAt > now) {
+    return Promise.resolve(hit.value as T);
+  }
+  const running = userInflight.get(key);
+  if (running) return running as Promise<T>;
+  const epoch = userCacheEpoch;
+  const promise = fetcher()
+    .then((value) => {
+      // Never write a stale response from a previous account or invalidated epoch.
+      if (epoch === userCacheEpoch) {
+        if (userCache.size >= CACHE_MAX) {
+          const oldest = userCache.keys().next().value;
+          if (oldest) userCache.delete(oldest);
+        }
+        userCache.set(key, { value, expiresAt: Date.now() + ttlMs });
+      }
+      return value;
+    })
+    .finally(() => {
+      if (userInflight.get(key) === promise) userInflight.delete(key);
+    });
+  userInflight.set(key, promise);
+  return promise;
+}
+
+/** Clear all account-scoped cached data (call on account switch or sign-out). */
+export function clearUserCache() {
+  userCacheEpoch += 1;
+  userCache.clear();
+  userInflight.clear();
+}
+
+function invalidateUserCache(...prefixes: string[]) {
+  for (const key of [...userCache.keys()]) {
+    if (prefixes.some((prefix) => key.startsWith(prefix))) userCache.delete(key);
+  }
+  for (const key of [...userInflight.keys()]) {
+    if (prefixes.some((prefix) => key.startsWith(prefix))) userInflight.delete(key);
+  }
+}
+
+function withAbort<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T> {
+  return promise.then((res) => {
+    if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
+    return res;
+  });
+}
+
+function bookmarksPath(page: number, options?: { kind?: "word" | "cue"; limit?: number }) {
+  const params = new URLSearchParams({ page: String(page) });
+  if (options?.kind) params.set("kind", options.kind);
+  if (options?.limit) params.set("limit", String(options.limit));
+  return "/learning/bookmarks?" + params.toString();
+}
+
 export const endpoints = {
   episodes: (params: URLSearchParams, signal?: AbortSignal) => {
     const query = params.toString();
     const key = `/episodes?${query}`;
-    return cachedGet(
-      key,
-      () =>
-        api<{ episodes: ApiEpisode[]; page: number; hasMore: boolean }>(key, {
-          cache: "default",
-        }),
-      30_000,
-    ).then((res) => {
-      if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
-      return res;
-    });
+    return withAbort(
+      cachedGet(
+        key,
+        () =>
+          api<{ episodes: ApiEpisode[]; page: number; hasMore: boolean }>(key, {
+            cache: "default",
+          }),
+        30_000,
+      ),
+      signal,
+    );
   },
   series: (signal?: AbortSignal) =>
-    cachedGet("/series", () => api<ApiSeries[]>("/series", { cache: "default" }), 60_000).then((res) => {
-      if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
-      return res;
-    }),
+    withAbort(cachedGet("/series", () => api<ApiSeries[]>("/series", { cache: "default" }), 60_000), signal),
+  peekSeries: () => peekFrom<ApiSeries[]>(responseCache, "/series"),
   seriesDetail: (slug: string, signal?: AbortSignal) => {
     const key = "/series/" + encodeURIComponent(slug);
-    return cachedGet(key, () => api<ApiSeriesDetail>(key, { cache: "default" }), 60_000).then((res) => {
-      if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
-      return res;
-    });
+    return withAbort(cachedGet(key, () => api<ApiSeriesDetail>(key, { cache: "default" }), 60_000), signal);
   },
   filters: (signal?: AbortSignal) =>
-    cachedGet("/episodes/filters", () => api<ApiFilters>("/episodes/filters", { cache: "default" }), 120_000).then(
-      (res) => {
-        if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
-        return res;
-      },
+    withAbort(
+      cachedGet("/episodes/filters", () => api<ApiFilters>("/episodes/filters", { cache: "default" }), 120_000),
+      signal,
     ),
+  peekFilters: () => peekFrom<ApiFilters>(responseCache, "/episodes/filters"),
   episode: (id: string, signal?: AbortSignal) => {
     const key = "/episodes/" + id;
-    return cachedGet(key, () => api<ApiEpisodeDetail>(key, { cache: "default" }), 120_000).then((res) => {
-      if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
-      return res;
-    });
+    return withAbort(cachedGet(key, () => api<ApiEpisodeDetail>(key, { cache: "default" }), 120_000), signal);
+  },
+  episodePreview: (id: string, signal?: AbortSignal) => {
+    const full = peekFrom<ApiEpisodeDetail>(responseCache, "/episodes/" + id);
+    if (full) return Promise.resolve(full);
+    const key = "/episodes/" + id + "?preview=1";
+    return withAbort(cachedGet(key, () => api<ApiEpisodeDetail>(key, { cache: "default" }), 120_000), signal);
   },
   prefetchEpisode: (id: string) => {
     if (!id) return;
@@ -475,12 +562,20 @@ export const endpoints = {
   dictionary: (q: string, surface?: string, signal?: AbortSignal) => {
     const params = new URLSearchParams({ q });
     if (surface && surface !== q) params.set("surface", surface);
-    return api<ApiDictionary>("/dictionary?" + params, { signal });
+    const key = "/dictionary?" + params.toString();
+    // Deduplicate hover + click lookups and cache read-only dictionary entries in memory.
+    return withAbort(
+      cachedGet(key, () => api<ApiDictionary>(key, { cache: "default" }), 10 * 60_000),
+      signal,
+    );
   },
   me: (signal?: AbortSignal) => api<ApiMe>("/identity/me", { signal }),
   updateMe: (body: { displayName?: string | null; jlptLevel?: string | null }) =>
     api<ApiMe>("/identity/me", { method: "PATCH", body }),
-  deleteMe: () => api<void>("/identity/me", { method: "DELETE" }),
+  deleteMe: async () => {
+    await api<void>("/identity/me", { method: "DELETE" });
+    clearUserCache();
+  },
   bookmarkKeysForEpisode: (episodeId: string, signal?: AbortSignal) =>
     api<{ keys: string[] }>("/learning/bookmarks/status?episodeId=" + episodeId, { signal }),
   bookmarkKeysForEntries: (ids: string[], signal?: AbortSignal) => {
@@ -488,15 +583,31 @@ export const endpoints = {
     ids.slice(0, 32).forEach((id) => params.append("entryId", id));
     return api<{ keys: string[] }>("/learning/bookmarks/status?" + params, { signal });
   },
-  bookmarks: (page: number, signal?: AbortSignal) =>
-    api<{ items: ApiBookmarkItem[]; page: number; hasMore: boolean }>("/learning/bookmarks?page=" + page, {
+  bookmarks: (page: number, signal?: AbortSignal, options?: { kind?: "word" | "cue"; limit?: number }) => {
+    const key = bookmarksPath(page, options);
+    return withAbort(
+      cachedUserGet(key, () => api<{ items: ApiBookmarkItem[]; page: number; hasMore: boolean }>(key)),
       signal,
-    }),
+    );
+  },
+  peekBookmarks: (page: number, options?: { kind?: "word" | "cue"; limit?: number }) =>
+    peekFrom<{ items: ApiBookmarkItem[]; page: number; hasMore: boolean }>(userCache, bookmarksPath(page, options)),
+  prefetchBookmarks: (kind?: "word" | "cue", limit = 12) => {
+    const key = bookmarksPath(1, { kind, limit });
+    void cachedUserGet(key, () => api<{ items: ApiBookmarkItem[]; page: number; hasMore: boolean }>(key)).catch(
+      () => undefined,
+    );
+  },
   bookmarkSummary: (signal?: AbortSignal) => api<ApiBookmarkSummary>("/learning/bookmarks/summary", { signal }),
-  saveBookmark: (body: ApiBookmarkBody, expectedAccountId: string) =>
-    api<{ key: string }>("/learning/bookmarks", { method: "POST", body, expectedAccountId }),
-  removeBookmark: (key: string, expectedAccountId: string) =>
-    api<void>("/learning/bookmarks/" + encodeURIComponent(key), { method: "DELETE", expectedAccountId }),
+  saveBookmark: async (body: ApiBookmarkBody, expectedAccountId: string) => {
+    const res = await api<{ key: string }>("/learning/bookmarks", { method: "POST", body, expectedAccountId });
+    invalidateUserCache("/learning/bookmarks", "/study/dashboard");
+    return res;
+  },
+  removeBookmark: async (key: string, expectedAccountId: string) => {
+    await api<void>("/learning/bookmarks/" + encodeURIComponent(key), { method: "DELETE", expectedAccountId });
+    invalidateUserCache("/learning/bookmarks", "/study/dashboard");
+  },
   /** Không truyền id: 5 tập xem gần nhất. Truyền id (tối đa 32): tiến độ của đúng các tập đó. */
   checkpoints: (signal?: AbortSignal, episodeIds?: string[]) => {
     const params = new URLSearchParams();
@@ -506,42 +617,126 @@ export const endpoints = {
   },
   checkpoint: (episodeId: string, signal?: AbortSignal) =>
     api<{ checkpoint: { positionMs: number } | null }>("/learning/checkpoints/" + episodeId, { signal }),
-  saveCheckpoint: (episodeId: string, positionMs: number, expectedAccountId: string) =>
-    api<unknown>("/learning/checkpoints/" + episodeId, { method: "PUT", body: { positionMs }, keepalive: true, expectedAccountId }),
+  saveCheckpoint: async (episodeId: string, positionMs: number, expectedAccountId: string) => {
+    const res = await api<unknown>("/learning/checkpoints/" + episodeId, {
+      method: "PUT", body: { positionMs }, keepalive: true, expectedAccountId,
+    });
+    invalidateUserCache("/study/dashboard");
+    return res;
+  },
 
   /* Ôn tập (flashcard SM-2) */
   decks: (signal?: AbortSignal) =>
-    api<{ decks: ApiDeckListItem[]; stats: ApiStudyStats }>("/study/decks", { signal }),
-  createDeck: (body: { name: string; description: string }) =>
-    api<ApiDeck>("/study/decks", { method: "POST", body }),
-  deck: (id: string, signal?: AbortSignal) => api<ApiDeckDetail>("/study/decks/" + id, { signal }),
-  updateDeck: (id: string, body: { name: string; description: string }) =>
-    api<ApiDeck>("/study/decks/" + id, { method: "PATCH", body }),
-  deleteDeck: (id: string) => api<void>("/study/decks/" + id, { method: "DELETE" }),
-  starterDecks: (signal?: AbortSignal) => api<{ decks: ApiStarterDeck[] }>("/study/starter-decks", { signal }),
-  importStarter: (id: string) =>
-    api<ApiDeck>("/study/starter-decks/" + encodeURIComponent(id) + "/import", { method: "POST", body: {} }),
-  addCard: (deckId: string, body: ApiCardInput) =>
-    api<ApiCard>("/study/decks/" + deckId + "/cards", { method: "POST", body }),
-  importBookmarks: (deckId: string) =>
-    api<{ added: number }>("/study/decks/" + deckId + "/bookmarks", { method: "POST", body: {} }),
-  updateCard: (id: string, body: ApiCardInput) => api<ApiCard>("/study/cards/" + id, { method: "PATCH", body }),
-  deleteCard: (id: string) => api<void>("/study/cards/" + id, { method: "DELETE" }),
+    withAbort(
+      cachedUserGet("/study/decks", () => api<{ decks: ApiDeckListItem[]; stats: ApiStudyStats }>("/study/decks")),
+      signal,
+    ),
+  peekDecks: () => peekFrom<{ decks: ApiDeckListItem[]; stats: ApiStudyStats }>(userCache, "/study/decks"),
+  prefetchDecks: () => {
+    void cachedUserGet("/study/decks", () => api<{ decks: ApiDeckListItem[]; stats: ApiStudyStats }>("/study/decks")).catch(
+      () => undefined,
+    );
+  },
+  createDeck: async (body: { name: string; description: string }) => {
+    const res = await api<ApiDeck>("/study/decks", { method: "POST", body });
+    invalidateUserCache("/study/decks", "/study/dashboard");
+    return res;
+  },
+  deck: (id: string, signal?: AbortSignal) =>
+    withAbort(
+      cachedUserGet("/study/decks/" + id, () => api<ApiDeckDetail>("/study/decks/" + id)),
+      signal,
+    ),
+  peekDeck: (id: string) => peekFrom<ApiDeckDetail>(userCache, "/study/decks/" + id),
+  prefetchDeck: (id: string) => {
+    if (!id) return;
+    void cachedUserGet("/study/decks/" + id, () => api<ApiDeckDetail>("/study/decks/" + id)).catch(() => undefined);
+  },
+  updateDeck: async (id: string, body: { name: string; description: string }) => {
+    const res = await api<ApiDeck>("/study/decks/" + id, { method: "PATCH", body });
+    invalidateUserCache("/study/decks");
+    return res;
+  },
+  deleteDeck: async (id: string) => {
+    await api<void>("/study/decks/" + id, { method: "DELETE" });
+    invalidateUserCache("/study/decks", "/study/dashboard");
+  },
+  starterDecks: (signal?: AbortSignal) =>
+    withAbort(
+      cachedUserGet(
+        "/study/starter-decks",
+        () => api<{ decks: ApiStarterDeck[] }>("/study/starter-decks"),
+        STARTER_CACHE_TTL_MS,
+      ),
+      signal,
+    ),
+  peekStarterDecks: () => peekFrom<{ decks: ApiStarterDeck[] }>(userCache, "/study/starter-decks"),
+  prefetchStarterDecks: () => {
+    void cachedUserGet(
+      "/study/starter-decks",
+      () => api<{ decks: ApiStarterDeck[] }>("/study/starter-decks"),
+      STARTER_CACHE_TTL_MS,
+    ).catch(() => undefined);
+  },
+  importStarter: async (id: string) => {
+    const res = await api<ApiDeck>("/study/starter-decks/" + encodeURIComponent(id) + "/import", {
+      method: "POST", body: {},
+    });
+    invalidateUserCache("/study/decks", "/study/dashboard");
+    return res;
+  },
+  addCard: async (deckId: string, body: ApiCardInput) => {
+    const res = await api<ApiCard>("/study/decks/" + deckId + "/cards", { method: "POST", body });
+    invalidateUserCache("/study/decks", "/study/dashboard");
+    return res;
+  },
+  importBookmarks: async (deckId: string, entryIds?: string[]) => {
+    const res = await api<{ added: number }>("/study/decks/" + deckId + "/bookmarks", {
+      method: "POST",
+      body: entryIds ? { entryIds } : {},
+    });
+    invalidateUserCache("/study/decks", "/study/dashboard");
+    return res;
+  },
+  updateCard: async (id: string, body: ApiCardInput) => {
+    const res = await api<ApiCard>("/study/cards/" + id, { method: "PATCH", body });
+    invalidateUserCache("/study/decks");
+    return res;
+  },
+  deleteCard: async (id: string) => {
+    await api<void>("/study/cards/" + id, { method: "DELETE" });
+    invalidateUserCache("/study/decks", "/study/dashboard");
+  },
   /** Thẻ đến hạn (tối đa 100); truyền deckId để chỉ lấy một bộ. */
   due: (deckId?: string, signal?: AbortSignal) =>
     api<{ cards: ApiCard[]; total: number }>(deckId ? "/study/decks/" + deckId + "/due" : "/study/due", { signal }),
-  review: (card: ApiCard, rating: ApiRating, reviewId: string) =>
-    api<ApiCard>("/study/cards/" + card.id + "/review", {
+  review: async (card: ApiCard, rating: ApiRating, reviewId: string) => {
+    const res = await api<ApiCard>("/study/cards/" + card.id + "/review", {
       method: "POST", body: { rating, reviewId, cardVersion: card.version },
-    }),
+    });
+    invalidateUserCache("/study/decks", "/study/dashboard");
+    return res;
+  },
 
   /* Luyện thi JLPT (đề luyện ngắn, chấm trên server) */
-  exams: (signal?: AbortSignal) => api<ApiExams>("/study/exams", { signal }),
+  exams: (signal?: AbortSignal) =>
+    withAbort(cachedUserGet("/study/exams", () => api<ApiExams>("/study/exams")), signal),
+  peekExams: () => peekFrom<ApiExams>(userCache, "/study/exams"),
   exam: (id: string, signal?: AbortSignal) => api<ApiExam>("/study/exams/" + encodeURIComponent(id), { signal }),
-  submitAttempt: (id: string, body: { answers: Record<string, number>; durationSeconds: number; timedOut: boolean }) =>
-    api<ApiAttemptResult>("/study/exams/" + encodeURIComponent(id) + "/attempts", { method: "POST", body }),
+  submitAttempt: async (id: string, body: { answers: Record<string, number>; durationSeconds: number; timedOut: boolean }) => {
+    const res = await api<ApiAttemptResult>("/study/exams/" + encodeURIComponent(id) + "/attempts", {
+      method: "POST", body,
+    });
+    invalidateUserCache("/study/exams", "/study/dashboard");
+    return res;
+  },
   attempt: (id: string, signal?: AbortSignal) => api<ApiAttemptResult>("/study/attempts/" + id, { signal }),
 
   /* Tiến độ: chuỗi ngày học, heatmap 91 ngày */
-  dashboard: (signal?: AbortSignal) => api<ApiDashboard>("/study/dashboard", { signal }),
+  dashboard: (signal?: AbortSignal) =>
+    withAbort(cachedUserGet("/study/dashboard", () => api<ApiDashboard>("/study/dashboard")), signal),
+  peekDashboard: () => peekFrom<ApiDashboard>(userCache, "/study/dashboard"),
+  prefetchDashboard: () => {
+    void cachedUserGet("/study/dashboard", () => api<ApiDashboard>("/study/dashboard")).catch(() => undefined);
+  },
 };

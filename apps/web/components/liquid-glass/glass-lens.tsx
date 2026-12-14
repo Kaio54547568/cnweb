@@ -412,8 +412,9 @@ export function GlassLens({ value, orientation, disabled = false }: GlassLensPro
           reflection: {
             height: tall,
             paint: (around, reach) => {
-              drawAround(around, document.body, { left: box.left - padX, top: box.top - padTop, width: root.offsetWidth + 2 * padX, height: root.offsetHeight + padTop + padBottom }, reach, {
-                skip: (el) => el === canvas || el.hasAttribute('data-glass-skip'),
+              const backdropRoot = root.closest('[role="dialog"], .kotoba-glass-modal') ?? document.body
+              drawAround(around, backdropRoot, { left: box.left - padX, top: box.top - padTop, width: root.offsetWidth + 2 * padX, height: root.offsetHeight + padTop + padBottom }, reach, {
+                skip: (el) => el === canvas || (el !== backdropRoot && el.hasAttribute('data-glass-skip')),
                 onStale: () => {
                   view.dirty = true
                   engine.wake()

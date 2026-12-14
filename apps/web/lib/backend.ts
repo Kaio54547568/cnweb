@@ -10,25 +10,44 @@ function signedAuthorization(purpose: 'session' | 'google-login' | 'login-rate' 
   return 'Bearer ' + encoded + '.' + signature;
 }
 
+const TRANSIENT_STATUSES = new Set([502, 503, 504]);
+
 export async function backendFetch(
   path: string,
   options: { method?: string; body?: Uint8Array<ArrayBuffer>; accountId?: string;
     googleSubject?: string; loginRateKey?: string; guestKey?: string; timeoutMs?: number; redirect?: 'manual' } = {},
 ): Promise<Response> {
+  const method = options.method ?? 'GET';
   const url = new URL('/api/v1' + path, process.env.BACKEND_URL);
-  const headers = new Headers();
-  if (options.body) headers.set('Content-Type', 'application/json');
-  if (options.googleSubject) {
-    headers.set('Authorization', signedAuthorization('google-login', options.googleSubject));
-  } else if (options.loginRateKey) {
-    headers.set('Authorization', signedAuthorization('login-rate', options.loginRateKey));
-  } else if (options.accountId) {
-    headers.set('Authorization', signedAuthorization('session', options.accountId));
-  } else if (options.guestKey) {
-    headers.set('X-Cnweb-Guest', signedAuthorization('guest', options.guestKey));
+  const timeoutMs = options.timeoutMs ?? 15_000;
+  const doFetch = () => {
+    const headers = new Headers();
+    if (options.body) headers.set('Content-Type', 'application/json');
+    if (options.googleSubject) {
+      headers.set('Authorization', signedAuthorization('google-login', options.googleSubject));
+    } else if (options.loginRateKey) {
+      headers.set('Authorization', signedAuthorization('login-rate', options.loginRateKey));
+    } else if (options.accountId) {
+      headers.set('Authorization', signedAuthorization('session', options.accountId));
+    } else if (options.guestKey) {
+      headers.set('X-Cnweb-Guest', signedAuthorization('guest', options.guestKey));
+    }
+    return fetch(url, {
+      method, headers, body: options.body,
+      cache: 'no-store', redirect: options.redirect ?? 'error', signal: AbortSignal.timeout(timeoutMs),
+    });
+  };
+
+  if (method !== 'GET') return doFetch();
+
+  // Retry safe GET requests once on transient cold-start connection errors or 502/503/504.
+  try {
+    const response = await doFetch();
+    if (!TRANSIENT_STATUSES.has(response.status)) return response;
+    await response.body?.cancel();
+  } catch {
+    // Fall through to single retry after brief backoff.
   }
-  return fetch(url, {
-    method: options.method ?? 'GET', headers, body: options.body,
-    cache: 'no-store', redirect: options.redirect ?? 'error', signal: AbortSignal.timeout(options.timeoutMs ?? 10_000),
-  });
+  await new Promise((resolve) => setTimeout(resolve, 400));
+  return doFetch();
 }

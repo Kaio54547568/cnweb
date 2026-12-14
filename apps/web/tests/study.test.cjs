@@ -10,11 +10,12 @@ const key = Object.fromEntries(ids.map((id) => [id, { a: 1, o: ['a', 'b'] }]));
 function sessionStore(t) {
   let saved = null;
   const localStorage = { getItem: () => saved, setItem: (_, value) => { saved = value; } };
-  global.window = { localStorage, confirm: () => false };
+  global.window = { localStorage };
   t.after(() => { delete global.window; });
   function open() {
     delete require.cache[require.resolve('../dist/test/past-papers-store')];
-    return require('../dist/test/past-papers-store').pastActions;
+    const store = require('../dist/test/past-papers-store');
+    return { ...store.pastActions, snapshot: store.currentPaper };
   }
   return { actions: open(), open, read: () => JSON.parse(saved) };
 }
@@ -53,8 +54,7 @@ test('replacing a saved draft requires confirmation, including after reload', as
   const next = { ...paper, title: 'B', mode: 'instant' };
   assert.equal(await reloaded.start(next), false);
   assert.deepEqual(read(), before);
-  window.confirm = () => true;
-  assert.equal(await reloaded.start(next), true);
+  assert.equal(await reloaded.start(next, { confirmed: reloaded.snapshot() }), true);
   assert.equal(read().session.title, 'B');
   assert.deepEqual(read().session.answers, {});
   assert.equal(await reloaded.grade(before.session.id, key), false);
@@ -68,8 +68,7 @@ test('a background tab cannot overwrite, submit or clear the newer session befor
   const old = read().session.id;
   await a.answer(old, ids[0], 1, 1);
   assert.equal(await b.start({ ...paper, title: 'B' }), false);
-  window.confirm = () => true;
-  assert.equal(await b.start({ ...paper, title: 'B' }), true);
+  assert.equal(await b.start({ ...paper, title: 'B' }, { confirmed: b.snapshot() }), true);
   const id = read().session.id;
   await b.answer(id, ids[0], 2, 1);
   const expected = read().session;
@@ -90,14 +89,27 @@ test('a change during confirmation cancels replacement, and a stopped timer cann
   const id = read().session.id;
   const end = Date.now() - 5;
   await a.setTimer(id, end);
-  window.confirm = () => { void b.answer(id, ids[1], 1, 1); return true; };
-  assert.equal(await a.start({ ...paper, title: 'B' }), false);
+  const snapshot = a.snapshot();
+  await b.answer(id, ids[1], 1, 1);
+  assert.equal(await a.start({ ...paper, title: 'B' }, { confirmed: snapshot }), false);
   assert.equal(read().session.answers[ids[1]], 1);
   await b.setTimer(id, null);
   assert.equal(await a.grade(id, key, end), false);
   await b.setTimer(id, end);
   assert.equal(await a.grade(id, key, end), true);
   assert.deepEqual(read().results[paper.resultKey].slice(0, 2), [1, 2]);
+});
+
+test('a delayed confirmation cannot recreate a discarded draft or undo grading', async (t) => {
+  const { actions, read } = sessionStore(t);
+  await actions.start(paper);
+  const confirmed = actions.snapshot();
+  await actions.grade(confirmed.id, key);
+  assert.equal(await actions.start({ ...paper, title: 'B' }, { confirmed }), false);
+  assert.equal(read().session.graded, true);
+  await actions.quit(confirmed.id);
+  assert.equal(await actions.start({ ...paper, title: 'B' }, { confirmed }), false);
+  assert.equal(read().session, null);
 });
 
 test('two tabs serialize changes to the same exam and merge independent answers', async (t) => {

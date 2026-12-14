@@ -119,16 +119,21 @@ export function canGrade(ids: string[], byId: AnswerKey) {
   });
 }
 
+export function currentPaper() {
+  sync();
+  return state.session;
+}
+
+export type NewPaper = Omit<PastSession, "id" | "answers" | "graded" | "timerEnd" | "startedAt">;
+
 export const pastActions = {
-  async start(s: Omit<PastSession, "id" | "answers" | "graded" | "timerEnd" | "startedAt">, expectedId?: string) {
+  async start(s: NewPaper, { expectedId, confirmed }: { expectedId?: string; confirmed?: PastSession } = {}) {
     if (!s.ids.length) return false;
-    sync();
-    const current = state.session;
+    const current = currentPaper();
     if (expectedId && current?.id !== expectedId) return false;
-    if (current && !current.graded && !window.confirm(
-      `Bạn đang làm “${current.title}”. Bắt đầu bài mới sẽ xóa bài đang làm và các đáp án chưa nộp. Bạn muốn tiếp tục không?`,
-    )) return false;
-    // Never replace a session that changed while confirmation was open or the lock was queued.
+    // Only the exact draft shown in the dialog may be replaced, even across tabs.
+    if (confirmed && current !== confirmed) return false;
+    if (current && !current.graded && !confirmed) return false;
     return write(() => state.session === current ? {
       session: { ...s, id: crypto.randomUUID(), answers: {}, graded: false, timerEnd: null, startedAt: Date.now() },
     } : null);

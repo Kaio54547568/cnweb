@@ -1,12 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { GlassButton } from "@/components/liquid-glass";
 import {
-  ArrowRight, BookOpen, Brain, CheckCircle2, Clock3, Layers3, Pencil, Plus, RotateCw, Target, Trash2, Volume2,
+  ArrowRight, BookOpen, Brain, Check, CheckCircle2, Clock3, HelpCircle, Layers3, Pencil, Plus, RotateCw, Target, Trash2, Volume2,
 } from "lucide-react";
 import { Button, EmptyState, IconButton, ProgressBar, SearchField } from "../components/DesignSystem";
 import { EditorialIllustration, HankoStamp } from "../components/kotoba-visuals";
 import type { AppState } from "../components/appState";
-import { ApiCard, ApiCardInput, ApiDeck, ApiError, ApiRating, ApiStarterDeck, endpoints } from "../lib/api";
+import { ApiBookmarkItem, ApiCard, ApiCardInput, ApiDeck, ApiError, ApiRating, ApiStarterDeck, endpoints } from "../lib/api";
 import { useAsync } from "../lib/hooks";
 import { ErrorState, GridSkeleton, LoginPrompt } from "./common";
 import {
@@ -24,12 +24,16 @@ const statusLabel = { learning: "Đang học", reviewing: "Đang ôn", mastered:
 
 export const FlashcardsScreen: React.FC<{ state: AppState; isMobile: boolean }> = ({ state, isMobile }) => {
   const [view, setView] = useState<View>({ kind: "library" });
+  const [helpOpen, setHelpOpen] = useState(false);
   const wrapper = screenWrapper(isMobile);
 
   if (!state.isLoggedIn) {
     return (
       <div className={wrapper}>
-        <PageHeading title="Ôn tập" />
+        <PageHeading
+          title="Ôn tập"
+          titleAdornment={<DueHelpButton onClick={() => setHelpOpen(true)} />}
+        />
         {state.authStatus === "loading" ? (
           <GridSkeleton count={3} />
         ) : (
@@ -38,6 +42,7 @@ export const FlashcardsScreen: React.FC<{ state: AppState; isMobile: boolean }> 
             onLogin={state.login}
           />
         )}
+        {helpOpen && <DueHelpModal onClose={() => setHelpOpen(false)} />}
       </div>
     );
   }
@@ -47,30 +52,116 @@ export const FlashcardsScreen: React.FC<{ state: AppState; isMobile: boolean }> 
     window.scrollTo({ top: 0 });
   };
 
-  switch (view.kind) {
-    case "deck":
-      return <DeckDetail key={view.id} id={view.id} state={state} wrapper={wrapper} go={go} />;
-    case "starter":
-      return <StarterPreview deck={view.deck} state={state} wrapper={wrapper} go={go} />;
-    case "session":
-      return (
-        <ReviewSession cards={view.cards} state={state} wrapper={wrapper} onClose={() => go(view.back)} />
-      );
-    default:
-      return <Library state={state} wrapper={wrapper} isMobile={isMobile} go={go} />;
-  }
+  const screen = (() => {
+    switch (view.kind) {
+      case "deck":
+        return <DeckDetail key={view.id} id={view.id} state={state} wrapper={wrapper} go={go} onOpenHelp={() => setHelpOpen(true)} />;
+      case "starter":
+        return <StarterPreview deck={view.deck} state={state} wrapper={wrapper} go={go} />;
+      case "session":
+        return (
+          <ReviewSession cards={view.cards} state={state} wrapper={wrapper} onClose={() => go(view.back)} />
+        );
+      default:
+        return <Library state={state} wrapper={wrapper} isMobile={isMobile} go={go} onOpenHelp={() => setHelpOpen(true)} />;
+    }
+  })();
+
+  return (
+    <>
+      {screen}
+      {helpOpen && <DueHelpModal onClose={() => setHelpOpen(false)} />}
+    </>
+  );
 };
+
+/* ------------------------------------------------------------------ Giải thích cơ chế đến hạn */
+
+const DueHelpButton: React.FC<{ onClick: () => void }> = ({ onClick }) => (
+  <button
+    type="button"
+    onClick={onClick}
+    aria-label="Giải thích cơ chế đến hạn khi ôn tập"
+    title="Cơ chế đến hạn hoạt động như thế nào?"
+    className="kotoba-glass-control kotoba-glass-button inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-muted hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+  >
+    <HelpCircle className="w-4 h-4" />
+  </button>
+);
+
+const DueHelpModal: React.FC<{ onClose: () => void }> = ({ onClose }) => (
+  <Modal
+    title="Cơ chế “đến hạn” khi ôn tập"
+    description="Hệ thống tự động hẹn lịch ôn lại từng từ đúng lúc bạn sắp quên (lặp lại ngắt quãng SM-2) — bạn không cần tự đặt hạn thủ công."
+    size="lg"
+    onClose={onClose}
+    footer={
+      <Button rendering="css" onClick={onClose}>
+        Đã hiểu
+      </Button>
+    }
+  >
+    <div className="flex flex-col gap-4 text-sm text-fg leading-relaxed">
+      <div className="rounded-[16px] border border-[var(--glass-border)] bg-canvas/60 p-4 flex flex-col gap-2">
+        <p className="font-bold text-ink">1. Sổ tay và Bộ thẻ ôn tập tách biệt</p>
+        <p className="text-muted">
+          Từ vựng bạn lưu khi xem video sẽ nằm ở <strong className="text-fg">Sổ tay</strong> và chưa có lịch ôn.
+          Khi bạn thêm từ vào một <strong className="text-fg">bộ thẻ</strong> trong mục Ôn tập, thẻ đó mới được tạo lịch nhắc tự động.
+        </p>
+      </div>
+
+      <div className="rounded-[16px] border border-[var(--glass-border)] bg-canvas/60 p-4 flex flex-col gap-2">
+        <p className="font-bold text-ink">2. Thẻ mới thêm sẽ “đến hạn” ngay lập tức</p>
+        <p className="text-muted">
+          Mỗi thẻ mới tạo hoặc mới chọn từ Sổ tay vào bộ đều sẵn sàng để bạn bấm <strong className="text-fg">Ôn ngay</strong>.
+        </p>
+      </div>
+
+      <div className="rounded-[16px] border border-[var(--glass-border)] bg-canvas/60 p-4 flex flex-col gap-2.5">
+        <p className="font-bold text-ink">3. Tự giãn lịch theo mức độ nhớ sau mỗi lần ôn</p>
+        <ul className="grid gap-1.5 text-muted">
+          <li>
+            <strong className="text-on-danger-tint">Quên:</strong> đặt lại từ đầu, hẹn gặp lại sau <strong className="text-fg">1 phút</strong>.
+          </li>
+          <li>
+            <strong className="text-fg">Khó:</strong> giãn nhẹ (<strong className="text-fg">1 ngày</strong>, các lần sau ~1,2× khoảng cũ).
+          </li>
+          <li>
+            <strong className="text-success">Nhớ:</strong> giãn chuẩn (<strong className="text-fg">1 ngày → 6 ngày → vài tuần</strong>).
+          </li>
+          <li>
+            <strong className="text-brand-ink">Dễ:</strong> giãn nhanh hơn (tối thiểu <strong className="text-fg">4 ngày</strong>).
+          </li>
+        </ul>
+      </div>
+
+      <div className="rounded-[16px] border border-[var(--glass-border)] bg-canvas/60 p-4 flex flex-col gap-2">
+        <p className="font-bold text-ink">4. Khi nào thẻ hiện lại là “đến hạn”?</p>
+        <p className="text-muted">
+          Sau khi ôn xong, thẻ tạm ẩn khỏi hàng đợi cho tới đúng ngày giờ hệ thống đã hẹn. Tới mốc đó, thẻ tự động hiện lại trong mục <strong className="text-fg">đến hạn</strong> để bạn ôn tiếp.
+        </p>
+      </div>
+    </div>
+  </Modal>
+);
 
 /* ------------------------------------------------------------------ Thư viện bộ thẻ */
 
-const Library: React.FC<{ state: AppState; wrapper: string; isMobile: boolean; go: (view: View) => void }> = ({
+const Library: React.FC<{
+  state: AppState;
+  wrapper: string;
+  isMobile: boolean;
+  go: (view: View) => void;
+  onOpenHelp: () => void;
+}> = ({
   state,
   wrapper,
   isMobile,
   go,
+  onOpenHelp,
 }) => {
-  const decks = useAsync((signal) => endpoints.decks(signal), []);
-  const starters = useAsync((signal) => endpoints.starterDecks(signal), []);
+  const decks = useAsync((signal) => endpoints.decks(signal), [], true, endpoints.peekDecks());
+  const starters = useAsync((signal) => endpoints.starterDecks(signal), [], true, endpoints.peekStarterDecks());
   const [creating, setCreating] = useState(false);
   const [starting, setStarting] = useState(false);
   const stats = decks.data?.stats;
@@ -92,6 +183,7 @@ const Library: React.FC<{ state: AppState; wrapper: string; isMobile: boolean; g
     <div className={wrapper}>
       <PageHeading
         title="Ôn tập"
+        titleAdornment={<DueHelpButton onClick={onOpenHelp} />}
         subtitle="Flashcard lặp lại ngắt quãng (SM-2): thẻ khó gặp lại sớm, thẻ dễ giãn dần."
         actions={
           <>
@@ -150,6 +242,8 @@ const Library: React.FC<{ state: AppState; wrapper: string; isMobile: boolean; g
                 <button
                   key={deck.id}
                   type="button"
+                  onMouseEnter={() => endpoints.prefetchDeck(deck.id)}
+                  onFocus={() => endpoints.prefetchDeck(deck.id)}
                   onClick={() => go({ kind: "deck", id: deck.id })}
                   className="kotoba-glass kotoba-glass-button text-left p-5 rounded-[18px] hover:border-brand/50 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus flex flex-col gap-2"
                 >
@@ -269,13 +363,20 @@ const StarterPreview: React.FC<{ deck: ApiStarterDeck; state: AppState; wrapper:
 
 const cardsPerPage = 40;
 
-const DeckDetail: React.FC<{ id: string; state: AppState; wrapper: string; go: (view: View) => void }> = ({
+const DeckDetail: React.FC<{
+  id: string;
+  state: AppState;
+  wrapper: string;
+  go: (view: View) => void;
+  onOpenHelp: () => void;
+}> = ({
   id,
   state,
   wrapper,
   go,
+  onOpenHelp,
 }) => {
-  const detail = useAsync((signal) => endpoints.deck(id, signal), [id]);
+  const detail = useAsync((signal) => endpoints.deck(id, signal), [id], true, endpoints.peekDeck(id));
   const now = useClock();
   const [query, setQuery] = useState("");
   const [page, setPage] = useState(1);
@@ -283,12 +384,25 @@ const DeckDetail: React.FC<{ id: string; state: AppState; wrapper: string; go: (
   const [editing, setEditing] = useState(false);
   const [cardForm, setCardForm] = useState<ApiCard | "new" | null>(null);
   const [deleting, setDeleting] = useState<ApiCard | "deck" | null>(null);
-  const [importing, setImporting] = useState(false);
+  const [importingModalOpen, setImportingModalOpen] = useState(false);
 
   const deck = detail.data;
   const due = useMemo(
     () => (deck && now ? deck.cards.filter((card) => new Date(card.dueAt).getTime() <= now) : []),
     [deck, now],
+  );
+  const nextDueAt = useMemo(() => {
+    if (!deck || !deck.cards.length || due.length > 0) return null;
+    let earliest = Infinity;
+    for (const card of deck.cards) {
+      const ts = new Date(card.dueAt).getTime();
+      if (Number.isFinite(ts) && ts < earliest) earliest = ts;
+    }
+    return Number.isFinite(earliest) ? earliest : null;
+  }, [deck, due.length]);
+  const existingEntryIds = useMemo(
+    () => new Set((deck?.cards ?? []).map((card) => card.entryId).filter((id): id is string => Boolean(id))),
+    [deck],
   );
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -322,19 +436,6 @@ const DeckDetail: React.FC<{ id: string; state: AppState; wrapper: string; go: (
       </div>
     );
   }
-
-  const importNotebook = async () => {
-    setImporting(true);
-    try {
-      const { added } = await endpoints.importBookmarks(deck.id);
-      state.notify(added ? `Đã thêm ${added} từ từ Sổ tay` : "Mọi từ trong Sổ tay đã có trong bộ này");
-      detail.reload();
-    } catch (error) {
-      state.fail(error);
-    } finally {
-      setImporting(false);
-    }
-  };
 
   const confirmDelete = async () => {
     const target = deleting;
@@ -374,23 +475,34 @@ const DeckDetail: React.FC<{ id: string; state: AppState; wrapper: string; go: (
 
       <Panel className="p-5 flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-4">
-          <span className="w-14 h-14 rounded-[16px] bg-brand-tint text-on-brand-tint flex items-center justify-center">
+          <span className="w-14 h-14 rounded-[16px] bg-brand-tint text-on-brand-tint flex items-center justify-center shrink-0">
             <Brain className="w-7 h-7" />
           </span>
           <div>
-            <p className="text-lg font-semibold text-fg">
-              {due.length ? `${due.length} thẻ đến hạn` : "Không có thẻ đến hạn"}
+            <div className="flex items-center gap-2">
+              <p className="text-lg font-semibold text-fg">
+                {deck.cards.length === 0
+                  ? "Chưa có thẻ nào"
+                  : due.length > 0
+                    ? `${due.length} thẻ đến hạn`
+                    : "Đã ôn xong hôm nay"}
+              </p>
+              <DueHelpButton onClick={onOpenHelp} />
+            </div>
+            <p className="text-sm text-muted">
+              {deck.cards.length === 0
+                ? "Thêm thẻ tay hoặc chọn từ Sổ tay để bắt đầu ôn"
+                : nextDueAt !== null
+                  ? `${deck.cards.length} thẻ trong bộ · Lần ôn tiếp theo: ${formatDateTime(nextDueAt)}`
+                  : `${deck.cards.length} thẻ trong bộ`}
             </p>
-            <p className="text-sm text-muted">{deck.cards.length} thẻ trong bộ</p>
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
           <Button
             variant="secondary"
             iconLeft={<BookOpen className="w-4 h-4" />}
-            loading={importing}
-            disabled={importing}
-            onClick={importNotebook}
+            onClick={() => setImportingModalOpen(true)}
           >
             Thêm từ Sổ tay
           </Button>
@@ -443,12 +555,14 @@ const DeckDetail: React.FC<{ id: string; state: AppState; wrapper: string; go: (
                 </div>
                 <div className="flex gap-1">
                   <IconButton
+                    rendering="css"
                     ariaLabel="Sửa thẻ"
                     variant="ghost"
                     icon={<Pencil className="w-4 h-4" />}
                     onClick={() => setCardForm(card)}
                   />
                   <IconButton
+                    rendering="css"
                     ariaLabel="Xóa thẻ"
                     variant="ghost"
                     icon={<Trash2 className="w-4 h-4 text-danger" />}
@@ -502,6 +616,19 @@ const DeckDetail: React.FC<{ id: string; state: AppState; wrapper: string; go: (
           }}
         />
       )}
+      {importingModalOpen && (
+        <ImportBookmarksModal
+          deckId={deck.id}
+          existingEntryIds={existingEntryIds}
+          state={state}
+          onClose={() => setImportingModalOpen(false)}
+          onImported={(added) => {
+            setImportingModalOpen(false);
+            state.notify(added ? `Đã thêm ${added} từ từ Sổ tay` : "Không có từ mới nào được thêm");
+            detail.reload();
+          }}
+        />
+      )}
       {deleting && (
         <Modal
           title={deleting === "deck" ? "Xóa bộ thẻ?" : "Xóa thẻ?"}
@@ -513,10 +640,10 @@ const DeckDetail: React.FC<{ id: string; state: AppState; wrapper: string; go: (
           onClose={() => setDeleting(null)}
           footer={
             <>
-              <Button variant="secondary" onClick={() => setDeleting(null)}>
+              <Button rendering="css" variant="secondary" onClick={() => setDeleting(null)}>
                 Hủy
               </Button>
-              <Button variant="destructive" onClick={confirmDelete}>
+              <Button rendering="css" variant="destructive" onClick={confirmDelete}>
                 Xóa
               </Button>
             </>
@@ -524,6 +651,255 @@ const DeckDetail: React.FC<{ id: string; state: AppState; wrapper: string; go: (
         />
       )}
     </div>
+  );
+};
+
+/* ------------------------------------------------------------------ Chọn từ từ Sổ tay */
+
+type WordBookmark = Extract<ApiBookmarkItem, { kind: "word"; available: true }>;
+
+function bookmarkMeaning(item: WordBookmark): string {
+  const vi = item.entry.glosses.find((g) => g.lang === "vi")?.text;
+  if (vi) return vi;
+  return item.entry.glosses
+    .map((g) => g.text)
+    .filter(Boolean)
+    .slice(0, 3)
+    .join("; ");
+}
+
+const ImportBookmarksModal: React.FC<{
+  deckId: string;
+  existingEntryIds: Set<string>;
+  state: AppState;
+  onClose: () => void;
+  onImported: (added: number) => void;
+}> = ({ deckId, existingEntryIds, state, onClose, onImported }) => {
+  const [items, setItems] = useState<WordBookmark[]>([]);
+  const [page, setPage] = useState(1);
+  const [hasMore, setHasMore] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+  const [search, setSearch] = useState("");
+  const [selected, setSelected] = useState<Set<string>>(() => new Set());
+  const [submitting, setSubmitting] = useState(false);
+
+  const loadPage = useCallback(async (targetPage: number, append: boolean, signal?: AbortSignal) => {
+    if (append) setLoadingMore(true);
+    else {
+      setLoading(true);
+      setError(null);
+    }
+    try {
+      const res = await endpoints.bookmarks(targetPage, signal, { kind: "word", limit: 50 });
+      if (signal?.aborted) return;
+      const words = res.items.filter((item): item is WordBookmark => item.kind === "word" && item.available);
+      setItems((prev) => {
+        if (!append) return words;
+        const seen = new Set(prev.map((x) => x.entry.id));
+        return [...prev, ...words.filter((x) => !seen.has(x.entry.id))];
+      });
+      setPage(targetPage);
+      setHasMore(res.hasMore);
+    } catch (err) {
+      if (signal?.aborted) return;
+      if (append) state.fail(err);
+      else setError(err);
+    } finally {
+      if (!signal?.aborted) {
+        setLoading(false);
+        setLoadingMore(false);
+      }
+    }
+  }, [state]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void loadPage(1, false, controller.signal);
+    return () => controller.abort();
+  }, [loadPage]);
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return items;
+    return items.filter((item) => {
+      const haystack = `${item.entry.headword} ${item.entry.readings.join(" ")} ${bookmarkMeaning(item)} ${item.source?.episodeTitle ?? ""}`.toLowerCase();
+      return haystack.includes(q);
+    });
+  }, [items, search]);
+
+  const selectableVisible = useMemo(
+    () => filtered.filter((item) => !existingEntryIds.has(item.entry.id)),
+    [filtered, existingEntryIds],
+  );
+
+  const allVisibleSelected =
+    selectableVisible.length > 0 && selectableVisible.every((item) => selected.has(item.entry.id));
+
+  const toggleOne = (entryId: string) => {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(entryId)) next.delete(entryId);
+      else next.add(entryId);
+      return next;
+    });
+  };
+
+  const toggleAllVisible = () => {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (allVisibleSelected) {
+        for (const item of selectableVisible) next.delete(item.entry.id);
+      } else {
+        for (const item of selectableVisible) next.add(item.entry.id);
+      }
+      return next;
+    });
+  };
+
+  const submit = async () => {
+    if (selected.size === 0 || submitting) return;
+    setSubmitting(true);
+    try {
+      const { added } = await endpoints.importBookmarks(deckId, [...selected]);
+      onImported(added);
+    } catch (err) {
+      state.fail(err);
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <Modal
+      title="Chọn từ từ Sổ tay"
+      description="Tích chọn các từ vựng bạn muốn đưa vào bộ thẻ này. Các từ đã có sẵn trong bộ sẽ được bỏ qua."
+      size="lg"
+      onClose={onClose}
+      footer={
+        <>
+          <Button rendering="css" variant="secondary" onClick={onClose} disabled={submitting}>
+            Hủy
+          </Button>
+          <Button
+            rendering="css"
+            disabled={selected.size === 0 || submitting}
+            loading={submitting}
+            onClick={() => void submit()}
+          >
+            {selected.size > 0 ? `Thêm ${selected.size} từ đã chọn` : "Thêm từ đã chọn"}
+          </Button>
+        </>
+      }
+    >
+      {error ? (
+        <ErrorState error={error} onRetry={() => void loadPage(1, false)} />
+      ) : loading ? (
+        <GridSkeleton count={3} className="flex flex-col gap-2" itemClassName="h-16 w-full" />
+      ) : items.length === 0 ? (
+        <EmptyState
+          title="Sổ tay chưa có từ vựng nào"
+          description="Khi xem video, bấm vào từ bất kỳ trong phụ đề rồi lưu lại để xuất hiện ở đây."
+        />
+      ) : (
+        <div className="flex flex-col gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex-1 min-w-[200px]">
+              <SearchField value={search} onChange={setSearch} placeholder="Tìm từ vựng trong Sổ tay…" />
+            </div>
+            {selectableVisible.length > 0 && (
+              <Button rendering="css" size="sm" variant="secondary" onClick={toggleAllVisible}>
+                {allVisibleSelected ? "Bỏ chọn" : `Chọn tất cả (${selectableVisible.length})`}
+              </Button>
+            )}
+          </div>
+
+          {filtered.length === 0 ? (
+            <p className="py-6 text-center text-sm text-muted">Không tìm thấy từ vựng phù hợp.</p>
+          ) : (
+            <div className="flex flex-col divide-y divide-line rounded-[16px] border border-[var(--glass-border)] bg-canvas/50">
+              {filtered.map((item) => {
+                const entryId = item.entry.id;
+                const alreadyInDeck = existingEntryIds.has(entryId);
+                const checked = !alreadyInDeck && selected.has(entryId);
+                const reading = item.entry.readings[0];
+                const meaning = bookmarkMeaning(item);
+                return (
+                  <label
+                    key={item.key}
+                    className={`flex items-start gap-3 px-4 py-3 text-left transition-colors ${
+                      alreadyInDeck
+                        ? "opacity-55 cursor-not-allowed"
+                        : "cursor-pointer hover:bg-elevated/60"
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      disabled={alreadyInDeck}
+                      onChange={() => !alreadyInDeck && toggleOne(entryId)}
+                      className="sr-only"
+                    />
+                    <span
+                      aria-hidden="true"
+                      className={`mt-1 flex h-5 w-5 shrink-0 items-center justify-center rounded-[6px] border transition-colors ${
+                        alreadyInDeck
+                          ? "border-line bg-elevated text-muted"
+                          : checked
+                            ? "border-brand bg-brand text-on-brand"
+                            : "border-line bg-surface"
+                      }`}
+                    >
+                      {(checked || alreadyInDeck) && <Check className="w-3.5 h-3.5" />}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-baseline justify-between gap-2">
+                        <div className="flex flex-wrap items-baseline gap-2">
+                          <span lang="ja" className="font-jp text-lg font-semibold text-fg">
+                            {item.entry.headword}
+                          </span>
+                          {reading && reading !== item.entry.headword && (
+                            <span lang="ja" className="font-jp text-xs text-muted">
+                              {reading}
+                            </span>
+                          )}
+                        </div>
+                        {alreadyInDeck && (
+                          <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-elevated text-muted">
+                            Đã có trong bộ
+                          </span>
+                        )}
+                      </div>
+                      {meaning && <p className="mt-0.5 text-sm text-muted line-clamp-2">{meaning}</p>}
+                      {item.source?.episodeTitle && (
+                        <p className="mt-0.5 text-[11px] text-muted/80 truncate">
+                          Nguồn: {item.source.episodeTitle}
+                        </p>
+                      )}
+                    </div>
+                  </label>
+                );
+              })}
+            </div>
+          )}
+
+          {hasMore && (
+            <div className="flex justify-center pt-1">
+              <Button
+                rendering="css"
+                size="sm"
+                variant="secondary"
+                loading={loadingMore}
+                disabled={loadingMore}
+                onClick={() => void loadPage(page + 1, true)}
+              >
+                Tải thêm từ trong Sổ tay
+              </Button>
+            </div>
+          )}
+        </div>
+      )}
+    </Modal>
   );
 };
 
@@ -590,10 +966,10 @@ const DeckForm: React.FC<{
       onClose={onClose}
       footer={
         <>
-          <Button variant="secondary" onClick={onClose}>
+          <Button rendering="css" variant="secondary" onClick={onClose}>
             Hủy
           </Button>
-          <Button disabled={!name.trim() || busy} loading={busy} onClick={() => void submit()}>
+          <Button rendering="css" disabled={!name.trim() || busy} loading={busy} onClick={() => void submit()}>
             {deck ? "Lưu" : "Tạo bộ thẻ"}
           </Button>
         </>
@@ -642,10 +1018,10 @@ const CardForm: React.FC<{
       onClose={onClose}
       footer={
         <>
-          <Button variant="secondary" onClick={onClose}>
+          <Button rendering="css" variant="secondary" onClick={onClose}>
             Hủy
           </Button>
-          <Button disabled={!valid || busy} loading={busy} onClick={() => void submit()}>
+          <Button rendering="css" disabled={!valid || busy} loading={busy} onClick={() => void submit()}>
             {card ? "Lưu" : "Thêm thẻ"}
           </Button>
         </>
