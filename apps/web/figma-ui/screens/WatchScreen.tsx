@@ -20,6 +20,7 @@ import { useSession } from "next-auth/react";
 import { createCheckpointWriter } from "../lib/checkpoint-writer";
 import { useAsync } from "../lib/hooks";
 import { createCueClock, visibleCueRows } from "../lib/cue-timing";
+import { followTranscript } from "../lib/transcript-follow";
 import { toRomaji } from "../lib/romaji";
 import { cueKey, formatTime, glossText, toEpisode, toTranscript, toWordEntry, wordKey } from "../lib/mappers";
 import { ErrorState, LoginPrompt, isNotFound, isUnauthorized } from "./common";
@@ -725,25 +726,26 @@ const WatchInner: React.FC<{ account?: string; state: AppState; target: WatchTar
     ? new Set(visibleRows.slice(0, -1)) : undefined, [visibleRows]);
 
   const listRef = useRef<HTMLDivElement>(null);
-  const lastUserScroll = useRef(0);
-  const programmatic = useRef(false);
-  const activeId = shown?.id;
-  useEffect(() => {
-    const box = listRef.current;
-    if (!box || !activeId || tab !== "dialog" || Date.now() - lastUserScroll.current < 3000) return;
-    const row = box.querySelector<HTMLElement>(`[data-cue="${CSS.escape(activeId)}"]`);
-    if (!row) return;
-    programmatic.current = true;
-    box.scrollTo({
-      top: row.offsetTop - box.clientHeight / 2 + row.offsetHeight / 2,
-      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
-    });
-    const id = window.setTimeout(() => (programmatic.current = false), 600);
+  const rowsRef = useRef<HTMLDivElement>(null);
+  const follower = useRef<ReturnType<typeof followTranscript> | null>(null);
+  const dialogOpen = S.panel && tab === "dialog" && !detail.loading && transcript.length > 0;
+  // Silent intervals clear the highlight, but must not send the list to row 0.
+  const followId = shown?.id ?? transcript[activeIdx]?.id;
+  useLayoutEffect(() => {
+    if (!dialogOpen || !listRef.current || !rowsRef.current) return;
+    const controller = followTranscript(listRef.current, rowsRef.current);
+    follower.current = controller;
     return () => {
-      window.clearTimeout(id);
-      programmatic.current = false;
+      controller.dispose();
+      follower.current = null;
     };
-  }, [activeId, tab]);
+  }, [dialogOpen]);
+
+  useLayoutEffect(() => {
+    if (!dialogOpen) return;
+    const row = followId ? rowsRef.current?.querySelector<HTMLElement>(`[data-cue="${CSS.escape(followId)}"]`) : null;
+    follower.current?.show(row ?? undefined);
+  }, [dialogOpen, followId]);
 
   /* ---- Toàn màn hình ---- */
   const mainRef = useRef<HTMLElement>(null);
@@ -1215,10 +1217,7 @@ const WatchInner: React.FC<{ account?: string; state: AppState; target: WatchTar
               aria-label="Bảng phụ đề và phân tích"
               size="md"
               value={tab}
-              onValueChange={(value) => {
-                setTab(value);
-                if (value === "dialog") lastUserScroll.current = 0;
-              }}
+              onValueChange={setTab}
               highlightClassName="bg-tonal text-on-tonal"
               className="flex-1 justify-between"
               options={[
@@ -1230,13 +1229,7 @@ const WatchInner: React.FC<{ account?: string; state: AppState; target: WatchTar
           </div>
 
           {tab === "dialog" && (
-            <div
-              className="tv-body"
-              ref={listRef}
-              onScroll={() => {
-                if (!programmatic.current) lastUserScroll.current = Date.now();
-              }}
-            >
+            <div className="tv-body tv-dialog" ref={listRef}>
               {detail.loading ? (
                 <>
                   <Skeleton className="h-20 w-full" />
@@ -1244,21 +1237,23 @@ const WatchInner: React.FC<{ account?: string; state: AppState; target: WatchTar
                   <Skeleton className="h-20 w-full" />
                 </>
               ) : transcript.length ? (
-                <TranscriptCues
-                  transcript={transcript}
-                  episodeId={ep.id}
-                  activeIndex={visibleIdx}
-                  concurrent={concurrent}
-                  playing={playing}
-                  savedKeys={state.savedKeys}
-                  speakerColor={speakerColor}
-                  handlers={handlers}
-                  highlight={popup?.key}
-                  onSeek={hasPlayablePlayer ? seekToCue : undefined}
-                  externalTime={hasPlayablePlayer ? undefined : externalTime}
-                  onSave={saveCue}
-                  onAsk={askCue}
-                />
+                <div ref={rowsRef} className="tv-cue-list">
+                  <TranscriptCues
+                    transcript={transcript}
+                    episodeId={ep.id}
+                    activeIndex={visibleIdx}
+                    concurrent={concurrent}
+                    playing={playing}
+                    savedKeys={state.savedKeys}
+                    speakerColor={speakerColor}
+                    handlers={handlers}
+                    highlight={popup?.key}
+                    onSeek={hasPlayablePlayer ? seekToCue : undefined}
+                    externalTime={hasPlayablePlayer ? undefined : externalTime}
+                    onSave={saveCue}
+                    onAsk={askCue}
+                  />
+                </div>
               ) : (
                 <div className="tv-empty">Tập này chưa có phụ đề hội thoại.</div>
               )}
