@@ -14,6 +14,8 @@ const friendly: Record<string, string> = {
   SELF_APPROVAL_FORBIDDEN: 'Người lưu bản nháp không được tự duyệt. Hãy nhờ biên tập viên khác duyệt.',
   ANIME_TRANSCRIPT_RIGHTS_REQUIRED: 'Tập anime cần ghi quyền dùng phụ đề và bản dịch cho đúng bản nháp này trước khi xuất bản.',
   TRANSCRIPT_EXISTS: 'Tập đã có bản nháp hoặc đang có việc nhập trong hàng đợi.',
+  IMPORT_CHANGED: 'Việc nhập đã thay đổi. Hãy kiểm tra trạng thái mới trước khi gửi lại.',
+  INVALID_SPEAKER: 'Người nói không thuộc tập này. Hãy sửa hoặc bỏ speakerId trong tệp JSON rồi nhập lại.',
   NOTHING_TO_RETRY: 'Chỉ thử lại được việc nhập đã thất bại hoặc bị chặn quyền.',
   INVALID_RIGHTS: 'Cần đủ ba đường dẫn https: nguồn phụ đề, nguồn bản dịch và giấy phép.',
   INVALID_IMPORT: 'Thông tin nhập chưa hợp lệ. Kiểm tra đường dẫn https, định dạng và nội dung phụ đề.',

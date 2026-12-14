@@ -35,6 +35,8 @@ Mở `http://localhost:3000` và đăng nhập Google. Tài khoản mới có va
 
 ## Kiểm tra quyền xem
 
+Trong CMS, ghi quyền cho bản nháp rồi lưu một chỉnh sửa để tạo bản mới. Trạng thái quyền phải tải lại và yêu cầu ghi quyền cho bản mới. Để xử lý tệp JSON hoặc thay một lần nhập lỗi, xem [hướng dẫn nhập lại phụ đề](../../docs/guides/transcript-ingest.md#nhập-lại-tệp-và-xử-lý-lỗi).
+
 Tạo hoặc tìm tập theo tiêu đề ở trang biên tập. Nhập phụ đề, sửa bản dịch và chọn người nói trong bảng theo câu, sau đó lưu bản nháp rồi duyệt xuất bản. Nút làm mới trạng thái NLP giữ các chỉnh sửa chưa lưu. Tìm tập theo tên tập, series hoặc kênh trên trang chủ. Dùng cửa sổ riêng tư để kiểm tra khách thấy metadata nhưng chỉ xem được tập đã đánh dấu mẫu. Đổi lại thành “Cần đăng nhập” để kiểm tra quyền có hiệu lực ngay.
 
 Next.js chuyển tiếp các đường dẫn ứng dụng được cho phép. Khi gửi thao tác ghi, trình duyệt phải gửi JSON từ origin cấu hình trong `AUTH_URL`. Cookie phiên chỉ được đọc bởi Auth.js, còn NestJS nhận xác nhận có chữ ký hạn tối đa 30 giây và tự tra quyền hiện hành. Endpoint tạo tài khoản từ danh tính Google chỉ dùng cho callback server-to-server.

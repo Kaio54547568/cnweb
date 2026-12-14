@@ -627,9 +627,10 @@ export function EpisodeEditor({ initialPage, initialSeries, initialChannels }: {
             </label>
           </p>
           <h2>Nhập phụ đề</h2>
-          <ImportPanel key={'import-' + episodeId} episodeId={episodeId} draftId={draft?.id ?? null}
+          {draft !== undefined && <ImportPanel key={'import-' + episodeId + '-' + (draft?.id ?? 'new')}
+            episodeId={episodeId} draftId={draft?.id ?? null}
             hasPublishedOrDraft={!!draft || !!current.publishedId} report={reportMessage}
-            onImported={() => void run(reloadDraft)} />
+            onImported={() => void run(reloadDraft)} />}
           <h3>Nhập thủ công vào bản nháp</h3>
           <form onSubmit={importSubtitles}>
             <p><label>Tệp phụ đề <input name="file" type="file" accept=".json,.srt,.vtt" /></label></p>

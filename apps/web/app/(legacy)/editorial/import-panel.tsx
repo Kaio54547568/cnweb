@@ -1,16 +1,16 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
-import { describeError, send } from './editorial-api';
+import { describeError, EditorialError, send } from './editorial-api';
 
 type Track = { id: string; language: string; name: string; kind: 'STANDARD' | 'ASR' | 'OTHER' };
 type ImportState = {
-  episodeId: string; status: string; attempts: number; maxAttempts: number; nextAttemptAt: string;
+  episodeId: string; status: string; attempts: number; maxAttempts: number; nextAttemptAt: string; updatedAt: string;
   lastError: string | null; discovery: { videoHasCaptions?: boolean | null; tracks?: Track[]; result?: string } | null;
   job: { sourceType: string; sourceUrl: string; rightsUrl: string; format: string; timeline: string } | null;
 };
 type Rights = { required: boolean; current: boolean;
-  record: { transcriptSource: string; translationSource: string; permissionSource: string; reviewer: string;
+  record: { draftId: string; transcriptSource: string; translationSource: string; permissionSource: string; reviewer: string;
     approvedAt: string } | null };
 type Status = { import: ImportState | null; rights: Rights };
 
@@ -23,6 +23,7 @@ export const importStatusLabels: Record<string, string> = {
   IMPORT_FAILED: 'Nhập thất bại',
   IMPORTED: 'Đã nhập vào bản nháp',
   REVIEW_REQUIRED: 'Đã nhập, chờ biên tập viên rà soát',
+  PUBLISHED: 'Đã xuất bản',
 };
 const running = new Set(['IMPORT_AUTHORIZED']);
 const imported = new Set(['IMPORTED', 'REVIEW_REQUIRED']);
@@ -41,36 +42,46 @@ export function ImportPanel({ episodeId, draftId, hasPublishedOrDraft, onImporte
   // Giữ callback của cha trong ref để vòng tải không chạy lại mỗi lần cha render.
   const callbacks = useRef({ onImported, report });
   useEffect(() => { callbacks.current = { onImported, report }; });
-  const previousStatus = useRef<string | null>(null);
+  const sequence = useRef(0);
 
   const load = useCallback(async () => {
+    const request = ++sequence.current;
     const next = await send<Status>('/imports/' + episodeId);
-    const before = previousStatus.current;
-    previousStatus.current = next.import?.status ?? null;
+    if (request !== sequence.current) return;
     setState(next);
-    if (before && running.has(before) && next.import && imported.has(next.import.status)) callbacks.current.onImported();
-  }, [episodeId]);
+    if (!draftId && next.import && imported.has(next.import.status)) callbacks.current.onImported();
+  }, [episodeId, draftId]);
 
   useEffect(() => {
     let cancelled = false;
-    previousStatus.current = null;
     void load().catch((error: unknown) => { if (!cancelled) callbacks.current.report(describeError(error)); });
-    return () => { cancelled = true; };
+    return () => { cancelled = true; sequence.current++; };
   }, [load]);
 
   // Worker nhập mỗi 30 giây; hỏi lại trạng thái trong lúc việc còn chờ.
-  const waiting = !!state?.import && running.has(state.import.status);
+  const item = state?.import ?? null;
+  const failed = !!item?.job && retryable.has(item.status);
+  const waiting = !!item && (running.has(item.status) ||
+    (item.status === 'IMPORT_FAILED' && failed && item.attempts < item.maxAttempts));
   useEffect(() => {
-    if (!waiting) return;
-    const timer = setInterval(() => { void load().catch(() => undefined); }, 5000);
-    return () => clearInterval(timer);
-  }, [waiting, load]);
+    if (!waiting || busy) return;
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout>;
+    const poll = async () => {
+      try { await load(); } catch { /* Retry after a transient network failure. */ }
+      if (!cancelled) timer = setTimeout(poll, 5000);
+    };
+    timer = setTimeout(poll, 5000);
+    return () => { cancelled = true; clearTimeout(timer); };
+  }, [waiting, busy, load]);
 
   async function act(action: () => Promise<void>) {
+    sequence.current++;
     setBusy(true);
     try {
       await action();
     } catch (error) {
+      if (error instanceof EditorialError && error.status === 409) await load().catch(() => undefined);
       report(describeError(error));
     } finally {
       setBusy(false);
@@ -101,10 +112,14 @@ export function ImportPanel({ episodeId, draftId, hasPublishedOrDraft, onImporte
         try { job.content = chosen === 'json' ? JSON.parse(text.replace(/^﻿/, '')) : text; }
         catch { throw new Error('Nội dung JSON không hợp lệ.'); }
       }
+      if (failed && item) {
+        if (!window.confirm('Thay việc nhập lỗi bằng nội dung mới? Nội dung cũ trong hàng đợi sẽ bị thay thế.')) return;
+        job.replaceFailedAt = item.updatedAt;
+      }
       await send('/imports/' + episodeId + '/queue', 'POST', job);
       form.reset();
       await load();
-      report('Đã đưa vào hàng đợi. Bản nháp sẽ xuất hiện sau tối đa vài chục giây.');
+      report('Đã đưa vào hàng đợi. Bản nháp sẽ xuất hiện khi nhập xong.');
     });
   }
 
@@ -122,9 +137,9 @@ export function ImportPanel({ episodeId, draftId, hasPublishedOrDraft, onImporte
     });
   }
 
-  const item = state?.import ?? null;
   const tracks = item?.discovery?.tracks ?? [];
-  const canQueue = !hasPublishedOrDraft && !item?.job;
+  const canQueue = !hasPublishedOrDraft && (!item?.job || failed);
+  const currentRights = state?.rights.current && state.rights.record?.draftId === draftId;
   return (
     <fieldset disabled={busy}>
       <legend>Nhập phụ đề có nguồn và quyền</legend>
@@ -145,7 +160,7 @@ export function ImportPanel({ episodeId, draftId, hasPublishedOrDraft, onImporte
               await load();
               report('Đã kiểm tra lại phụ đề trên YouTube. Nếu chưa có khóa YouTube trên máy chủ, hãy nhập bằng tệp.');
             })}>Kiểm tra phụ đề trên YouTube</button>{' '}
-          <button type="button" disabled={!item || !retryable.has(item.status)}
+          <button type="button" disabled={!failed || hasPublishedOrDraft}
             onClick={() => void act(async () => {
               await send('/imports/' + episodeId + '/retry', 'POST');
               await load();
@@ -177,16 +192,16 @@ export function ImportPanel({ episodeId, draftId, hasPublishedOrDraft, onImporte
             <option value="episode">Tính từ đầu tập</option>
             <option value="video">Tính từ đầu video YouTube gốc</option>
           </select></label></p>
-          <p><button>Đưa vào hàng đợi nhập</button></p>
+          <p><button>{failed ? 'Thay việc nhập lỗi và gửi lại' : 'Đưa vào hàng đợi nhập'}</button></p>
         </form> : <p>{item?.job ? 'Đã có việc nhập trong hàng đợi.'
           : 'Tập đã có bản nháp, hãy dùng ô nhập thủ công ở trên để thay bản nháp.'}</p>}
         {draftId && <form onSubmit={saveRights}>
           <h3>Quyền dùng phụ đề và bản dịch</h3>
-          <p>{state.rights.current && state.rights.record
+          <p>{currentRights && state.rights.record
             ? `Đã ghi cho bản nháp này (${new Date(state.rights.record.approvedAt).toLocaleString('vi-VN')}).`
             : state.rights.required ? 'Cần ghi quyền cho đúng bản nháp này trước khi xuất bản. Mỗi lần lưu bản nháp mới phải ghi lại, nên hãy ghi sau khi sửa xong.'
               : 'Tập này không bắt buộc, chỉ ghi khi có giấy phép.'}
-            {state.rights.record && !state.rights.current && ' Quyền đã ghi thuộc bản nháp cũ, hãy ghi lại.'}</p>
+            {state.rights.record && !currentRights && ' Quyền đã ghi không thuộc bản nháp đang mở.'}</p>
           <p><label>Nguồn phụ đề <input name="transcriptSource" type="url" required placeholder="https://"
             defaultValue={state.rights.record?.transcriptSource} /></label></p>
           <p><label>Nguồn bản dịch <input name="translationSource" type="url" required placeholder="https://"
