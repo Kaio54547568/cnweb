@@ -80,11 +80,14 @@ export const YouTubePlayer: React.FC<{
     let cancelled = false;
     let player: any = null;
     let timer = 0;
-    let seeking = false;
-    let lastTime: number | undefined;
-    // seekTo is asynchronous. The iframe can still report the previous cue or zero
-    // for several ticks. Keep only the latest target, with a bounded keyframe fallback.
-    let pending: { target: number; until: number } | undefined;
+    type Sample = { seconds: number; at: number };
+    let last: Sample | undefined;
+    let candidate: Sample | undefined;
+    let buffered = false;
+    // seekTo is asynchronous. Publish the requested time immediately, but keep
+    // the exact pre-seek timestamp out of circulation until the iframe catches up.
+    let pending: Sample | undefined;
+    let settleUntil = 0;
     const limit = segmentEnd === null ? Infinity : segmentEnd - segmentStart;
     const clamp = (seconds: number) => Math.max(0, Math.min(seconds, limit));
     const position = () => clamp((player?.getCurrentTime?.() ?? segmentStart) - segmentStart);
@@ -93,38 +96,59 @@ export const YouTubePlayer: React.FC<{
 
     const seek = (seconds: number) => {
       const target = clamp(seconds);
-      pending = { target, until: Date.now() + 1500 };
-      seeking = true;
+      pending = { seconds: target, at: Date.now() };
+      settleUntil = pending.at + 1500;
+      candidate = undefined;
       player.seekTo(segmentStart + target, true);
       callbacks.current.onTime(target, true);
     };
 
+    // Allow for the iframe publishing its clock less often than we poll, and
+    // for delayed timer callbacks (e.g. after switching tabs or changing speed).
+    const maxAdvance = (from: Sample, now: number) =>
+      0.35 + Math.max(0, now - from.at) / 1000 * (player.getPlaybackRate?.() || 1);
+
     const sample = () => {
       if (cancelled) return;
       const state = player.getPlayerState?.();
-      // Unstarted, cued and buffering positions are not a playback clock.
-      if (state === 3) seeking = true;
+      // Buffering alone is not a seek. In particular the first timestamp when
+      // resuming can be just before the cue boundary we have already passed.
+      if (state === 3) buffered = true;
       if (state !== 1 && state !== 2) return;
       const raw = player.getCurrentTime?.();
       if (!Number.isFinite(raw)) return;
       const seconds = clamp(raw - segmentStart);
+      const now = Date.now();
+      let discontinuity = !!pending;
       if (pending) {
-        const delta = raw - segmentStart - pending.target;
-        if ((delta < -0.01 || delta > 0.35) && Date.now() < pending.until) return;
+        const delta = raw - segmentStart - pending.seconds;
+        const stale = last?.seconds === seconds && Math.abs(delta) > 0.01;
+        if (now < settleUntil && (stale || delta < -0.01 || delta > maxAdvance(pending, now))) return;
         pending = undefined;
+      } else if (last && (seconds < last.seconds || seconds - last.seconds > maxAdvance(last, now))) {
+        // Native scrubs do not have a dedicated event. Require a second coherent
+        // sample for an unexpected clock change in *either* direction. Cached
+        // duplicates while playing aren't independent evidence of a seek.
+        if (!candidate || seconds < candidate.seconds || seconds - candidate.seconds > maxAdvance(candidate, now)) {
+          candidate = { seconds, at: now };
+          return;
+        }
+        if (seconds === candidate.seconds && (state === 1 || now < settleUntil) && now - candidate.at < 500) return;
+        // A small negative correction is normally jitter. A repeated position
+        // while paused after buffering can also be a fine native scrub.
+        const backstep = last.seconds - candidate.seconds;
+        if (backstep > 0 && backstep < 0.15 && !(buffered && state === 2)) return;
+        discontinuity = true;
       }
+      candidate = undefined;
+      buffered = false;
       if (state === 1 && raw < segmentStart - 1) {
         seek(0);
         return;
       }
-      // Ignore a tiny backwards clock correction during continuous playback;
-      // explicit seeks and larger backwards jumps must still take effect.
-      if (!seeking && state === 1 && lastTime !== undefined &&
-          seconds < lastTime && lastTime - seconds < 0.15) return;
-      lastTime = seconds;
+      last = { seconds, at: now };
       if (state === 1 && seconds >= limit) player.pauseVideo();
-      callbacks.current.onTime(seconds, seeking);
-      seeking = false;
+      callbacks.current.onTime(seconds, discontinuity);
     };
 
     host.innerHTML = "";
@@ -169,13 +193,18 @@ export const YouTubePlayer: React.FC<{
             },
             onStateChange: (event: { data: number }) => {
               if (cancelled) return;
-              if (event.data === 3) seeking = true;
+              if (event.data === 3) buffered = true;
               if (event.data === 0) {
-                // A delayed end event for the old position must not undo a replay.
-                if (pending && pending.target < duration() - 0.35 && Date.now() < pending.until) return;
-                pending = undefined;
-                callbacks.current.onTime(duration() || position(), seeking, "ended");
-                seeking = false;
+                // A delayed end event can arrive even after the first good replay sample.
+                const anchor = pending ?? last;
+                const now = Date.now();
+                const end = duration() || position();
+                if (anchor && now < settleUntil && end - anchor.seconds > maxAdvance(anchor, now)) return;
+                const discontinuity = !!pending;
+                pending = last = candidate = undefined;
+                settleUntil = 0;
+                buffered = false;
+                callbacks.current.onTime(end, discontinuity, "ended");
               }
               callbacks.current.onPlayingChange(event.data === 1 || event.data === 3);
               // Phụ đề của Kotoba đã hiện riêng: tắt phụ đề YouTube (người xem có thể đã bật CC từ trước).
