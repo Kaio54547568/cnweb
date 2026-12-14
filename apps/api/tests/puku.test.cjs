@@ -45,6 +45,7 @@ test('Puku looks up the published cue and forwards only its learning context to 
   const puku = service({
     db: { episode: { findFirst: async (query) => {
       assert.deepEqual(query.where, { id: episodeId, ...episodeReadAccess(true) });
+      assert.deepEqual(query.select.published.where, { approvedAt: { not: null } });
       assert.equal(query.select.published.select.lines.where.cueId, cueId);
       return { published: { lines: [{ text: '魚を食べる。', translationVi: 'Ăn cá.' }] } };
     } } },

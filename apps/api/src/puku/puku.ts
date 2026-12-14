@@ -1,6 +1,6 @@
 import { Body, Controller, Headers, HttpCode, Injectable, Module, Post } from '@nestjs/common';
 import type { PukuContext, PukuReply, PukuRequest, PukuTurn } from '../../../../packages/shared/puku';
-import { episodeReadAccess } from '../catalog/access';
+import { approvedRevision, episodeReadAccess } from '../catalog/access';
 import { Database, DatabaseModule } from '../database';
 import { Dictionary, DictionaryModule } from '../dictionary/dictionary';
 import { ApiProblem } from '../http';
@@ -87,7 +87,7 @@ export class Puku {
     if (context?.episodeId && context.cueId) {
       const episode = await this.db.episode.findFirst({
         where: { id: context.episodeId, ...episodeReadAccess(true) },
-        select: { published: { select: { lines: {
+        select: { published: { where: approvedRevision, select: { lines: {
           where: { cueId: context.cueId }, take: 1, select: { text: true, translationVi: true },
         } } } },
       });

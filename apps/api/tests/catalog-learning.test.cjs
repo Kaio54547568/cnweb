@@ -396,6 +396,36 @@ test('catalog and learning expose card metadata', async (t) => {
     assert.equal(persistedText.cues[0].startMs, 100);
     assert.equal(persistedText.cues[0].text, 'こんにちは');
 
+    await t.test('playable anime keeps video but hides unapproved cues even after warming the cache', async () => {
+      const detail = () => request('/episodes/' + unverified.id).then((r) => r.json());
+      const warm = await detail();
+      const where = { id: warm.revisionId };
+      const { approvedAt } = await db.subtitleRevision.findUniqueOrThrow({ where });
+      const bookmark = { episodeId: unverified.id, cueId: warm.cues[0].id };
+      assert.equal((await post(bookmark)).status, 200);
+      try {
+        await db.subtitleRevision.update({ where, data: { approvedAt: null } });
+        const hidden = await detail();
+        assert.equal(hidden.youtubeId, unverified.youtubeId);
+        assert.equal(hidden.revisionId, null);
+        assert.deepEqual(hidden.cues, []);
+        assert.equal(hidden.subtitleStatus, 'SUBTITLE_PENDING');
+        assert.equal(hidden.canReadTranscript, false);
+        const list = await (await request('/episodes?series=' + anime.slug)).json();
+        assert.equal(list.episodes.find((e) => e.id === unverified.id).subtitleStatus, 'SUBTITLE_PENDING');
+        const filtered = await (await request('/episodes?learning=VI&series=' + anime.slug)).json();
+        assert.equal(filtered.episodes.some((e) => e.id === unverified.id), false);
+        assert.equal((await post(bookmark)).status, 404);
+        assert.equal((await post({ entryId, sourceEpisodeId: unverified.id, sourceCueId: bookmark.cueId })).status, 404);
+        const saved = (await read()).items.find((item) => item.key === 'cue:' + bookmark.episodeId + ':' + bookmark.cueId);
+        assert.equal(saved.available, false);
+        assert.equal(saved.cue, undefined);
+      } finally {
+        await db.subtitleRevision.update({ where, data: { approvedAt } });
+      }
+      assert.deepEqual((await detail()).cues, warm.cues);
+    });
+
     await t.test('Puku reads the same approved transcript and charges only usable cues', async (t) => {
       const oldKey = process.env.GEMINI_API_KEY;
       process.env.GEMINI_API_KEY = 'test-only';
@@ -423,7 +453,10 @@ test('catalog and learning expose card metadata', async (t) => {
         await assert.rejects(ask(cueId), { code: 'PUKU_CUE_NOT_FOUND' });
         await db.subtitleRevision.update({ where, data: { independentRead: true, approvedAt: null } });
         await assert.rejects(ask(cueId), { code: 'PUKU_CUE_NOT_FOUND' });
+        await db.episode.update({ where: { id: blocked.id }, data: { animeStatus: 'VERIFIED', animeVerifiedUntil: future } });
+        await assert.rejects(ask(cueId), { code: 'PUKU_CUE_NOT_FOUND' });
       } finally {
+        await db.episode.update({ where: { id: blocked.id }, data: { animeStatus: 'UNAVAILABLE', animeVerifiedUntil: null } });
         await db.subtitleRevision.update({ where, data: { independentRead: true, approvedAt: revision.approvedAt } });
       }
       assert.deepEqual(charges, ['puku-minute', 'puku-day']);

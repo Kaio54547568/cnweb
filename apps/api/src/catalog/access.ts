@@ -1,8 +1,11 @@
 import { AnimeStatus, EpisodeVisibility, Prisma } from '@prisma/client';
 
 export const demoMode = () => process.env.CNWEB_SUBTITLED_DEMO === '1';
+// A playable video may have no usable subtitles. Filter the revision itself before reading any cues.
+export const approvedRevision = { approvedAt: { not: null } } satisfies Prisma.SubtitleRevisionWhereInput;
+export const approvedPublication = { published: { is: approvedRevision } } satisfies Prisma.EpisodeWhereInput;
 export const demoEpisodes = (now = new Date()): Prisma.EpisodeWhereInput => ({
-  AND: [animeVerifiedAt(now), { published: { is: { lines: { some: { text: { not: '' } } } } } }],
+  AND: [animeVerifiedAt(now), { published: { is: { ...approvedRevision, lines: { some: { text: { not: '' } } } } } }],
 });
 
 export function animeVerifiedAt(now = new Date()): Prisma.EpisodeWhereInput {
@@ -20,9 +23,6 @@ export function legacyEpisode(): Prisma.EpisodeWhereInput {
   };
 }
 
-/** A published revision counts only when an editor approved the draft it was copied from. */
-const approvedPublication: Prisma.EpisodeWhereInput = { published: { is: { approvedAt: { not: null } } } };
-
 export function readableEpisodes(member: boolean, now = new Date()): Prisma.EpisodeWhereInput {
   return {
     AND: [{ OR: [{ ...legacyEpisode(), ...approvedPublication }, animeVerifiedAt(now)] }],
@@ -33,7 +33,7 @@ export function readableEpisodes(member: boolean, now = new Date()): Prisma.Epis
 export function listedEpisodes(now = new Date()): Prisma.EpisodeWhereInput {
   return { AND: [{ OR: [
     readableEpisodes(true, now),
-    { published: { is: { independentRead: true, approvedAt: { not: null } } } },
+    transcriptEpisodes(true),
     { animeStatus: AnimeStatus.EXTERNAL_ONLY, animeVerifiedUntil: { gt: now },
       OR: [{ animeExpiresAt: null }, { animeExpiresAt: { gt: now } }] },
     { animeStatus: { notIn: [AnimeStatus.DISCOVERED, AnimeStatus.REJECTED], not: null },
@@ -43,7 +43,7 @@ export function listedEpisodes(now = new Date()): Prisma.EpisodeWhereInput {
 
 export function transcriptEpisodes(member: boolean): Prisma.EpisodeWhereInput {
   return {
-    published: { is: { independentRead: true, approvedAt: { not: null } } },
+    published: { is: { independentRead: true, ...approvedRevision } },
     ...(member ? {} : { visibility: EpisodeVisibility.SAMPLE }),
   };
 }

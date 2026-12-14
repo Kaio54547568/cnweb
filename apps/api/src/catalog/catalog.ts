@@ -4,7 +4,8 @@ import {
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { AnimeNarrative, EpisodeVisibility, JlptLevel, Prisma } from '@prisma/client';
-import { demoEpisodes, demoMode, episodeReadAccess, listedEpisodes, readableEpisodes, transcriptEpisodes } from './access';
+import { approvedPublication, approvedRevision, demoEpisodes, demoMode, episodeReadAccess, listedEpisodes,
+  readableEpisodes, transcriptEpisodes } from './access';
 import { Database, DatabaseModule } from '../database';
 import { ApiProblem } from '../http';
 import { Identity, IdentityModule } from '../identity/identity';
@@ -159,7 +160,7 @@ class Catalog {
       : learning === 'FURIGANA' ? { tokens: { not: Prisma.AnyNull } } : { text: { not: '' } };
     const filters: Prisma.EpisodeWhereInput[] = [
           ...(demoMode() ? [demoEpisodes()] : []),
-          ...(learning ? [{ published: { is: { lines: { some: subtitleLines } } } }] : []),
+          ...(learning ? [{ published: { is: { ...approvedRevision, lines: { some: subtitleLines } } } }] : []),
           ...(learning === 'SYNC' ? [readableEpisodes(true)] : []),
           ...(contentKind === 'ANIME' ? [{ series: { is: { animeNarrative: { not: null },
             OR: [{ genre: null }, { genre: { notIn: [...nativeKinds], mode: Prisma.QueryMode.insensitive } }] } } }] : []),
@@ -194,8 +195,8 @@ class Catalog {
     const orderBy = typeof series === 'string' ? seriesOrder :
       [{ title: 'asc' }, { id: 'asc' }] satisfies Prisma.EpisodeOrderByWithRelationInput[];
     const groups: Prisma.EpisodeWhereInput[] = [
-      { AND: [first, { publishedId: { not: null } }] },
-      { AND: [first, { publishedId: null }] },
+      { AND: [first, approvedPublication] },
+      { AND: [first, { OR: [{ publishedId: null }, { published: { is: { approvedAt: null } } }] }] },
     ];
     if (includeStatus === '1') {
       const publishedExternal = transcriptEpisodes(true);
@@ -223,7 +224,7 @@ class Catalog {
       authorization !== undefined ? this.identity.requireActor(authorization) : Promise.resolve(undefined),
       this.db.episode.findFirst({
         where: { id, ...episodeReadAccess(authorization !== undefined) },
-        select: { ...episodeCardSelect, published: { select: { id: true, independentRead: true } } },
+        select: episodeCardSelect,
       }),
     ]);
     if (!episode) {
