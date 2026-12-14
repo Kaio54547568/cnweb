@@ -7,6 +7,7 @@ const { PrismaClient } = require('@prisma/client');
 const { Editorial } = require('../dist/subtitles/editorial');
 const { expireAnime } = require('../dist/anime-catalog');
 const { episodeMeta } = require('../dist/catalog/views');
+const { Learning } = require('../dist/learning/learning');
 const { Puku } = require('../dist/puku/puku');
 
 test('verified licensed media can play before subtitle publication', () => {
@@ -551,5 +552,26 @@ test('catalog and learning expose card metadata', async (t) => {
   } finally {
     api.kill();
     await db.$disconnect();
+  }
+});
+
+test('notebook pages without episode references stay independent of subtitle lookups', async () => {
+  const word = { key: 'word:jmdict:1', episodeId: null, cueId: null, sourceEpisodeId: null, sourceCueId: null,
+    entry: { id: 'jmdict:1', headword: '青', readings: [], glosses: [] } };
+  const cue = { key: 'cue:episode:line', episodeId: 'episode', cueId: 'line',
+    sourceEpisodeId: null, sourceCueId: null, entry: null };
+  let rows = [];
+  const db = { bookmark: { findMany: async () => rows }, episode: {
+    findMany: async () => { throw new Error('catalog offline'); },
+  } };
+  const learning = new Learning(db, {});
+  assert.deepEqual(await learning.bookmarks('demo'), { items: [], page: 1, hasMore: false });
+  rows = [word];
+  assert.equal((await learning.bookmarks('demo')).items[0].entry.headword, '青');
+  rows = [...Array(25).fill(word), cue];
+  assert.equal((await learning.bookmarks('demo')).hasMore, true);
+  for (const linked of [cue, { ...word, sourceEpisodeId: 'episode', sourceCueId: 'line' }]) {
+    rows = [linked];
+    await assert.rejects(learning.bookmarks('demo'), /catalog offline/);
   }
 });

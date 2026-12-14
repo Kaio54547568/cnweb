@@ -379,7 +379,7 @@ const WatchInner: React.FC<{ account?: string; state: AppState; target: WatchTar
   }, [isLoggedIn, ep.id, mergeSavedKeys]);
 
   const transcript = useMemo<TranscriptItem[]>(
-    () => (detail.data ? detail.data.cues.map(toTranscript) : []),
+    () => (detail.data ? detail.data.cues.map(toTranscript).sort((a, b) => a.seconds - b.seconds) : []),
     [detail.data],
   );
   const cueById = useMemo(
@@ -430,7 +430,7 @@ const WatchInner: React.FC<{ account?: string; state: AppState; target: WatchTar
   const [offset, setOffset] = useState(0);
   useEffect(() => setOffset(readNumber(offsetKey)), [offsetKey]);
 
-  /* ---- Trình phát (tách tick 250ms vào ref để KHÔNG re-render cả màn hình 4 lần/giây) ---- */
+  /* ---- Trình phát (giữ thời gian trong ref, chỉ cập nhật giao diện khi đổi câu) ---- */
   const controlsRef = useRef<PlayerControls | null>(null);
   const timeRef = useRef(initialStartSeconds);
   const userSeekedRef = useRef(false);
@@ -499,10 +499,11 @@ const WatchInner: React.FC<{ account?: string; state: AppState; target: WatchTar
     const autoPause = curSettings.viewMode !== "watch" || curSettings.autoPause === "each";
     const playback = action === "resume" ? "resume" : action === "ended" || playingRef.current;
     const { index: idx, pause, holding } = sampleCue(list, t, playback, autoPause, curSettings.rate, discontinuity);
-    if (discontinuity && shadowTimer.current) clearShadow();
+    if (discontinuity) clearShadow();
     const cue = idx >= 0 ? list[idx] : undefined;
-    const showUntil = cue ? Math.max(cue.endSeconds + 0.25, cue.seconds + 1) : 0;
-    const nextShownId = cue && (holding || t < showUntil) ? cue.id : null;
+    // Use the same half-open interval for the subtitle, transcript and sync panel.
+    // Keep the last started index for keyboard navigation across silent gaps.
+    const nextShownId = cue && (holding || t < cue.endSeconds) ? cue.id : null;
 
     if (idx !== activeIdxRef.current) {
       activeIdxRef.current = idx;
@@ -551,7 +552,7 @@ const WatchInner: React.FC<{ account?: string; state: AppState; target: WatchTar
   /* Cập nhật lại câu đang khớp khi transcript tải xong hoặc người dùng chỉnh offset */
   useEffect(() => {
     syncCueAtTime(timeRef.current, true);
-  }, [transcript, offset, syncCueAtTime]);
+  }, [transcript, offset, S.autoPause, S.viewMode, syncCueAtTime]);
 
   useEffect(() => {
     if (playing && !shadowTimer.current) setHint("");
@@ -712,13 +713,13 @@ const WatchInner: React.FC<{ account?: string; state: AppState; target: WatchTar
   const [menu, setMenu] = useState<"mode" | "sub" | null>(null);
   const [modal, setModal] = useState<"settings" | "help" | null>(null);
 
-  const active = activeIdx >= 0 ? transcript[activeIdx] : undefined;
   const shown = shownId ? cueById.get(shownId) : undefined;
+  const visibleIdx = shown ? activeIdx : -1;
 
   const listRef = useRef<HTMLDivElement>(null);
   const lastUserScroll = useRef(0);
   const programmatic = useRef(false);
-  const activeId = active?.id;
+  const activeId = shown?.id;
   useEffect(() => {
     const box = listRef.current;
     if (!box || !activeId || tab !== "dialog" || Date.now() - lastUserScroll.current < 3000) return;
@@ -874,7 +875,7 @@ const WatchInner: React.FC<{ account?: string; state: AppState; target: WatchTar
   } as React.CSSProperties;
 
   const lineFor = (item: TranscriptItem) => (
-    <div key={item.id} className="tv-line kotoba-sub-enter">
+    <div key={item.id} className="tv-line">
       <div className="ja">
         <CueText item={item} color={speakerColor[item.id]} handlers={handlers} highlight={popup?.key} />
       </div>
@@ -896,7 +897,7 @@ const WatchInner: React.FC<{ account?: string; state: AppState; target: WatchTar
   );
 
   const episodeCount = seriesSlug ? episodes.length || 1 : 1;
-  const analysis = active ?? transcript[0];
+  const analysis = shown ?? (activeIdx < 0 ? transcript[0] : undefined);
   const hasPlayablePlayer = Boolean(youtubeId) || licensedPlayable;
 
   return (
@@ -934,6 +935,7 @@ const WatchInner: React.FC<{ account?: string; state: AppState; target: WatchTar
             aria-expanded={syncOpen}
             onClick={(e) => {
               e.stopPropagation();
+              setSyncTime(timeRef.current);
               setSyncOpen((v) => !v);
             }}
           >
@@ -1237,7 +1239,7 @@ const WatchInner: React.FC<{ account?: string; state: AppState; target: WatchTar
                 <TranscriptCues
                   transcript={transcript}
                   episodeId={ep.id}
-                  activeIndex={activeIdx}
+                  activeIndex={visibleIdx}
                   playing={playing}
                   savedKeys={state.savedKeys}
                   speakerColor={speakerColor}
@@ -1356,7 +1358,7 @@ const WatchInner: React.FC<{ account?: string; state: AppState; target: WatchTar
           color={syncColor}
           text={sync.text}
           time={syncTime}
-          index={activeIdx}
+          index={visibleIdx}
           total={transcript.length}
           offset={offset}
           onOffset={(value) => {

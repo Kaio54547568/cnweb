@@ -21,6 +21,7 @@
     "start:worker": "node dist/worker.js",
     "db:migrate:dev": "prisma migrate dev",
     "db:migrate:deploy": "prisma migrate deploy",
+    "db:preflight": "node dist/runtime-schema.js",
     "db:migrate:status": "prisma migrate status",
     "account:role": "node dist/account-role.js",
     "dictionary:import": "node dist/dictionary-import.js",

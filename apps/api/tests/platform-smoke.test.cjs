@@ -79,3 +79,31 @@ test('API health, OpenAPI and Redis job persistence', async () => {
     }
   }
 });
+
+test('a reachable database without application tables stays live but not ready', async () => {
+  assert.ok(process.env.DATABASE_URL && process.env.REDIS_URL, 'Use a test PostgreSQL and Redis');
+  const database = new URL(process.env.DATABASE_URL);
+  // A nonexistent, isolated search path simulates a deployment ahead of its schema.
+  // No DDL and no changes to the tables used by other tests.
+  database.searchParams.set('schema', 'missing_' + randomBytes(10).toString('hex'));
+  const port = process.env.DRIFT_TEST_PORT ?? '3313';
+  const child = spawn(process.execPath, ['dist/api.js'], {
+    env: { ...process.env, PORT: port, DATABASE_URL: database.href, CNWEB_LOCAL_ONLY: '1' },
+    stdio: 'ignore',
+  });
+  const request = path => fetch('http://127.0.0.1:' + port + '/api/v1' + path,
+    { signal: AbortSignal.timeout(3000) });
+  try {
+    await waitFor(async () => (await request('/health/live').catch(() => null))?.ok, 'API');
+    for (const path of ['/health/ready', '/series', '/episodes?page=1', '/episodes/filters']) {
+      const response = await request(path);
+      assert.equal(response.status, 503, path);
+      assert.deepEqual(await response.json(), {
+        error: { code: 'UNAVAILABLE', message: 'Service temporarily unavailable' },
+        requestId: response.headers.get('x-request-id'),
+      });
+    }
+  } finally {
+    child.kill();
+  }
+});
