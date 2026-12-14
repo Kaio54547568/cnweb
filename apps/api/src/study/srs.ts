@@ -35,9 +35,12 @@ export function scheduleReview(previous: Schedule, rating: ReviewRating, now = n
 
 export type CardStatus = 'learning' | 'reviewing' | 'mastered';
 
+// Shared with the SQL counters so the library and individual cards use the same thresholds.
+export const statusRules = { reviewingRepetitions: 2, masteredRepetitions: 3, masteredDays: 21 } as const;
+
 export function cardStatus(schedule: Pick<Schedule, 'intervalDays' | 'repetitions'>): CardStatus {
-  if (schedule.intervalDays >= 21 && schedule.repetitions >= 3) return 'mastered';
-  return schedule.repetitions >= 2 ? 'reviewing' : 'learning';
+  if (schedule.intervalDays >= statusRules.masteredDays && schedule.repetitions >= statusRules.masteredRepetitions) return 'mastered';
+  return schedule.repetitions >= statusRules.reviewingRepetitions ? 'reviewing' : 'learning';
 }
 
 /** Interval in days each rating would give, so the client can label the buttons. */

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { ArrowLeft, BookOpen, CheckCircle2, Layers3, Settings, ShieldCheck, Subtitles } from "lucide-react";
 import { GlassButton, GlassSelect } from "@/components/liquid-glass";
+import { heroSrcSet } from "../lib/hero-image";
 import { GlassPanel } from "../components/GlassPanel";
 import { Brand, Button, IconButton, TextField, getInitials } from "../components/DesignSystem";
 import { SakuraDriftBackdrop, ScreentoneAccent } from "../components/kotoba-visuals";
@@ -115,6 +116,8 @@ export const AuthScreen: React.FC<{ state: AppState }> = ({ state }) => {
           <div className="relative flex flex-col justify-between bg-gradient-to-br from-rose-500/[0.08] via-amber-500/[0.06] to-sky-500/[0.10] border-b lg:border-b-0 lg:border-r border-[var(--glass-border)]">
             <div className="relative h-48 sm:h-56 overflow-hidden">
               <img
+                srcSet={heroSrcSet}
+                sizes="(min-width: 1024px) 460px, min(896px, 100vw - 32px)"
                 src="/kotoba-hero-puku.jpg"
                 alt="Linh thú Puku đồng hành học tiếng Nhật trên Kotoba"
                 className="w-full h-full object-cover object-center"

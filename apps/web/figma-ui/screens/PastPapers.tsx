@@ -636,6 +636,19 @@ const Runner: React.FC<{ bank: PastBank; session: Session; wrapper: string; go: 
   const [confirm, setConfirm] = useState(false);
   const [quitOpen, setQuitOpen] = useState(false);
   const [gridOpen, setGridOpen] = useState(false);
+  const dock = useRef<HTMLElement>(null);
+  const spacer = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const bar = dock.current;
+    const space = spacer.current;
+    if (!bar || !space) return;
+    // Account for wrapped controls, the expanded grid and changes in text scale.
+    const resize = () => { space.style.height = bar.offsetHeight + "px"; };
+    const observer = new ResizeObserver(resize);
+    observer.observe(bar);
+    resize();
+    return () => observer.disconnect();
+  }, []);
   const shown = (id: string) => session.graded || (session.mode === "instant" && session.answers[id] !== undefined);
   const listenTags = [
     ...new Set(tab?.ids.filter((id) => bank.byId[id].sec === "cho").map((id) => bank.byId[id].tag) ?? []),
@@ -876,7 +889,10 @@ const Runner: React.FC<{ bank: PastBank; session: Session; wrapper: string; go: 
             </Button>
           </div>
         </div>
-        <aside className="kotoba-glass kotoba-glass-elevated fixed inset-x-0 bottom-16 z-40 max-h-[60vh] overflow-auto rounded-t-[22px] p-4 lg:sticky lg:top-24 lg:z-auto lg:max-h-[calc(100vh-7rem)] lg:rounded-[20px] self-start">
+        <aside
+          ref={dock}
+          className="jlpt-session-dock kotoba-glass kotoba-glass-elevated fixed inset-x-0 bottom-[var(--mobile-nav-height,env(safe-area-inset-bottom))] z-40 max-h-[55dvh] overflow-auto rounded-t-[22px] p-3 lg:sticky lg:top-24 lg:bottom-auto lg:z-auto lg:max-h-[calc(100dvh-7rem)] lg:rounded-[20px] lg:p-4 self-start"
+        >
           <div className="flex flex-wrap items-center gap-2 lg:flex-col lg:items-stretch">
             <Timer
               session={session}
@@ -948,7 +964,7 @@ const Runner: React.FC<{ bank: PastBank; session: Session; wrapper: string; go: 
           </div>
         </aside>
       </div>
-      <div className="h-28 lg:hidden" />
+      <div ref={spacer} aria-hidden="true" className="shrink-0 mb-[var(--mobile-nav-height,env(safe-area-inset-bottom))] lg:hidden" />
       {confirm && (
         <Modal
           title="Nộp bài?"

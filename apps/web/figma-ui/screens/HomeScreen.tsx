@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { GlassButton } from "@/components/liquid-glass";
 import { preloadWatch } from "../lib/preload-watch";
+import { heroSrcSet } from "../lib/hero-image";
 import { GlassPanel } from "../components/GlassPanel";
 import {
   Button,
@@ -162,7 +163,11 @@ export const HomeScreen: React.FC<{ state: AppState; isMobile: boolean }> = ({ s
           isMobile ? "min-h-[340px]" : "aspect-[21/9] min-h-[340px] max-h-[430px]"
         }`}
       >
+        {/* React preloads this high-priority image with its srcSet. The 340px minimum
+            height needs 605px of a 16:9 source even when object-cover crops the sides. */}
         <img
+          srcSet={heroSrcSet}
+          sizes="(max-width: 639px) 605px, (max-width: 767px) calc(100vw - 32px), min(1232px, max(605px, 100vw - 136px))"
           src="/kotoba-hero-puku.jpg"
           fetchPriority="high"
           alt="Linh thú Puku học tiếng Nhật cùng sách, tai nghe và anime trên hiên nhà Nhật lúc hoàng hôn hoa anh đào"
@@ -403,6 +408,7 @@ export const HomeScreen: React.FC<{ state: AppState; isMobile: boolean }> = ({ s
           <Button
             variant="ghost"
             size="sm"
+            className="max-sm:overflow-clip max-sm:[overflow-clip-margin:8px]"
             iconRight={<ArrowRight className="w-4 h-4" />}
             onClick={() => {
               state.setSeriesFilter(null);
