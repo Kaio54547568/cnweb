@@ -1,10 +1,11 @@
 import { ArrowUp, X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useReducer, useRef, useState } from "react";
 import type { FormEvent, KeyboardEvent } from "react";
 import dynamic from "next/dynamic";
 import { GlassLayer, type GlassOptics } from "@/components/liquid-glass";
 import type { PukuContext, PukuReply, PukuRequest, PukuTurn } from "../../../../packages/shared/puku";
 import { ApiError, api, errorMessage } from "../lib/api";
+import { pukuComposer } from "../lib/puku-composer";
 import { GlassPanel } from "./GlassPanel";
 import { PukuEyes, type PukuMood } from "./kotoba-visuals";
 
@@ -167,10 +168,8 @@ function PukuThread({
   onMoodChange: (mood: PukuMood) => void;
 }) {
   const [messages, setMessages] = useState<PukuTurn[]>([]);
-  const [draft, setDraft] = useState(target?.question ?? "");
-  const [pending, setPending] = useState("");
+  const [{ draft, pending, failed }, dispatch] = useReducer(pukuComposer, { draft: target?.question ?? "" });
   const [happy, setHappy] = useState(false);
-  const [error, setError] = useState("");
   const input = useRef<HTMLTextAreaElement>(null);
   const transcript = useRef<HTMLDivElement>(null);
   const request = useRef<AbortController | null>(null);
@@ -193,43 +192,41 @@ function PukuThread({
   useEffect(() => {
     const log = transcript.current;
     if (open && log) log.scrollTop = log.scrollHeight;
-  }, [open, messages, pending, error]);
+  }, [open, messages, pending, failed]);
 
-  async function send(value: string) {
-    const text = value.trim();
+  async function send(value?: string) {
+    const text = (value ?? draft).trim();
     if (!text || request.current) return;
     const controller = new AbortController();
     request.current = controller;
     const turn: PukuTurn = { role: "user", text };
     const body: PukuRequest = { messages: [...messages.slice(-6), turn], context: target?.context };
-    setPending(text);
-    setError("");
-    setDraft("");
+    dispatch({ type: "send", text, fromDraft: value === undefined });
     try {
       const { answer } = await api<PukuReply>("/puku", { method: "POST", body, signal: controller.signal });
+      if (controller.signal.aborted) return;
+      dispatch({ type: "answered" });
       setMessages((previous) => [...previous, turn, { role: "assistant", text: answer }]);
       setHappy(true);
       if (happyTimer.current) window.clearTimeout(happyTimer.current);
       happyTimer.current = window.setTimeout(() => setHappy(false), 3200);
     } catch (failure) {
       if (controller.signal.aborted) return;
-      if (failure instanceof ApiError && failure.code === "PUKU_NOT_CONFIGURED") {
-        setError("Puku AI chưa được cấu hình. Bạn vẫn có thể hỏi về các thao tác cơ bản.");
-      } else if (failure instanceof ApiError && failure.code === "PUKU_EMPTY") {
-        setError("Puku chưa có câu trả lời. Bạn thử diễn đạt lại câu hỏi nhé.");
-      } else {
-        setError(errorMessage(failure));
-      }
-      setDraft(text);
+      const code = failure instanceof ApiError ? failure.code : undefined;
+      const reason = code === "PUKU_NOT_CONFIGURED"
+        ? "Puku AI chưa được cấu hình. Bạn vẫn có thể hỏi về các thao tác cơ bản."
+        : code === "PUKU_EMPTY"
+          ? "Puku chưa có câu trả lời. Bạn thử diễn đạt lại câu hỏi nhé."
+          : errorMessage(failure);
+      dispatch({ type: "failed", reason });
     } finally {
-      if (!controller.signal.aborted) setPending("");
       request.current = null;
     }
   }
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    void send(draft);
+    void send();
   }
 
   function handleKey(event: KeyboardEvent<HTMLDivElement>) {
@@ -266,7 +263,16 @@ function PukuThread({
             <p className="puku-message puku-user">{pending}</p>
             <p className="puku-message puku-assistant" role="status">Puku đang trả lời…</p>
           </>}
-          {error && <p className="puku-error" role="alert">{error}</p>}
+          {failed && <>
+            <p className="puku-message puku-user">{failed.text}</p>
+            <p className="puku-error" role="alert">{failed.reason}</p>
+            <div className="puku-suggestions">
+              <button type="button" onClick={() => {
+                input.current?.focus();
+                void send(failed.text);
+              }}>Thử lại</button>
+            </div>
+          </>}
         </div>
         <div className="puku-composer">
           {target && <div className="puku-context" title={target.label}>{target.label}</div>}
@@ -281,11 +287,11 @@ function PukuThread({
               aria-label="Câu hỏi cho Puku"
               placeholder="Hỏi Puku…"
               value={draft}
-              onChange={(event) => setDraft(event.target.value)}
+              onChange={(event) => dispatch({ type: "edit", value: event.target.value })}
               onKeyDown={(event) => {
                 if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
                   event.preventDefault();
-                  void send(draft);
+                  void send();
                 }
               }}
             />

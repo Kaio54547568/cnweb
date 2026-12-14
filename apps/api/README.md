@@ -68,11 +68,14 @@ Chạy [web Next.js](../web/README.md) để đăng nhập Google và mở trang
 
 - `GET /api/v1/episodes?q=...&page=1` trả metadata các tập đã xuất bản, tìm theo tên tập, series hoặc kênh. Metadata không chứa YouTube ID hay transcript.
 - `GET /api/v1/series` liệt kê series đã có tập xuất bản. Dùng `GET /api/v1/episodes?series=<slug>` để lấy các tập trong series theo số tập.
+- Danh sách và chi tiết series tính `episodeCount` theo số tập có thể phát tại thời điểm API nhận yêu cầu. Danh sách chi tiết có thể hiển thị thêm tập chỉ cho phép đọc phụ đề.
 - `GET /api/v1/episodes/:id` trả bản công khai hiện hành. Khách chỉ đọc được tập `SAMPLE`. Tập `MEMBER` yêu cầu tài khoản đang hoạt động.
 - Tập tạo mới và tập có sẵn từ bước 2 mặc định `MEMBER`. Biên tập viên có thể đổi quyền xem ở CMS. Khi triển khai bước 3, tắt instance API bước 2 trước khi công bố giới hạn mới, vì bản cũ vẫn đọc được tập đã xuất bản.
 - SRT/VTT nhập câu gốc và timing. Sau khi nhập, bổ sung bản dịch và chọn người nói theo từng câu trong CMS. Lưu chỉnh sửa trên bảng giữ nguyên ID cue. Nhập lại SRT/VTT tạo cue mới. Dùng **Tải JSON bản đã lưu** khi cần sửa câu gốc hoặc timing rồi nhập lại. Giữ `id` với cue tương ứng và bỏ `id` với cue mới. JSON gốc có dạng `{ "cues": [{ "startMs": 500, "endMs": 2500, "text": "日本語", "translation": "Tiếng Nhật" }] }`.
 - `GET /api/v1/editorial/episodes?page=1&q=...` tìm theo tiêu đề và trả `{ episodes, page, hasMore }` với 25 tập mỗi trang. Khi không truyền `page` hoặc `q`, API giữ dạng mảng và giới hạn 100 tập như trước.
-- Worker định kỳ giao việc qua BullMQ, thử lại tối đa ba lần và khôi phục job chờ nếu mất dữ liệu hàng đợi. Có thể xuất bản khi NLP còn chờ hoặc lỗi nếu tất cả cue đã được duyệt. Xuất bản lại sau khi nháp chuyển sang `READY` để đưa furigana lên trang xem.
+- Worker định kỳ giao việc qua BullMQ, thử lại tối đa ba lần và khôi phục job chờ nếu mất dữ liệu hàng đợi. Có thể xuất bản khi NLP còn chờ hoặc lỗi nếu bản nháp đã được duyệt. Xuất bản lại sau khi nháp chuyển sang `READY` để đưa furigana lên trang xem.
+- **Nhập phụ đề từ CMS.** Luồng nhập (`transcript_ingest`) dùng chung một service cho CLI `transcript:batch`, API và worker. Biên tập viên dùng: `POST /editorial/imports` với `{ "youtubeUrl", "title" }` để tạo tập và dò phụ đề tiếng Nhật; `GET /editorial/imports/:episodeId` xem trạng thái; `POST .../discover` dò lại; `POST .../queue` đưa việc nhập vào hàng đợi (nguồn `YOUTUBE`, `FILE`, `LICENSED_JSON` hoặc `MANUAL`, nội dung phụ đề gửi kèm tối đa 2 MB; nhập từ file cục bộ hoặc âm thanh `AUTHORIZED_ASR` chỉ chạy bằng CLI); `POST .../retry` thử lại việc `IMPORT_FAILED` hoặc `NEEDS_PERMISSION`; `PUT .../transcript-rights` ghi quyền dùng phụ đề và bản dịch cho đúng bản nháp. Worker chạy việc đến hạn mỗi 30 giây, tối đa 5 lần thử, và bản nháp tạo ra thuộc về người đã yêu cầu nhập. Không có `YOUTUBE_API_KEY` hoặc `YOUTUBE_CAPTIONS_TOKEN` thì tập ở trạng thái `NOT_CHECKED` và vẫn nhập được bằng nội dung gửi kèm. Bản nháp nhập vào luôn phải được duyệt trước khi xuất bản.
+- **Duyệt trước khi xuất bản.** Luồng là Nháp → Đã duyệt → Xuất bản. `POST /editorial/episodes/:id/approval` với `{ "draftId": "<uuid>" }` duyệt bản nháp hiện hành (cần có cue và mọi cue có bản dịch; gọi lại không đổi bản ghi đầu tiên). `DELETE /editorial/episodes/:id/approval` yêu cầu JSON `{ "draftId": "<uuid>" }` để rút duyệt đúng bản đang mở. Nếu đã có bản mới, API trả `409 REVISION_CONFLICT` và giữ nguyên trạng thái duyệt. Cập nhật API và BFF cùng đợt với CMS, sau đó tải lại các tab biên tập cũ. `POST /editorial/episodes/:id/publish` với `{ "draftId": "<uuid>" }` trả `422 APPROVAL_REQUIRED` nếu bản nháp chưa được duyệt; trường `reviewed` cũ không còn dùng. Lưu nháp mới tạo revision mới nên bắt đầu ở trạng thái chưa duyệt. Bản xuất bản giữ `approvedAt`, `approvedById` của bản nháp nguồn, và người học chỉ đọc được bản xuất bản đã được duyệt. Video anime còn hạn vẫn phát được khi bản công bố thiếu thông tin duyệt. Khi đó danh mục, Puku và sổ tay không trả nội dung phụ đề. Tập anime vẫn cần hồ sơ quyền (`ANIME_TRANSCRIPT_RIGHTS_REQUIRED`, kiểm tra trước bước duyệt khi xuất bản). Đặt `EDITORIAL_FOUR_EYES=true` để buộc người duyệt khác người lưu bản nháp (`403 SELF_APPROVAL_FORBIDDEN`); mặc định tắt. `GET /editorial/episodes/:id/draft` trả thêm `approvedAt` và `approvedById`.
 
 ## Quản lý vai trò
 
@@ -110,17 +113,21 @@ Port từ HackKanji ([ADR 0003](../../docs/adr/0003-gop-hackkanji-va-transcript-
 
 | Route | Mô tả |
 |---|---|
-| `GET /dashboard` | Hôm nay, chuỗi ngày học (hiện tại/kỷ lục), heatmap 91 ngày, tổng số thẻ/đề/từ đã lưu |
+| `GET /dashboard` | Chuỗi hiện tại và kỷ lục tính trên toàn bộ lịch sử đến hôm nay. `activeDays` tính hôm nay và 365 ngày trước đó. Biểu đồ hiển thị 91 ngày gần nhất. |
 | `GET/POST /decks`, `GET/PATCH/DELETE /decks/:id` | Bộ thẻ của tôi (tối đa 100 bộ, 2.000 thẻ/bộ) |
 | `GET /starter-decks`, `POST /starter-decks/:id/import` | 6 bộ thẻ mẫu; nhập lại trả về bộ đã có |
 | `POST /decks/:id/cards`, `PATCH/DELETE /cards/:id` | Thêm/sửa/xóa thẻ `{word, reading, meaning}` |
 | `POST /decks/:id/bookmarks` | Chép các từ đã lưu trong Sổ tay vào bộ, bỏ qua từ đã có |
 | `GET /due`, `GET /decks/:id/due` | Tối đa 100 thẻ đến hạn |
-| `POST /cards/:id/review` | `{rating: AGAIN\|HARD\|GOOD\|EASY}`, lịch SM-2 tính trên server |
+| `POST /cards/:id/review` | `{rating: AGAIN\|HARD\|GOOD\|EASY, reviewId, cardVersion}`, lịch SM-2 tính trên server |
 | `GET /exams`, `GET /exams/:id` | Danh sách đề luyện + thống kê; đề không kèm đáp án |
 | `POST /exams/:id/attempts`, `GET /attempts/:id` | Nộp `{answers, durationSeconds, timedOut}`, server chấm và trả đáp án, giải thích |
 
 Lưu vị trí xem (`PUT /learning/checkpoints/:id`), ôn thẻ và nộp đề đều cộng vào `study_days` của ngày hiện tại. Kiểm tra: `pnpm run test:study` (logic, không cần DB) và `pnpm run test:study-api` (cần PostgreSQL và Redis như `test:api`).
+
+Mỗi lượt ôn dùng một `reviewId` UUID v4 và `cardVersion` bằng `version` của thẻ khi hiển thị. Sửa nội dung hoặc ôn thành công đều tăng phiên bản thẻ. Khi mất phản hồi, gửi lại đúng yêu cầu để lấy trạng thái hiện tại mà không cộng lượt. Server trả 409 khi phiên bản đã cũ hoặc mã lượt đã dùng cho dữ liệu khác. Khi đó, mở lại bộ thẻ để lấy lịch mới.
+
+Khi triển khai `20261213000000_review_idempotency`, tạm ngừng ghi lượt ôn, chạy migration trước rồi cập nhật API và web cùng đợt. Mở lại tính năng sau khi các tiến trình cũ đã dừng. Tab web cũ chỉ gửi `rating` sẽ nhận 400 và cần tải lại. Nếu phải quay lui, tạm ngừng ghi lượt ôn, khôi phục cả hai bản ứng dụng trước và giữ các cột bổ sung để bảo toàn lịch sử. Bản cũ không chống gửi trùng nên cần giữ thao tác ghi tắt đến khi triển khai lại bản sửa.
 
 ## Trợ lý Puku
 
@@ -128,6 +135,8 @@ Puku trả lời các câu hỏi thao tác phổ biến từ hướng dẫn có 
 từ vựng và phụ đề bằng Gemini, đặt `GEMINI_API_KEY` trong môi trường của API.
 `GEMINI_MODEL` mặc định là `gemini-3.5-flash-lite`. Các lượt gọi Gemini yêu cầu
 đăng nhập và dùng Redis để giới hạn số lượt theo tài khoản.
+
+Khi câu hỏi gắn với phụ đề, Puku kiểm tra quyền đọc như trang chi tiết tập. Tập chỉ cho đọc vẫn có thể dùng Puku khi bản phụ đề đã được duyệt và cho phép đọc độc lập. Nếu câu không thuộc bản công bố đang được phép đọc, API trả `404 PUKU_CUE_NOT_FOUND` trước khi trừ hạn mức phút và ngày.
 
 ## Migration và staging
 

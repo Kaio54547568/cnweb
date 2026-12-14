@@ -8,7 +8,7 @@ export function LicensedMediaPlayer({ url, startSeconds, segmentStart, segmentEn
   segmentStart: number;
   segmentEnd: number | null;
   onReady: (controls: PlayerControls, duration: number) => void;
-  onTime: (seconds: number) => void;
+  onTime: (seconds: number, discontinuity?: boolean) => void;
   onPlayingChange: (playing: boolean) => void;
   onError: (message: string) => void;
 }) {
@@ -27,6 +27,8 @@ export function LicensedMediaPlayer({ url, startSeconds, segmentStart, segmentEn
         setRate: (rate) => { player.playbackRate = rate; },
       }, duration());
     }}
+    onSeeking={(event) => onTime(Math.max(0, event.currentTarget.currentTime - segmentStart), true)}
+    onSeeked={(event) => onTime(Math.max(0, event.currentTarget.currentTime - segmentStart), true)}
     onTimeUpdate={(event) => {
       const player = event.currentTarget;
       if (player.currentTime < segmentStart) player.currentTime = segmentStart;
@@ -34,7 +36,7 @@ export function LicensedMediaPlayer({ url, startSeconds, segmentStart, segmentEn
         player.pause();
         if (player.currentTime > segmentEnd) player.currentTime = segmentEnd;
       }
-      onTime(Math.max(0, player.currentTime - segmentStart));
+      onTime(Math.max(0, player.currentTime - segmentStart), player.seeking);
     }}
     onPlaying={() => onPlayingChange(true)}
     onPause={() => onPlayingChange(false)}

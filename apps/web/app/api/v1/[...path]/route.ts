@@ -1,11 +1,13 @@
 import { auth } from '@/auth';
 import { backendFetch } from '@/lib/backend';
 import { clientKey } from '@/lib/login-rate';
+import { fetchPublicCatalog, publicCatalogUrl } from '@/lib/local-catalog';
 
 const uuid = '[a-f\\d]{8}-(?:[a-f\\d]{4}-){3}[a-f\\d]{12}';
 const episode = new RegExp('^/episodes/' + uuid + '$', 'i');
 const seriesMetadata = new RegExp('^/editorial/series/' + uuid + '$', 'i');
-const editorial = new RegExp('^/editorial/episodes/' + uuid + '/(draft|publish|visibility|publication|grouping|speakers)$', 'i');
+const transcriptImport = new RegExp('^/editorial/imports/' + uuid + '(?:/(discover|queue|retry|transcript-rights))?$', 'i');
+const editorial = new RegExp('^/editorial/episodes/' + uuid + '/(draft|publish|approval|visibility|publication|grouping|speakers)$', 'i');
 const seriesDetail = /^\/series\/[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const checkpoint = new RegExp('^/learning/checkpoints/' + uuid + '$', 'i');
 const bookmark = new RegExp('^/learning/bookmarks/(?:cue:' + uuid + ':' + uuid
@@ -53,9 +55,17 @@ function allowed(path: string, method: string): boolean {
   if (['/editorial/episodes', '/editorial/channels', '/editorial/series'].includes(path)) {
     return method === 'GET' || method === 'POST';
   }
+  if (path === '/editorial/imports') return method === 'POST';
+  const importMatch = transcriptImport.exec(path);
+  if (importMatch) {
+    const step = importMatch[1];
+    if (!step) return method === 'GET';
+    return step === 'transcript-rights' ? method === 'PUT' : method === 'POST';
+  }
   const action = editorial.exec(path)?.[1];
   if (action === 'draft') return method === 'GET' || method === 'PUT';
   if (action === 'publish') return method === 'POST';
+  if (action === 'approval') return method === 'POST' || method === 'DELETE';
   if (action === 'visibility') return method === 'PUT';
   if (action === 'publication') return method === 'DELETE';
   if (action === 'grouping') return method === 'PUT';
@@ -108,7 +118,7 @@ async function proxy(request: Request, context: { params: Promise<{ path: string
     if (!process.env.AUTH_URL || request.headers.get('origin') !== new URL(process.env.AUTH_URL).origin) {
       return problem(403, 'FORBIDDEN_ORIGIN', 'Request must come from the application origin');
     }
-    if (method !== 'DELETE') {
+    if (method !== 'DELETE' || editorial.exec(pathname)?.[1] === 'approval') {
       if (request.headers.get('content-type')?.split(';')[0].trim().toLowerCase() !== 'application/json') {
         return problem(415, 'JSON_REQUIRED', 'Use application/json');
       }
@@ -118,7 +128,13 @@ async function proxy(request: Request, context: { params: Promise<{ path: string
   }
   const publicRoute = jlpt || ['/episodes', '/episodes/filters', '/series', '/preview', '/preview/player.js'].includes(pathname) ||
     seriesDetail.test(pathname);
-  const accountId = publicRoute ? undefined : (await auth())?.accountId;
+  const preview = publicCatalogUrl(method, pathname, new URL(request.url).search);
+  const accountId = publicRoute && !preview ? undefined : (await auth())?.accountId;
+  // Only the signed session identifies the actor. A stale tab may veto, never select, the account.
+  const expectedAccount = request.headers.get('x-expected-account');
+  if (write && expectedAccount !== null && expectedAccount !== accountId) {
+    return problem(409, 'ACCOUNT_CHANGED', 'The signed-in account has changed');
+  }
   if (!accountId && (pathname.startsWith('/editorial/') || pathname.startsWith('/learning/') ||
       pathname.startsWith('/study/') || pathname === '/identity/me')) {
     return problem(401, 'UNAUTHENTICATED', 'Authentication required');
@@ -146,7 +162,8 @@ async function proxy(request: Request, context: { params: Promise<{ path: string
     ? search : '';
   try {
     const guestKey = pathname === '/dictionary' && !accountId ? clientKey(request.headers) : undefined;
-    let upstream = await backendFetch(pathname + query, {
+    const previewGuest = preview && !accountId;
+    let upstream = previewGuest ? await fetchPublicCatalog(preview) : await backendFetch(pathname + query, {
       method, body, accountId, guestKey, timeoutMs: pathname === '/puku' ? 25_000 : undefined,
       redirect: jlpt ? 'manual' : undefined,
     });
@@ -169,7 +186,7 @@ async function proxy(request: Request, context: { params: Promise<{ path: string
       headers.set('Location', location.href);
       return new Response(null, { status: 307, headers });
     }
-    if (cachePublicCatalog && upstream.status === 200) {
+    if (!preview && cachePublicCatalog && upstream.status === 200) {
       headers.set('Cache-Control', 'public, max-age=30, stale-while-revalidate=120');
       headers.set('Vercel-CDN-Cache-Control', 'public, s-maxage=60, stale-while-revalidate=300');
     }

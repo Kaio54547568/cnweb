@@ -189,10 +189,9 @@ export function episodeInput(body: unknown) {
     episodeNumber: positive(episodeNumber, 2147483647), durationMs: positive(durationMs, 86400000) };
 }
 
-export function publicationInput(body: unknown): string {
-  const { draftId, reviewed } = record(body);
-  if (!isUuid(draftId) || reviewed !== true) {
-    throw new ApiProblem(400, 'REVIEW_REQUIRED', 'Supply draftId and confirm reviewed=true');
-  }
+/** Body of both the approval and the publication request: the draft the editor looked at. */
+export function draftReferenceInput(body: unknown): string {
+  const { draftId } = record(body);
+  if (!isUuid(draftId)) throw new ApiProblem(400, 'INVALID_DRAFT', 'Supply the draftId of the current draft');
   return draftId.toLowerCase();
 }

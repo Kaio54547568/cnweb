@@ -4,7 +4,8 @@ import {
 } from '@nestjs/common';
 import { ApiTags } from '@nestjs/swagger';
 import { AnimeNarrative, EpisodeVisibility, JlptLevel, Prisma } from '@prisma/client';
-import { animeVerifiedAt, listedEpisodes, readableEpisodes, transcriptEpisodes } from './access';
+import { approvedPublication, approvedRevision, demoEpisodes, demoMode, episodeReadAccess, listedEpisodes,
+  readableEpisodes, transcriptEpisodes } from './access';
 import { Database, DatabaseModule } from '../database';
 import { ApiProblem } from '../http';
 import { Identity, IdentityModule } from '../identity/identity';
@@ -19,19 +20,14 @@ const seriesOrder = [
   { seasonNumber: 'asc' },
   { episodeNumber: { sort: 'asc', nulls: 'last' } }, { title: 'asc' }, { id: 'asc' },
 ] satisfies Prisma.EpisodeOrderByWithRelationInput[];
-const demoMode = () => process.env.CNWEB_SUBTITLED_DEMO === '1';
-const demoEpisodes = (): Prisma.EpisodeWhereInput => ({
-  AND: [animeVerifiedAt(), { published: { is: { lines: { some: { text: { not: '' } } } } } }],
-});
-const playableSeriesEpisodes = () => demoMode() ? demoEpisodes() : readableEpisodes(true);
-const catalogSeriesEpisodes = () => demoMode() ? demoEpisodes() : listedEpisodes();
+const playableSeriesEpisodes = (now = new Date()) => demoMode() ? demoEpisodes(now) : readableEpisodes(true, now);
 const availabilityPriority = ['VIDEO_PLAYABLE', 'VIDEO_EXTERNAL_ONLY', 'VIDEO_PENDING_VERIFICATION', 'VIDEO_UNAVAILABLE'] as const;
-const seriesSelect = {
+const seriesSelect = (playable: Prisma.EpisodeWhereInput) => ({
   id: true, slug: true, title: true, description: true, language: true, level: true, genre: true,
   titleRomaji: true, titleEn: true, animeNarrative: true, animeJlpt: true, youtubePlaylistId: true,
   channel: { select: { id: true, name: true } },
-  _count: { select: { episodes: { where: demoMode() ? demoEpisodes() : readableEpisodes(true) } } },
-} satisfies Prisma.SeriesSelect;
+  _count: { select: { episodes: { where: playable } } },
+} satisfies Prisma.SeriesSelect);
 
 @Injectable()
 class Catalog {
@@ -48,17 +44,18 @@ class Catalog {
   }
 
   async series() {
-    const playable = playableSeriesEpisodes();
+    const now = new Date();
+    const playable = playableSeriesEpisodes(now);
     const rows = await this.db.series.findMany({
       where: { OR: [{ episodes: { some: playable } }, { youtubePlaylistId: { not: null } }] },
       orderBy: [{ title: 'asc' }, { slug: 'asc' }], take: 100,
-      select: { ...seriesSelect,
+      select: { ...seriesSelect(playable),
         episodes: { where: playable, take: 1, orderBy: seriesOrder,
           select: { youtubeId: true, animeEvidence: true, animeStatus: true, animeVerifiedUntil: true, animeExpiresAt: true } } },
     });
     return rows.map(({ _count, episodes, ...series }) => {
       const featured = episodes[0];
-      const availability = featured ? videoStatus(featured) : undefined;
+      const availability = featured ? videoStatus(featured, now) : undefined;
       return {
         ...series, episodeCount: _count.episodes, availability,
         sourceUrl: officialChannelUrl(featured?.animeEvidence) ?? null,
@@ -68,16 +65,20 @@ class Catalog {
   }
 
   async seriesDetail(slug: string) {
+    const now = new Date();
+    const playable = playableSeriesEpisodes(now);
+    // The detail list also includes transcript-only episodes. Count only playable ones.
+    const listed = demoMode() ? playable : listedEpisodes(now);
     const found = /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug) && slug.length <= 120
       ? await this.db.series.findFirst({
-        where: { slug, OR: [{ episodes: { some: catalogSeriesEpisodes() } }, { youtubePlaylistId: { not: null } }] },
-        select: { ...seriesSelect,
-          episodes: { where: catalogSeriesEpisodes(), take: seriesEpisodeLimit, orderBy: seriesOrder,
+        where: { slug, OR: [{ episodes: { some: listed } }, { youtubePlaylistId: { not: null } }] },
+        select: { ...seriesSelect(playable),
+          episodes: { where: listed, take: seriesEpisodeLimit, orderBy: seriesOrder,
             select: episodeCardSelect } },
       }) : null;
     if (!found) throw new NotFoundException();
     const { _count, episodes, ...series } = found;
-    const cards = episodes.map(episodeMeta);
+    const cards = episodes.map((episode) => episodeMeta(episode, now));
     return { ...series, episodeCount: _count.episodes,
       availability: availabilityPriority.find((status) => cards.some((card) => card.videoStatus === status)),
       sourceUrl: officialChannelUrl(episodes[0]?.animeEvidence),
@@ -145,7 +146,7 @@ class Catalog {
       : learning === 'FURIGANA' ? { tokens: { not: Prisma.AnyNull } } : { text: { not: '' } };
     const filters: Prisma.EpisodeWhereInput[] = [
           ...(demoMode() ? [demoEpisodes()] : []),
-          ...(learning ? [{ published: { is: { lines: { some: subtitleLines } } } }] : []),
+          ...(learning ? [{ published: { is: { ...approvedRevision, lines: { some: subtitleLines } } } }] : []),
           ...(learning === 'SYNC' ? [readableEpisodes(true)] : []),
           ...(contentKind === 'ANIME' ? [{ series: { is: { animeNarrative: { not: null },
             OR: [{ genre: null }, { genre: { notIn: [...nativeKinds], mode: Prisma.QueryMode.insensitive } }] } } }] : []),
@@ -180,8 +181,8 @@ class Catalog {
     const orderBy = typeof series === 'string' ? seriesOrder :
       [{ title: 'asc' }, { id: 'asc' }] satisfies Prisma.EpisodeOrderByWithRelationInput[];
     const groups: Prisma.EpisodeWhereInput[] = [
-      { AND: [first, { publishedId: { not: null } }] },
-      { AND: [first, { publishedId: null }] },
+      { AND: [first, approvedPublication] },
+      { AND: [first, { OR: [{ publishedId: null }, { published: { is: { approvedAt: null } } }] }] },
     ];
     if (includeStatus === '1') {
       const publishedExternal = transcriptEpisodes(true);
@@ -199,7 +200,7 @@ class Catalog {
       if (rows.length > pageSize) break;
       offset = pageRows.length || !offset ? 0 : Math.max(0, offset - await this.db.episode.count({ where }));
     }
-    const episodes = rows.slice(0, pageSize).map(episodeMeta);
+    const episodes = rows.slice(0, pageSize).map((episode) => episodeMeta(episode));
     return { episodes, page: pageNumber, hasMore: rows.length > pageSize };
   }
 
@@ -208,14 +209,13 @@ class Catalog {
     const [, episode] = await Promise.all([
       authorization !== undefined ? this.identity.requireActor(authorization) : Promise.resolve(undefined),
       this.db.episode.findFirst({
-        where: { id, AND: demoMode() ? [demoEpisodes()] : undefined,
-          OR: [readableEpisodes(authorization !== undefined), transcriptEpisodes(authorization !== undefined)] },
-        select: { ...episodeCardSelect, published: { select: { id: true, independentRead: true } } },
+        where: { id, ...episodeReadAccess(authorization !== undefined) },
+        select: episodeCardSelect,
       }),
     ]);
     if (!episode) {
       if (authorization === undefined && await this.db.episode.count({
-        where: { id, OR: [readableEpisodes(true), transcriptEpisodes(true)], visibility: EpisodeVisibility.MEMBER },
+        where: { id, ...episodeReadAccess(true), visibility: EpisodeVisibility.MEMBER },
       })) throw new UnauthorizedException();
       throw new NotFoundException();
     }

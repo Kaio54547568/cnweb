@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import { signIn, signOut, useSession } from "next-auth/react";
 import { GlassToaster, toast } from "@/components/liquid-glass/glass-toast";
@@ -42,6 +42,21 @@ function pushScreen(screen: ScreenId, episodeId?: string) {
 }
 
 export default function App({ wireframes }: { wireframes: boolean }) {
+  const auth = useSession();
+  const [episodeId, setEpisodeId] = useState<string>();
+  // Only the public navigation target survives a switch. Remount all private state and
+  // outstanding callbacks together, including the player, notebook and review queue.
+  return <AccountApp key={auth.data?.accountId ?? "guest"} wireframes={wireframes}
+    auth={auth} episodeId={episodeId} onEpisodeChange={setEpisodeId} />;
+}
+
+function AccountApp({ wireframes, auth, episodeId, onEpisodeChange }: {
+  wireframes: boolean;
+  auth: ReturnType<typeof useSession>;
+  episodeId?: string;
+  onEpisodeChange: (id?: string) => void;
+}) {
+  const [entryEpisodeId] = useState(episodeId);
   const [pukuOpen, setPukuOpen] = useState(false);
   const [pukuTarget, setPukuTarget] = useState<PukuTarget | null>(null);
   const openPuku = useCallback((target: PukuTarget) => {
@@ -169,7 +184,7 @@ export default function App({ wireframes }: { wireframes: boolean }) {
   };
 
   /* ------------------------------ Phiên đăng nhập ------------------------------ */
-  const { data: session, status } = useSession();
+  const { data: session, status } = auth;
   const accountId = session?.accountId;
   const isLoggedIn = status === "authenticated" && Boolean(accountId);
   const authStatus: AppState["authStatus"] =
@@ -219,12 +234,16 @@ export default function App({ wireframes }: { wireframes: boolean }) {
   }, []);
 
   useEffect(() => {
+    onEpisodeChange(screen === "Watch" ? watch?.episode.id : undefined);
+  }, [onEpisodeChange, screen, watch]);
+
+  useEffect(() => {
     // Restore directly: calling navigate/openEpisode here would create a new history entry.
-    const restore = () => {
+    const restore = (initialEpisodeId?: string) => {
       pendingRoute.current?.abort();
       const { searchParams, hash, pathname } = new URL(window.location.href);
       if (pathname !== "/" || hash === "#/wireframes") return;
-      const episodeId = searchParams.get("episode");
+      const episodeId = initialEpisodeId ?? searchParams.get("episode");
       const seriesSlug = searchParams.get("series");
       setSeriesFilter(null);
       if (episodeId && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(episodeId)) {
@@ -246,13 +265,14 @@ export default function App({ wireframes }: { wireframes: boolean }) {
         if (route) setScreen(route);
       }
     };
-    restore();
-    window.addEventListener("popstate", restore);
+    const onPopState = () => restore();
+    restore(entryEpisodeId);
+    window.addEventListener("popstate", onPopState);
     return () => {
-      window.removeEventListener("popstate", restore);
+      window.removeEventListener("popstate", onPopState);
       pendingRoute.current?.abort();
     };
-  }, [fail]);
+  }, [entryEpisodeId, fail]);
 
   /* ------------------------------ Hồ sơ, Sổ tay ------------------------------ */
   const [profile, setProfile] = useState<ApiMe | null>(null);
@@ -262,37 +282,44 @@ export default function App({ wireframes }: { wireframes: boolean }) {
   const savedRef = useRef(savedKeys);
   savedRef.current = savedKeys;
   const pending = useRef(new Set<string>());
+  const requests = useRef<AbortController | null>(null);
 
-  const checkpointAccount = useRef(accountId);
-  checkpointAccount.current = accountId;
+  // Layout cleanup precedes WatchScreen's passive unmount save on an account switch.
+  useLayoutEffect(() => {
+    const controller = new AbortController();
+    requests.current = controller;
+    return () => controller.abort();
+  }, []);
+
+  const saveCheckpoint = useCallback(async (episodeId: string, positionMs: number) => {
+    if (!accountId || requests.current?.signal.aborted) return;
+    await endpoints.saveCheckpoint(episodeId, positionMs, accountId);
+  }, [accountId]);
+
   const checkpointRequest = useRef(0);
   const refreshCheckpoints = useCallback(() => {
-    if (!accountId || checkpointAccount.current !== accountId) return;
+    const signal = requests.current?.signal;
+    if (!accountId || signal?.aborted) return;
     const request = ++checkpointRequest.current;
     endpoints
-      .checkpoints()
+      .checkpoints(signal)
       .then(({ items }) => {
-        if (checkpointAccount.current === accountId && request === checkpointRequest.current) setCheckpoints(items);
+        if (!signal?.aborted && request === checkpointRequest.current) setCheckpoints(items);
       })
       .catch(() => undefined);
   }, [accountId]);
 
   const refreshSummary = useCallback(() => {
-    if (!accountId) return;
+    const signal = requests.current?.signal;
+    if (!accountId || signal?.aborted) return;
     endpoints
-      .bookmarkSummary()
+      .bookmarkSummary(signal)
       .then(setSummary)
       .catch(() => undefined);
   }, [accountId]);
 
   useEffect(() => {
-    if (!accountId) {
-      setSummary(null);
-      setProfile(null);
-      setCheckpoints([]);
-      setSavedKeys(new Set());
-      return;
-    }
+    if (!accountId) return;
     const controller = new AbortController();
     endpoints
       .me(controller.signal)
@@ -329,7 +356,7 @@ export default function App({ wireframes }: { wireframes: boolean }) {
   /** Lưu / bỏ lưu tức thì (lạc quan); hoàn lại khi API lỗi. */
   const toggleBookmark = useCallback(
     async (key: string, body: ApiBookmarkBody, label: string) => {
-      if (!isLoggedIn) {
+      if (!isLoggedIn || !accountId) {
         notify("Đăng nhập bằng Google để lưu vào Sổ tay.", "error");
         return;
       }
@@ -338,18 +365,20 @@ export default function App({ wireframes }: { wireframes: boolean }) {
       const wasSaved = savedRef.current.has(key);
       markSaved(key, !wasSaved);
       try {
-        if (wasSaved) await endpoints.removeBookmark(key);
-        else await endpoints.saveBookmark(body);
+        if (wasSaved) await endpoints.removeBookmark(key, accountId);
+        else await endpoints.saveBookmark(body, accountId);
+        if (requests.current?.signal.aborted) return;
         refreshSummary();
         notify(wasSaved ? `Đã bỏ lưu ${label} khỏi Sổ tay` : `Đã lưu ${label} vào Sổ tay`);
       } catch (error) {
+        if (requests.current?.signal.aborted) return;
         markSaved(key, wasSaved);
         fail(error);
       } finally {
         pending.current.delete(key);
       }
     },
-    [fail, isLoggedIn, markSaved, notify, refreshSummary],
+    [accountId, fail, isLoggedIn, markSaved, notify, refreshSummary],
   );
 
   const toggleWord = useCallback(
@@ -408,6 +437,7 @@ export default function App({ wireframes }: { wireframes: boolean }) {
       previousScreen,
       navigate,
       authStatus,
+      accountId,
       isLoggedIn,
       userName,
       profile,
@@ -430,6 +460,7 @@ export default function App({ wireframes }: { wireframes: boolean }) {
       toggleWord,
       toggleCue,
       checkpoints,
+      saveCheckpoint,
       refreshCheckpoints,
       summary,
       refreshSummary,
@@ -443,9 +474,9 @@ export default function App({ wireframes }: { wireframes: boolean }) {
       fail,
     }),
     [
-      screen, previousScreen, navigate, authStatus, isLoggedIn, userName, profile, login, logout, updateProfile, deleteAccount,
+      screen, previousScreen, navigate, authStatus, accountId, isLoggedIn, userName, profile, login, logout, updateProfile, deleteAccount,
       watch, openEpisode, openPuku, searchQuery, levelFilter, seriesFilter, savedKeys, mergeSavedKeys, markSaved,
-      toggleWord, toggleCue, checkpoints, refreshCheckpoints, summary, refreshSummary, theme, toggleTheme, setThemeExplicit,
+      toggleWord, toggleCue, checkpoints, saveCheckpoint, refreshCheckpoints, summary, refreshSummary, theme, toggleTheme, setThemeExplicit,
       siteSettings, updateSiteSettings, openSettings, notify, fail,
     ],
   );
@@ -467,7 +498,6 @@ export default function App({ wireframes }: { wireframes: boolean }) {
       <ScreenViewport screen={screen} state={state} />
       {screen !== "Auth" && siteSettings.showPuku && !tourOpen && (
         <PukuChat
-          key={accountId ?? "guest"}
           open={pukuOpen}
           target={pukuTarget}
           signedIn={isLoggedIn}

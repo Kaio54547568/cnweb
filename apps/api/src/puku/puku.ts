@@ -1,6 +1,6 @@
 import { Body, Controller, Headers, HttpCode, Injectable, Module, Post } from '@nestjs/common';
 import type { PukuContext, PukuReply, PukuRequest, PukuTurn } from '../../../../packages/shared/puku';
-import { readableEpisodes } from '../catalog/access';
+import { approvedRevision, episodeReadAccess } from '../catalog/access';
 import { Database, DatabaseModule } from '../database';
 import { Dictionary, DictionaryModule } from '../dictionary/dictionary';
 import { ApiProblem } from '../http';
@@ -82,14 +82,12 @@ export class Puku {
     const actor = await this.identity.requireActor(authorization);
     const key = process.env.GEMINI_API_KEY?.trim();
     if (!key) throw new ApiProblem(503, 'PUKU_NOT_CONFIGURED', 'Gemini is not configured');
-    await this.rateLimit.check('puku-minute', actor.id, 6, 60, false);
-    await this.rateLimit.check('puku-day', actor.id, 30, 86400, false);
 
     let subtitle: { text: string; translationVi: string } | undefined;
     if (context?.episodeId && context.cueId) {
       const episode = await this.db.episode.findFirst({
-        where: { id: context.episodeId, ...readableEpisodes(true) },
-        select: { published: { select: { lines: {
+        where: { id: context.episodeId, ...episodeReadAccess(true) },
+        select: { published: { where: approvedRevision, select: { lines: {
           where: { cueId: context.cueId }, take: 1, select: { text: true, translationVi: true },
         } } } },
       });
@@ -97,6 +95,8 @@ export class Puku {
       if (!subtitle) throw new ApiProblem(404, 'PUKU_CUE_NOT_FOUND', 'Subtitle is not available');
     }
 
+    await this.rateLimit.check('puku-minute', actor.id, 6, 60, false);
+    await this.rateLimit.check('puku-day', actor.id, 30, 86400, false);
     const term = context?.term ?? question.match(/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}ー]{1,40}/u)?.[0];
     const lookup = term ? await this.dictionary.lookup(term, undefined) : undefined;
     const reference = JSON.stringify({

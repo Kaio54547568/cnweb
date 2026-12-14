@@ -1,9 +1,10 @@
 const assert = require('node:assert/strict');
 const { spawn } = require('node:child_process');
-const { createHmac, randomBytes } = require('node:crypto');
+const { createHmac, randomBytes, randomUUID } = require('node:crypto');
 const { setTimeout: delay } = require('node:timers/promises');
 const test = require('node:test');
 const { PrismaClient } = require('@prisma/client');
+const { addDays } = require('../dist/study/activity');
 
 const key = randomBytes(32).toString('hex');
 const port = process.env.STUDY_TEST_PORT ?? '3303';
@@ -18,7 +19,7 @@ function bearer(sub) {
   return 'Bearer ' + encoded + '.' + signature;
 }
 
-test('study API: decks, SM-2 reviews, practice exams and dashboard', async () => {
+test('study API: decks, SM-2 reviews, practice exams and dashboard', async (t) => {
   assert.ok(process.env.DATABASE_URL && process.env.REDIS_URL, 'Use a test PostgreSQL and Redis');
   const db = new PrismaClient();
   const tag = randomBytes(4).toString('hex');
@@ -72,12 +73,17 @@ test('study API: decks, SM-2 reviews, practice exams and dashboard', async () =>
     assert.deepEqual(card.intervals, { AGAIN: 0, HARD: 1, GOOD: 1, EASY: 4 });
     assert.equal((await call('/study/decks/' + deck.id + '/cards', 'POST', { word: '勉強' })).status, 400);
     assert.equal((await call('/study/decks/' + deck.id, 'GET', undefined, other.id)).status, 404);
-    assert.equal((await call('/study/cards/' + card.id + '/review', 'POST', { rating: 'GOOD' }, other.id)).status, 404);
+    const reviewPath = '/study/cards/' + card.id + '/review';
+    const first = { rating: 'GOOD', reviewId: randomUUID(), cardVersion: card.version };
+    assert.equal(card.version, 0);
+    assert.equal((await call(reviewPath, 'POST', first, other.id)).status, 404);
     const renamed = await json(await call('/study/decks/' + deck.id, 'PATCH', { name: 'Renamed ' + tag }), 200);
     assert.equal(renamed.name, 'Renamed ' + tag);
     const edited = await json(await call('/study/cards/' + card.id, 'PATCH',
       { word: '勉強', reading: 'べんきょう', meaning: 'việc học' }), 200);
     assert.equal(edited.meaning, 'việc học');
+    assert.equal(edited.version, 1);
+    assert.equal((await json(await call(reviewPath, 'POST', first), 409)).error.code, 'STALE_CARD');
 
     // Saved notebook words become cards once.
     const entryId = 'jmdict:9' + String(Date.now()).slice(-9);
@@ -93,10 +99,26 @@ test('study API: decks, SM-2 reviews, practice exams and dashboard', async () =>
     // Reviews follow SM-2 and leave the card out of the due list.
     const due = await json(await call('/study/decks/' + deck.id + '/due'), 200);
     assert.equal(due.total, 2);
-    assert.equal((await call('/study/cards/' + card.id + '/review', 'POST', { rating: 'MAYBE' })).status, 400);
-    const reviewed = await json(await call('/study/cards/' + card.id + '/review', 'POST', { rating: 'GOOD' }), 200);
+    const request = { ...first, cardVersion: due.cards.find((item) => item.id === card.id).version };
+    for (const invalid of [{ rating: 'GOOD' }, { ...request, rating: 'MAYBE' }, { ...request, reviewId: 'x' },
+      { ...request, cardVersion: -1 }, { ...request, cardVersion: 0.5 }, { ...request, cardVersion: '1' }]) {
+      assert.equal((await call(reviewPath, 'POST', invalid)).status, 400);
+    }
+    const [reviewed, retry] = await Promise.all([request, request].map(async (body) =>
+      json(await call(reviewPath, 'POST', body), 200)));
+    assert.deepEqual(retry, reviewed);
+    assert.deepEqual(await json(await call(reviewPath, 'POST', request), 200), reviewed);
+    assert.equal(reviewed.version, edited.version + 1);
     assert.equal(reviewed.intervalDays, 1);
     assert.equal(reviewed.repetitions, 1);
+    for (const body of [{ ...request, rating: 'EASY' }, { ...request, cardVersion: reviewed.version }]) {
+      assert.equal((await json(await call(reviewPath, 'POST', body), 409)).error.code, 'REVIEW_ID_CONFLICT');
+    }
+    const otherPath = '/study/cards/' + detail.cards[1].id + '/review';
+    assert.equal((await json(await call(otherPath, 'POST', request), 409)).error.code, 'REVIEW_ID_CONFLICT');
+    assert.equal((await json(await call(reviewPath, 'POST', { ...request, reviewId: randomUUID() }), 409)).error.code,
+      'STALE_CARD');
+    assert.equal(await db.reviewLog.count({ where: { accountId: account.id } }), 1);
     assert.equal((await json(await call('/study/decks/' + deck.id + '/due'), 200)).total, 1);
     const listing = await json(await call('/study/decks'), 200);
     assert.equal(listing.stats.reviews, 1);
@@ -132,6 +154,38 @@ test('study API: decks, SM-2 reviews, practice exams and dashboard', async () =>
     assert.equal(dashboard.totals.exams, 1);
     assert.equal(dashboard.totals.savedWords, 1);
 
+    await t.test('streaks include all history, with separate yearly and heatmap windows', async () => {
+      const today = dashboard.today.day;
+      const day = (offset) => new Date(addDays(today, offset) + 'T00:00:00Z');
+      const activity = (offset) => ({ accountId: account.id, day: day(offset), watch: 1 });
+      await db.studyDay.createMany({ data: [
+        ...Array.from({ length: 399 }, (_, i) => activity(-i - 1)),
+        activity(1),
+      ] });
+      const full = await json(await call('/study/dashboard'), 200);
+      assert.deepEqual(full.streak, { current: 400, longest: 400, activeDays: 366 });
+      assert.equal(full.heatmap.length, 91);
+      assert.equal(full.heatmapFrom, addDays(today, -90));
+      assert.equal(full.heatmap.at(-1).day, today);
+      assert.deepEqual(full.today, dashboard.today);
+
+      // An older record remains the longest even after a break in recent activity.
+      await db.studyDay.update({ where: { accountId_day: { accountId: account.id, day: day(-2) } },
+        data: { watch: 0 } });
+      const broken = await json(await call('/study/dashboard'), 200);
+      assert.deepEqual(broken.streak, { current: 2, longest: 397, activeDays: 365 });
+    });
+
+    // Two tabs submit distinct actions based on the same version. Only one can advance it.
+    const race = await Promise.all([randomUUID(), randomUUID()].map((reviewId) =>
+      call(reviewPath, 'POST', { ...request, reviewId, cardVersion: reviewed.version })));
+    assert.deepEqual(race.map((r) => r.status).sort(), [200, 409]);
+    const next = await race.find((r) => r.ok).json();
+    assert.equal(next.intervalDays, 6);
+    assert.deepEqual(await json(await call(reviewPath, 'POST', request), 200), next);
+    assert.equal((await json(await call('/study/dashboard'), 200)).today.reviews, 2);
+    assert.equal(await db.reviewLog.count({ where: { accountId: account.id } }), 2);
+
     // Aggregate thresholds must match the per-card view, including an empty deck and a second account.
     const spare = await json(await call('/study/decks', 'POST', { name: 'Empty' }), 201);
     await db.reviewCard.createMany({ data: [[2, 21], [3, 20], [3, 21]].map(([repetitions, intervalDays]) => ({
@@ -141,10 +195,10 @@ test('study API: decks, SM-2 reviews, practice exams and dashboard', async () =>
     const grouped = await json(await call('/study/decks'), 200);
     assert.equal(grouped.decks.find((item) => item.id === spare.id).cardCount, 0);
     assert.equal(grouped.decks.find((item) => item.id === deck.id).cardCount, 5);
-    assert.equal(grouped.stats.learning, listing.stats.cards);
-    assert.equal(grouped.stats.reviewing, 2);
+    assert.equal(grouped.stats.learning, listing.stats.cards - 1);
+    assert.equal(grouped.stats.reviewing, 3);
     assert.equal(grouped.stats.mastered, 1);
-    assert.equal(grouped.stats.accuracy, 50);
+    assert.equal(grouped.stats.accuracy, 67);
     assert.deepEqual((await json(await call('/study/decks', 'GET', undefined, other.id), 200)).stats, empty.stats);
 
     // Weight every attempt equally, regardless of question count.

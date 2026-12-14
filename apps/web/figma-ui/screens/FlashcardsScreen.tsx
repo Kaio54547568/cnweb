@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { GlassButton } from "@/components/liquid-glass";
 import {
   ArrowRight, BookOpen, Brain, CheckCircle2, Clock3, Layers3, Pencil, Plus, RotateCw, Target, Trash2, Volume2,
@@ -6,7 +6,7 @@ import {
 import { Button, EmptyState, IconButton, ProgressBar, SearchField } from "../components/DesignSystem";
 import { EditorialIllustration, HankoStamp } from "../components/kotoba-visuals";
 import type { AppState } from "../components/appState";
-import { ApiCard, ApiCardInput, ApiDeck, ApiRating, ApiStarterDeck, endpoints } from "../lib/api";
+import { ApiCard, ApiCardInput, ApiDeck, ApiError, ApiRating, ApiStarterDeck, endpoints } from "../lib/api";
 import { useAsync } from "../lib/hooks";
 import { ErrorState, GridSkeleton, LoginPrompt } from "./common";
 import {
@@ -697,7 +697,9 @@ const ReviewSession: React.FC<{ cards: ApiCard[]; state: AppState; wrapper: stri
   wrapper,
   onClose,
 }) => {
-  const [queue] = useState(cards);
+  // Retrying after a lost response must reuse the same ID and the version originally shown.
+  const [queue] = useState(() => cards.map((card) => ({ ...card, reviewId: crypto.randomUUID() })));
+  const sending = useRef(false);
   const [index, setIndex] = useState(0);
   const [flipped, setFlipped] = useState(false);
   const [exitDir, setExitDir] = useState<"left" | "right" | null>(null);
@@ -706,13 +708,14 @@ const ReviewSession: React.FC<{ cards: ApiCard[]; state: AppState; wrapper: stri
 
   const rate = useCallback(
     async (rating: ApiRating) => {
-      if (!flipped || !card || busy) return;
+      if (!flipped || !card || busy || sending.current) return;
+      sending.current = true;
       setBusy(true);
       const dir: "left" | "right" = rating === "AGAIN" || rating === "HARD" ? "left" : "right";
       setExitDir(dir);
       try {
         await Promise.all([
-          endpoints.review(card.id, rating),
+          endpoints.review(card, rating, card.reviewId),
           new Promise<void>((resolve) => window.setTimeout(resolve, 210)),
         ]);
         setFlipped(false);
@@ -720,12 +723,14 @@ const ReviewSession: React.FC<{ cards: ApiCard[]; state: AppState; wrapper: stri
         setIndex((i) => i + 1);
       } catch (error) {
         setExitDir(null);
+        if (error instanceof ApiError && error.status === 409) onClose();
         state.fail(error);
       } finally {
+        sending.current = false;
         setBusy(false);
       }
     },
-    [busy, card, flipped, state],
+    [busy, card, flipped, state, onClose],
   );
 
   useEffect(() => {

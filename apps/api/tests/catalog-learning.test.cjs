@@ -7,6 +7,7 @@ const { PrismaClient } = require('@prisma/client');
 const { Editorial } = require('../dist/subtitles/editorial');
 const { expireAnime } = require('../dist/anime-catalog');
 const { episodeMeta } = require('../dist/catalog/views');
+const { Puku } = require('../dist/puku/puku');
 
 test('verified licensed media can play before subtitle publication', () => {
   const url = 'https://upload.wikimedia.org/wikipedia/commons/0/00/test.webm';
@@ -41,7 +42,7 @@ async function seedEpisode(db, data, withSubtitles = true) {
   const episode = await db.episode.create({ data: { youtubeId: randomBytes(8).toString('base64url').slice(0, 11), ...data } });
   if (!withSubtitles) return episode;
   const revision = await db.subtitleRevision.create({
-    data: { episodeId: episode.id, requestId: randomUUID(), nlpStatus: 'READY' },
+    data: { episodeId: episode.id, requestId: randomUUID(), nlpStatus: 'READY', approvedAt: new Date() },
   });
   const cueId = randomUUID();
   await db.subtitleCue.create({ data: { episodeId: episode.id, id: cueId } });
@@ -52,7 +53,7 @@ async function seedEpisode(db, data, withSubtitles = true) {
   return db.episode.update({ where: { id: episode.id }, data: { publishedId: revision.id, draftId: revision.id } });
 }
 
-test('catalog and learning expose card metadata', async () => {
+test('catalog and learning expose card metadata', async (t) => {
   assert.ok(process.env.DATABASE_URL && process.env.REDIS_URL, 'Use a test PostgreSQL and Redis');
   const db = new PrismaClient();
   const tag = randomBytes(4).toString('hex');
@@ -285,8 +286,30 @@ test('catalog and learning expose card metadata', async () => {
     }
     const animeDetail = await (await request('/series/' + anime.slug)).json();
     assert.deepEqual(animeDetail.episodes.map((item) => item.id), animeEpisodeIds);
+    await t.test('series counts use the request time for both expiry and verification', async () => {
+      const counts = async (expected) => {
+        const list = await (await request('/series')).json();
+        const detail = await (await request('/series/' + anime.slug)).json();
+        assert.equal(list.find((item) => item.slug === anime.slug).episodeCount, expected);
+        assert.equal(detail.episodeCount, expected);
+        assert.equal(detail.episodes.filter((item) => item.videoStatus === 'VIDEO_PLAYABLE').length, expected);
+      };
+      const where = { id: animeSecondSeason.id };
+      await counts(2);
+      // The cutoff is after API startup but before the next request. No sleeps or restarts.
+      const cutoff = new Date();
+      try {
+        await db.episode.update({ where, data: { animeExpiresAt: cutoff } });
+        await counts(1);
+        await db.episode.update({ where, data: { animeExpiresAt: null, animeVerifiedUntil: cutoff } });
+        await counts(1);
+      } finally {
+        await db.episode.update({ where, data: { animeExpiresAt: null, animeVerifiedUntil: future } });
+      }
+      await counts(2);
+    });
     const editorial = new Editorial(db);
-    const publication = { draftId: unverified.draftId, reviewed: true };
+    const publication = { draftId: unverified.draftId };
     await assert.rejects(editorial.publish(unverified.id, publication, randomUUID(), account.id),
       { code: 'ANIME_TRANSCRIPT_RIGHTS_REQUIRED' });
     await db.episode.update({ where: { id: unverified.id }, data: {
@@ -364,12 +387,81 @@ test('catalog and learning expose card metadata', async () => {
     const textDraft = await editorial.replaceDraft(blocked.id, textInput, randomUUID(), null, source);
     await assert.rejects(editorial.replaceDraft(blocked.id, textInput, randomUUID(), null, source), { code: 'REVISION_CONFLICT' });
     await db.episode.update({ where: { id: blocked.id }, data: { animeTranscriptRights: { draftId: textDraft.id } } });
-    await editorial.publish(blocked.id, { draftId: textDraft.id, reviewed: true }, randomUUID(), account.id);
+    await assert.rejects(editorial.publish(blocked.id, { draftId: textDraft.id }, randomUUID(), account.id),
+      { code: 'APPROVAL_REQUIRED' });
+    await editorial.approve(blocked.id, { draftId: textDraft.id }, randomUUID(), account.id);
+    await editorial.publish(blocked.id, { draftId: textDraft.id }, randomUUID(), account.id);
     const persistedText = await (await request('/episodes/' + blocked.id)).json();
     assert.equal(persistedText.youtubeId, null);
     assert.equal(persistedText.cues[0].startMs, 100);
     assert.equal(persistedText.cues[0].text, 'こんにちは');
 
+    await t.test('playable anime keeps video but hides unapproved cues even after warming the cache', async () => {
+      const detail = () => request('/episodes/' + unverified.id).then((r) => r.json());
+      const warm = await detail();
+      const where = { id: warm.revisionId };
+      const { approvedAt } = await db.subtitleRevision.findUniqueOrThrow({ where });
+      const bookmark = { episodeId: unverified.id, cueId: warm.cues[0].id };
+      assert.equal((await post(bookmark)).status, 200);
+      try {
+        await db.subtitleRevision.update({ where, data: { approvedAt: null } });
+        const hidden = await detail();
+        assert.equal(hidden.youtubeId, unverified.youtubeId);
+        assert.equal(hidden.revisionId, null);
+        assert.deepEqual(hidden.cues, []);
+        assert.equal(hidden.subtitleStatus, 'SUBTITLE_PENDING');
+        assert.equal(hidden.canReadTranscript, false);
+        const list = await (await request('/episodes?series=' + anime.slug)).json();
+        assert.equal(list.episodes.find((e) => e.id === unverified.id).subtitleStatus, 'SUBTITLE_PENDING');
+        const filtered = await (await request('/episodes?learning=VI&series=' + anime.slug)).json();
+        assert.equal(filtered.episodes.some((e) => e.id === unverified.id), false);
+        assert.equal((await post(bookmark)).status, 404);
+        assert.equal((await post({ entryId, sourceEpisodeId: unverified.id, sourceCueId: bookmark.cueId })).status, 404);
+        const saved = (await read()).items.find((item) => item.key === 'cue:' + bookmark.episodeId + ':' + bookmark.cueId);
+        assert.equal(saved.available, false);
+        assert.equal(saved.cue, undefined);
+      } finally {
+        await db.subtitleRevision.update({ where, data: { approvedAt } });
+      }
+      assert.deepEqual((await detail()).cues, warm.cues);
+    });
+
+    await t.test('Puku reads the same approved transcript and charges only usable cues', async (t) => {
+      const oldKey = process.env.GEMINI_API_KEY;
+      process.env.GEMINI_API_KEY = 'test-only';
+      t.after(() => {
+        if (oldKey === undefined) delete process.env.GEMINI_API_KEY;
+        else process.env.GEMINI_API_KEY = oldKey;
+      });
+      const gemini = t.mock.method(global, 'fetch', async (_, options) => {
+        assert.match(options.body, /こんにちは/);
+        return Response.json({ candidates: [{ content: { parts: [{ text: 'Xin chào' }] } }] });
+      });
+      const charges = [];
+      const assistant = new Puku(db, {}, { requireActor: async () => account },
+        { check: async (bucket) => charges.push(bucket) });
+      const ask = (cueId) => assistant.answer({
+        messages: [{ role: 'user', text: 'Giải thích câu này' }], context: { episodeId: blocked.id, cueId },
+      });
+      const cueId = persistedText.cues[0].id;
+      assert.equal((await ask(cueId)).answer, 'Xin chào');
+      await assert.rejects(ask(randomUUID()), { code: 'PUKU_CUE_NOT_FOUND' });
+      const where = { id: persistedText.revisionId };
+      const revision = await db.subtitleRevision.findUniqueOrThrow({ where });
+      try {
+        await db.subtitleRevision.update({ where, data: { independentRead: false } });
+        await assert.rejects(ask(cueId), { code: 'PUKU_CUE_NOT_FOUND' });
+        await db.subtitleRevision.update({ where, data: { independentRead: true, approvedAt: null } });
+        await assert.rejects(ask(cueId), { code: 'PUKU_CUE_NOT_FOUND' });
+        await db.episode.update({ where: { id: blocked.id }, data: { animeStatus: 'VERIFIED', animeVerifiedUntil: future } });
+        await assert.rejects(ask(cueId), { code: 'PUKU_CUE_NOT_FOUND' });
+      } finally {
+        await db.episode.update({ where: { id: blocked.id }, data: { animeStatus: 'UNAVAILABLE', animeVerifiedUntil: null } });
+        await db.subtitleRevision.update({ where, data: { independentRead: true, approvedAt: revision.approvedAt } });
+      }
+      assert.deepEqual(charges, ['puku-minute', 'puku-day']);
+      assert.equal(gemini.mock.callCount(), 1);
+    });
 
     // Cue grammar notes and levels go through the JSON draft, publication and episode view.
     const cms = (path, method, body) => request('/editorial/episodes/' + createdBody.id + path, {
@@ -388,7 +480,63 @@ test('catalog and learning expose card metadata', async () => {
     assert.equal(draftCues[0].grammarNote, noteCue.grammarNote);
     assert.equal(draftCues[0].level, 'N4');
     assert.equal('grammarNote' in draftCues[1], false);
-    assert.equal((await cms('/publish', 'POST', { draftId: draft.id, reviewed: true })).status, 200);
+    // Publication needs an approved draft; saving a new draft withdraws the approval.
+    const approval = () => cms('/approval', 'POST', { draftId: draft.id });
+    const published = () => cms('/publish', 'POST', { draftId: draft.id });
+    const refused = await published();
+    assert.equal(refused.status, 422);
+    assert.equal((await refused.json()).error.code, 'APPROVAL_REQUIRED');
+    assert.equal((await cms('/draft', 'GET').then((response) => response.json())).approvedAt, null);
+    assert.equal((await cms('/approval', 'POST', { draftId: randomUUID() })).status, 409);
+    assert.equal((await cms('/approval', 'POST', {})).status, 400);
+    const approved = await (await approval()).json();
+    assert.equal(approved.draftId, draft.id);
+    assert.equal(approved.approvedById, editor.id);
+    assert.equal((await (await approval()).json()).approvedAt, approved.approvedAt, 'approving twice keeps the first record');
+    const approvedDraft = await (await cms('/draft', 'GET')).json();
+    assert.equal(approvedDraft.approvedAt, approved.approvedAt);
+    assert.equal((await cms('/approval', 'DELETE', {})).status, 400);
+    assert.equal((await cms('/approval', 'DELETE', { draftId: draft.id })).status, 204);
+    assert.equal((await published()).status, 422, 'revoked approval blocks publication');
+    await approval();
+    const resaved = await (await cms('/draft', 'PUT', { expectedDraftId: draft.id, format: 'json',
+      content: { cues: [noteCue, { startMs: 1000, endMs: 2000, text: 'はい', translation: 'Vâng' }] } })).json();
+    assert.notEqual(resaved.id, draft.id);
+    assert.equal((await (await cms('/draft', 'GET')).json()).approvedAt, null, 'a new draft starts unapproved');
+    assert.equal((await published()).status, 409, 'the old draft is no longer current');
+    const approvedNew = await (await cms('/approval', 'POST', { draftId: resaved.id })).json();
+    assert.ok(approvedNew.approvedAt);
+    const stale = await cms('/approval', 'DELETE', { draftId: draft.id });
+    assert.equal(stale.status, 409);
+    assert.equal((await stale.json()).error.code, 'REVISION_CONFLICT');
+    assert.equal((await (await cms('/draft', 'GET')).json()).approvedAt, approvedNew.approvedAt);
+    draft.id = resaved.id;
+    const untranslated = await (await cms('/draft', 'PUT', { expectedDraftId: draft.id, format: 'json',
+      content: { cues: [{ startMs: 0, endMs: 500, text: 'はい' }] } })).json();
+    const missingTranslation = await cms('/approval', 'POST', { draftId: untranslated.id });
+    assert.equal(missingTranslation.status, 422);
+    assert.equal((await missingTranslation.json()).error.code, 'TRANSLATION_REQUIRED');
+    const final = await (await cms('/draft', 'PUT', { expectedDraftId: untranslated.id, format: 'json',
+      content: { cues: [noteCue, { startMs: 1000, endMs: 2000, text: 'はい', translation: 'Vâng' }] } })).json();
+    draft.id = final.id;
+    const reviewer = new Editorial(db);
+    process.env.EDITORIAL_FOUR_EYES = 'true';
+    try {
+      await assert.rejects(reviewer.approve(createdBody.id, { draftId: draft.id }, randomUUID(), editor.id),
+        { code: 'SELF_APPROVAL_FORBIDDEN' });
+      await reviewer.approve(createdBody.id, { draftId: draft.id }, randomUUID(), randomUUID());
+    } finally {
+      delete process.env.EDITORIAL_FOUR_EYES;
+    }
+    const publishedResponse = await published();
+    assert.equal(publishedResponse.status, 200);
+    const publishedRevision = await db.subtitleRevision.findUniqueOrThrow({ where: { id: (await publishedResponse.json()).id } });
+    assert.ok(publishedRevision.approvedAt, 'the published copy keeps the approval');
+    const publicView = () => request('/episodes/' + createdBody.id, { headers: { Authorization: bearer(account.id) } });
+    assert.equal((await publicView()).status, 200);
+    await db.subtitleRevision.update({ where: { id: publishedRevision.id }, data: { approvedAt: null } });
+    assert.equal((await publicView()).status, 404, 'a published revision without approval is not readable');
+    await db.subtitleRevision.update({ where: { id: publishedRevision.id }, data: { approvedAt: publishedRevision.approvedAt } });
     const viewed = await (await request('/episodes/' + createdBody.id, { headers: { Authorization: bearer(account.id) } })).json();
     assert.equal(viewed.cues[0].grammarNote, noteCue.grammarNote);
     assert.equal(viewed.cues[0].level, 'N4');

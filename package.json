@@ -9,6 +9,8 @@
   },
   "scripts": {
     "dev": "pnpm -r --parallel --if-present dev",
+    "local": "node scripts/local.mjs",
+    "local:check": "node --test scripts/local-smoke.test.mjs",
     "build": "pnpm -r --if-present build",
     "lint": "pnpm -r --if-present lint",
     "test": "pnpm -r --if-present test",

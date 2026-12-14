@@ -27,6 +27,8 @@ Xem thêm [kiến trúc backend](docs/architecture/backend-architecture.md), [m�
 
 ## Chạy trên máy
 
+Nếu máy Windows đã có môi trường phát triển riêng `cnweb_local`, chạy `pnpm local` từ thư mục gốc. Xem [điều kiện, nguồn dữ liệu và cách dừng](scripts/README.md#chạy-bản-local-trên-windows).
+
 Cần **Node.js ≥ 22**, **pnpm** và **Docker**.
 
 ```bash

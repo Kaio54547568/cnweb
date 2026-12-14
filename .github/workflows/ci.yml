@@ -84,6 +84,9 @@ jobs:
       - name: Test study logic (SM-2, streak, content)
         run: pnpm --filter @cnweb/api run test:study
 
+      - name: Test transcript import service and CMS routes
+        run: pnpm --filter @cnweb/api run test:ingest
+
       - name: Test JLPT R2 assets
         run: pnpm --filter @cnweb/api run test:jlpt
 
@@ -92,6 +95,9 @@ jobs:
 
       - name: Test study API (flashcards, exams, dashboard)
         run: pnpm --filter @cnweb/api run test:study-api
+
+      - name: Test study sessions, account changes, subtitle timing and Puku drafts
+        run: pnpm --filter @cnweb/web test
 
       - name: Build Next.js
         run: pnpm --filter @cnweb/web build

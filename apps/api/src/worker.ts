@@ -5,6 +5,7 @@ import { validateConfig } from './config';
 import { DatabaseModule } from './database';
 import { SmokeConsumer } from './smoke';
 import { EditorialWorker, EditorialWorkerModule } from './subtitles/editorial-worker';
+import { TranscriptImportWorker } from './subtitles/transcript-ingest';
 
 @Module({ imports: [DatabaseModule, EditorialWorkerModule], providers: [SmokeConsumer] })
 class WorkerModule {}
@@ -16,6 +17,7 @@ async function main(): Promise<void> {
   });
   app.enableShutdownHooks();
   app.get(EditorialWorker).start();
+  app.get(TranscriptImportWorker).start();
   await app.get(SmokeConsumer).start();
 }
 

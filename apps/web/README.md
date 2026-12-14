@@ -43,4 +43,10 @@ Trên staging, đặt `AUTH_URL` là URL HTTPS công khai của web, thêm URI c
 
 ## Kiểm tra tính năng học
 
+Chạy `pnpm --filter @cnweb/web test` để kiểm tra phiên làm bài, yêu cầu ôn thẻ, tự dừng phụ đề và thao tác ghi từ tab cũ. Khi đổi tài khoản trong cùng tab, màn xem lấy lại tập theo ID và nạp vị trí của tài khoản mới. Web từ chối ghi vị trí hoặc Sổ tay nếu tài khoản gửi thao tác khác phiên hiện tại.
+
+Để thử chế độ tự dừng, chọn hai câu liền nhau rồi bật **Mỗi câu**. Khi video qua mốc cuối câu, dòng vừa kết thúc vẫn được chọn để nghe lại. Tua đến câu khác hoặc đổi độ lệch phụ đề sẽ đặt lại mốc theo dõi.
+
+Khi Puku chưa trả lời được, câu hỏi vẫn hiện trong hội thoại với nút **Thử lại**. Gửi lại câu đó hoặc chọn câu gợi ý sẽ giữ nguyên nội dung đang nhập. Kiểm tra thao tác này bằng `pnpm --filter @cnweb/web test`.
+
 Sau khi nạp dữ liệu từ điển theo README backend, mở tập đã xuất bản và tra từ hoặc kanji. Đăng nhập để lưu từ, lưu câu và ghi tiến độ. Trang **Sổ tay và Xem tiếp** hiển thị các mục đó. Biên tập viên có thể gỡ xuất bản để kiểm tra rằng mục đã lưu không còn trả phụ đề. Trang **Tài khoản** cho phép xóa dữ liệu học và phiên đăng nhập hiện tại.

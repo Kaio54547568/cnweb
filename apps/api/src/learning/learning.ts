@@ -4,7 +4,7 @@ import {
 } from '@nestjs/common';
 import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
 import { Prisma } from '@prisma/client';
-import { readableEpisodes, transcriptEpisodes } from '../catalog/access';
+import { approvedRevision, readableEpisodes, transcriptEpisodes } from '../catalog/access';
 import { episodeCardSelect, episodeMeta } from '../catalog/views';
 import { Database, DatabaseModule } from '../database';
 import { dictionaryEntry, dictionaryFields, entryIdPattern } from '../dictionary/dictionary';
@@ -111,7 +111,7 @@ export class Learning {
       .filter((id): id is string => id !== null)))];
     const episodes = await this.db.episode.findMany({
       where: { id: { in: episodeIds }, OR: [readableEpisodes(true), transcriptEpisodes(true)] },
-      select: { id: true, title: true, published: { select: { lines: {
+      select: { id: true, title: true, published: { where: approvedRevision, select: { lines: {
         where: { cueId: { in: cueIds } },
         select: { cueId: true, startMs: true, text: true, translationVi: true, tokens: true,
           grammarNote: true, level: true },
@@ -145,13 +145,13 @@ export class Learning {
       if (bookmark.episodeId) {
         if (!await tx.episode.count({ where: {
           id: bookmark.episodeId, OR: [readableEpisodes(true), transcriptEpisodes(true)],
-          published: { is: { lines: { some: { cueId: bookmark.cueId } } } },
+          published: { is: { ...approvedRevision, lines: { some: { cueId: bookmark.cueId } } } },
         } })) throw new NotFoundException();
       } else {
         if (!await tx.dictionaryEntry.count({ where: { id: bookmark.entryId } })) throw new NotFoundException();
         if (bookmark.sourceEpisodeId && !await tx.episode.count({ where: {
           id: bookmark.sourceEpisodeId, OR: [readableEpisodes(true), transcriptEpisodes(true)],
-          published: { is: { lines: { some: { cueId: bookmark.sourceCueId } } } },
+          published: { is: { ...approvedRevision, lines: { some: { cueId: bookmark.sourceCueId } } } },
         } })) throw new NotFoundException();
       }
       await tx.bookmark.createMany({ data: { ...bookmark, accountId }, skipDuplicates: true });

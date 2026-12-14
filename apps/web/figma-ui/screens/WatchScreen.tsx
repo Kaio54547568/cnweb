@@ -19,6 +19,7 @@ import { ApiError, endpoints, errorMessage, type ApiDictionary } from "../lib/ap
 import { useSession } from "next-auth/react";
 import { createCheckpointWriter } from "../lib/checkpoint-writer";
 import { useAsync } from "../lib/hooks";
+import { createCueClock } from "../lib/cue-timing";
 import { toRomaji } from "../lib/romaji";
 import { cueKey, formatTime, glossText, toEpisode, toTranscript, toWordEntry, wordKey } from "../lib/mappers";
 import { ErrorState, LoginPrompt, isNotFound, isUnauthorized } from "./common";
@@ -107,22 +108,6 @@ function groupSegments(segments: RubySegment[]): WordGroup[] {
     else groups.push({ dictId: seg.dictId, segments: [seg] });
   }
   return groups;
-}
-
-function findCueIndex(transcript: TranscriptItem[], t: number): number {
-  let lo = 0;
-  let hi = transcript.length - 1;
-  let ans = -1;
-  while (lo <= hi) {
-    const mid = (lo + hi) >> 1;
-    if (transcript[mid].seconds <= t) {
-      ans = mid;
-      lo = mid + 1;
-    } else {
-      hi = mid - 1;
-    }
-  }
-  return ans;
 }
 
 type WordHandlers = {
@@ -363,7 +348,7 @@ const WatchInner: React.FC<{ account?: string; state: AppState; target: WatchTar
   isMobile,
 }) => {
   const ep = target.episode;
-  const { isLoggedIn, mergeSavedKeys, refreshCheckpoints, fail, toggleCue, openPuku } = state;
+  const { isLoggedIn, mergeSavedKeys, refreshCheckpoints, saveCheckpoint: persistPosition, fail, toggleCue, openPuku } = state;
 
   /* Nạp trước YouTube IFrame API ngay lập tức */
   useEffect(() => {
@@ -478,9 +463,8 @@ const WatchInner: React.FC<{ account?: string; state: AppState; target: WatchTar
   const syncOpenRef = useRef(syncOpen);
   syncOpenRef.current = syncOpen;
 
-  const pausedFor = useRef<string | null>(null);
+  const [sampleCue] = useState(createCueClock);
   const shadowTimer = useRef<number | null>(null);
-  const lastT = useRef(0);
 
   const clearShadow = useCallback(() => {
     if (shadowTimer.current) window.clearTimeout(shadowTimer.current);
@@ -510,25 +494,16 @@ const WatchInner: React.FC<{ account?: string; state: AppState; target: WatchTar
     }
   }, [needResume, playerReady, resume.data, initialStartSeconds]);
 
-  const syncCueAtTime = useCallback((seconds: number) => {
+  const syncCueAtTime = useCallback((seconds: number, discontinuity = false) => {
     timeRef.current = seconds;
     const list = transcriptRef.current;
     const t = seconds + offsetRef.current;
     if (syncOpenRef.current) setSyncTime(seconds);
 
-    if (list.length === 0) {
-      if (activeIdxRef.current !== -1) {
-        activeIdxRef.current = -1;
-        setActiveIdx(-1);
-      }
-      if (shownIdRef.current !== null) {
-        shownIdRef.current = null;
-        setShownId(null);
-      }
-      return;
-    }
-
-    const idx = findCueIndex(list, t);
+    const curSettings = settingsRef.current;
+    const autoPause = curSettings.viewMode !== "watch" || curSettings.autoPause === "each";
+    const { index: idx, pause } = sampleCue(list, t, playingRef.current, autoPause, curSettings.rate, discontinuity);
+    if (discontinuity && shadowTimer.current) clearShadow();
     const cue = idx >= 0 ? list[idx] : undefined;
     const showUntil = cue ? Math.max(cue.endSeconds + 0.25, cue.seconds + 1) : 0;
     const nextShownId = cue && t < showUntil ? cue.id : null;
@@ -543,14 +518,7 @@ const WatchInner: React.FC<{ account?: string; state: AppState; target: WatchTar
     }
 
     /* Tự dừng cuối câu cho chế độ Đọc / Nói theo / Tự dừng */
-    if (Math.abs(t - lastT.current) > 1.5) pausedFor.current = null;
-    lastT.current = t;
-    const curSettings = settingsRef.current;
-    if (!cue || !playingRef.current) return;
-    const shouldPause = curSettings.viewMode !== "watch" || curSettings.autoPause === "each";
-    if (!shouldPause || pausedFor.current === cue.id) return;
-    if (t >= cue.endSeconds - 0.15 && t < cue.endSeconds + 0.6) {
-      pausedFor.current = cue.id;
+    if (pause && cue) {
       controlsRef.current?.pause();
       if (curSettings.viewMode === "shadow") {
         const wait = Math.max(1.5, ((cue.endSeconds - cue.seconds) * 1.3) / (curSettings.rate || 1) + 0.5);
@@ -575,11 +543,11 @@ const WatchInner: React.FC<{ account?: string; state: AppState; target: WatchTar
         setHint("Đã tự dừng cuối câu – nhấn Space để tiếp tục");
       }
     }
-  }, []);
+  }, [sampleCue, clearShadow]);
 
   /* Cập nhật lại câu đang khớp khi transcript tải xong hoặc người dùng chỉnh offset */
   useEffect(() => {
-    syncCueAtTime(timeRef.current);
+    syncCueAtTime(timeRef.current, true);
   }, [transcript, offset, syncCueAtTime]);
 
   useEffect(() => {
@@ -597,13 +565,12 @@ const WatchInner: React.FC<{ account?: string; state: AppState; target: WatchTar
     (index: number) => {
       userSeekedRef.current = true;
       clearShadow();
-      pausedFor.current = null;
       const controls = controlsRef.current;
       const list = transcriptRef.current;
       if (!controls || index >= list.length) return;
       const seconds = index < 0 ? 0 : Math.max(0, list[index].seconds - offsetRef.current + 0.01);
       controls.seek(seconds);
-      syncCueAtTime(seconds);
+      syncCueAtTime(seconds, true);
       controls.play();
     },
     [clearShadow, syncCueAtTime],
@@ -624,8 +591,8 @@ const WatchInner: React.FC<{ account?: string; state: AppState; target: WatchTar
 
   /* ---- Lưu vị trí xem: gộp các lần tự dừng ngắn, ghi ngay khi rời màn hình ---- */
   const writer = useMemo(() => account
-    ? createCheckpointWriter((ms) => endpoints.saveCheckpoint(ep.id, ms, account))
-    : null, [account, ep.id]);
+    ? createCheckpointWriter((ms) => persistPosition(ep.id, ms))
+    : null, [account, ep.id, persistPosition]);
   const started = useRef(false);
   useEffect(() => {
     if (!writer) return;

@@ -21,6 +21,7 @@ export interface AppState {
   navigate: (screen: ScreenId) => void;
 
   authStatus: "loading" | "authenticated" | "unauthenticated";
+  accountId?: string;
   isLoggedIn: boolean;
   userName: string;
   profile: ApiMe | null;
@@ -47,6 +48,7 @@ export interface AppState {
   toggleCue: (episodeId: string, item: TranscriptItem) => void;
 
   checkpoints: ApiCheckpoint[];
+  saveCheckpoint: (episodeId: string, positionMs: number) => Promise<void>;
   refreshCheckpoints: () => void;
 
   /** Tổng số mục trong Sổ tay của tài khoản, không chỉ trang đã tải. */

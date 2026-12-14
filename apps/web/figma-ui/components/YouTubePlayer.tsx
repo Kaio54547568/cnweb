@@ -54,7 +54,7 @@ export const YouTubePlayer: React.FC<{
   nativeControls?: boolean;
   onReady: (controls: PlayerControls, durationSeconds: number) => void;
   onDuration?: (durationSeconds: number) => void;
-  onTime: (seconds: number) => void;
+  onTime: (seconds: number, discontinuity?: boolean) => void;
   onPlayingChange: (playing: boolean) => void;
   onError: (message: string, code?: number) => void;
 }> = React.memo(({
@@ -81,6 +81,7 @@ export const YouTubePlayer: React.FC<{
     let player: any = null;
     let timer = 0;
     let correctedStart = false;
+    let seeking = false;
     const limit = segmentEnd === null ? Infinity : segmentEnd - segmentStart;
     const clamp = (seconds: number) => Math.max(0, Math.min(seconds, limit));
     const position = () => clamp((player?.getCurrentTime?.() ?? segmentStart) - segmentStart);
@@ -115,11 +116,17 @@ export const YouTubePlayer: React.FC<{
               if (cancelled) return;
               const controls: PlayerControls = {
                 play: () => {
-                  if (position() >= limit) player.seekTo(segmentStart, true);
+                  if (position() >= limit) {
+                    seeking = true;
+                    player.seekTo(segmentStart, true);
+                  }
                   player.playVideo();
                 },
                 pause: () => player.pauseVideo(),
-                seek: (seconds) => player.seekTo(segmentStart + clamp(seconds), true),
+                seek: (seconds) => {
+                  seeking = true;
+                  player.seekTo(segmentStart + clamp(seconds), true);
+                },
                 getTime: position,
                 getDuration: duration,
                 setRate: (rate) => player.setPlaybackRate?.(rate),
@@ -128,18 +135,22 @@ export const YouTubePlayer: React.FC<{
               timer = window.setInterval(() => {
                 const seconds = player?.getCurrentTime?.();
                 if (typeof seconds !== "number") return;
-                if (player.getPlayerState?.() === 1) {
+                const state = player.getPlayerState?.();
+                if (state === 1) {
                   if (segmentEnd !== null && seconds >= segmentEnd) player.pauseVideo();
                   else if (!correctedStart && seconds < segmentStart - 1) {
                     correctedStart = true;
+                    seeking = true;
                     player.seekTo(segmentStart, true);
                   }
                 }
-                callbacks.current.onTime(position());
+                callbacks.current.onTime(position(), seeking || state === 3);
+                seeking = state === 3;
               }, 250);
             },
             onStateChange: (event: { data: number }) => {
               if (cancelled) return;
+              if (event.data === 3) seeking = true;
               callbacks.current.onPlayingChange(event.data === 1 || event.data === 3);
               // Phụ đề của Kotoba đã hiện riêng: tắt phụ đề YouTube (người xem có thể đã bật CC từ trước).
               if (event.data === 1 && nativeControls) player.unloadModule?.("captions");

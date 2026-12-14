@@ -16,7 +16,8 @@ export interface ApiOptions {
   body?: unknown;
   signal?: AbortSignal;
   cache?: RequestCache;
-  checkpointAccount?: string;
+  expectedAccountId?: string;
+  keepalive?: boolean;
 }
 
 export async function api<T>(path: string, options: ApiOptions = {}): Promise<T> {
@@ -25,11 +26,11 @@ export async function api<T>(path: string, options: ApiOptions = {}): Promise<T>
   try {
     response = await fetch("/api/v1" + path, {
       method,
-      headers: options.body === undefined ? undefined : {
-        "Content-Type": "application/json",
-        ...(options.checkpointAccount ? { "X-Checkpoint-Account": options.checkpointAccount } : {}),
+      headers: {
+        ...(options.body !== undefined && { "Content-Type": "application/json" }),
+        ...(options.expectedAccountId && { "X-Expected-Account": options.expectedAccountId }),
       },
-      keepalive: Boolean(options.checkpointAccount),
+      keepalive: options.keepalive,
       body: options.body === undefined ? undefined : JSON.stringify(options.body),
       cache: options.cache ?? "no-store",
       credentials: "same-origin",
@@ -280,6 +281,7 @@ export interface ApiStudyStats {
 }
 export interface ApiCard {
   id: string;
+  version: number;
   deckId: string;
   entryId: string | null;
   word: string;
@@ -491,10 +493,10 @@ export const endpoints = {
       signal,
     }),
   bookmarkSummary: (signal?: AbortSignal) => api<ApiBookmarkSummary>("/learning/bookmarks/summary", { signal }),
-  saveBookmark: (body: ApiBookmarkBody) =>
-    api<{ key: string }>("/learning/bookmarks", { method: "POST", body }),
-  removeBookmark: (key: string) =>
-    api<void>("/learning/bookmarks/" + encodeURIComponent(key), { method: "DELETE" }),
+  saveBookmark: (body: ApiBookmarkBody, expectedAccountId: string) =>
+    api<{ key: string }>("/learning/bookmarks", { method: "POST", body, expectedAccountId }),
+  removeBookmark: (key: string, expectedAccountId: string) =>
+    api<void>("/learning/bookmarks/" + encodeURIComponent(key), { method: "DELETE", expectedAccountId }),
   /** Không truyền id: 5 tập xem gần nhất. Truyền id (tối đa 32): tiến độ của đúng các tập đó. */
   checkpoints: (signal?: AbortSignal, episodeIds?: string[]) => {
     const params = new URLSearchParams();
@@ -504,8 +506,8 @@ export const endpoints = {
   },
   checkpoint: (episodeId: string, signal?: AbortSignal) =>
     api<{ checkpoint: { positionMs: number } | null }>("/learning/checkpoints/" + episodeId, { signal }),
-  saveCheckpoint: (episodeId: string, positionMs: number, checkpointAccount: string) =>
-    api<unknown>("/learning/checkpoints/" + episodeId, { method: "PUT", body: { positionMs }, checkpointAccount }),
+  saveCheckpoint: (episodeId: string, positionMs: number, expectedAccountId: string) =>
+    api<unknown>("/learning/checkpoints/" + episodeId, { method: "PUT", body: { positionMs }, keepalive: true, expectedAccountId }),
 
   /* Ôn tập (flashcard SM-2) */
   decks: (signal?: AbortSignal) =>
@@ -528,8 +530,10 @@ export const endpoints = {
   /** Thẻ đến hạn (tối đa 100); truyền deckId để chỉ lấy một bộ. */
   due: (deckId?: string, signal?: AbortSignal) =>
     api<{ cards: ApiCard[]; total: number }>(deckId ? "/study/decks/" + deckId + "/due" : "/study/due", { signal }),
-  review: (cardId: string, rating: ApiRating) =>
-    api<ApiCard>("/study/cards/" + cardId + "/review", { method: "POST", body: { rating } }),
+  review: (card: ApiCard, rating: ApiRating, reviewId: string) =>
+    api<ApiCard>("/study/cards/" + card.id + "/review", {
+      method: "POST", body: { rating, reviewId, cardVersion: card.version },
+    }),
 
   /* Luyện thi JLPT (đề luyện ngắn, chấm trên server) */
   exams: (signal?: AbortSignal) => api<ApiExams>("/study/exams", { signal }),
