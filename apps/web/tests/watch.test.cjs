@@ -55,6 +55,32 @@ test('each short line crossed in one tick gets one pause, even after the player 
   assert.equal(sample(rapid, 3, true, true, 2).pause, true);
 });
 
+test('resume drains every crossed cue at a fixed segment end before allowing replay', () => {
+  const sample = createCueClock();
+  const list = rapid.slice(0, 3);
+  sample(list, 0.95, true, true, 1);
+  const stopped = [sample(list, 1.2, true, true, 1).index];
+  for (let i = 0; i < 4; i++) {
+    assert.equal(sample(list, 1.2, false, true, 1).pause, false);
+    const next = sample(list, 1.2, 'resume', true, 1);
+    if (!next.pause) break;
+    stopped.push(next.index);
+  }
+  assert.deepEqual(stopped, [0, 1, 2]);
+  assert.equal(sample(list, 1.2, 'resume', true, 1).pause, false);
+  sample(list, 0, true, true, 1, true);
+  assert.equal(sample(list, 0, 'resume', true, 1).pause, false);
+});
+
+test('resume respects a seek, auto-pause off and the start of a still-playing cue', () => {
+  for (const [time, enabled, seek] of [[1.2, false, false], [1.2, true, true], [1.05, true, false]]) {
+    const sample = createCueClock();
+    sample(rapid, 0.95, true, true, 1);
+    assert.equal(sample(rapid, time, true, true, 1).pause, true);
+    assert.equal(sample(rapid, time, 'resume', enabled, 1, seek).pause, false);
+  }
+});
+
 test('seeking, a large time jump or disabling auto-pause discards pending short lines', () => {
   for (const [time, autoPause, seek] of [[1.3, true, true], [2, true, false], [1.2, false, false]]) {
     const sample = createCueClock();
@@ -71,6 +97,52 @@ test('a short cue entirely between ticks at double speed still pauses', () => {
   assert.deepEqual(sample(list, 0.8, true, true, 2), { index: -1, pause: false });
   assert.deepEqual(sample(list, 1.3, true, true, 2), { index: 0, pause: true, holding: true });
   assert.deepEqual(sample([], 1.3, true, true, 2, true), { index: -1, pause: false });
+});
+
+// Run player event handlers without a network connection or media decoder.
+function loadPlayer(name, window = {}) {
+  const ts = require('typescript');
+  const source = require('node:fs').readFileSync(require.resolve('../figma-ui/components/' + name + '.tsx'), 'utf8');
+  const { outputText } = ts.transpileModule(source, {
+    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS,
+      jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true },
+  });
+  const react = { memo: component => component, useEffect: effect => effect(),
+    useRef: current => ({ current: current ?? { appendChild() {} } }) };
+  const exports = {};
+  new Function('exports', 'require', 'window', 'document', outputText)(
+    exports, id => id === 'react' ? react : require(id), window, { createElement: () => ({}) });
+  return exports[name];
+}
+
+test('YouTube ending between polls delivers the final segment time before playback stops', async () => {
+  let events;
+  const player = loadPlayer('YouTubePlayer', {
+    location: { origin: 'https://example.test' },
+    YT: { Player: class { constructor(_, options) { events = options.events; } } },
+  });
+  const calls = [];
+  player({ segmentStart: 10, segmentEnd: 12, onTime: (...args) => calls.push(args),
+    onPlayingChange: value => calls.push(value), onError: assert.fail });
+  await Promise.resolve();
+  events.onStateChange({ data: 0 });
+  assert.deepEqual(calls, [[2, false, 'ended'], false]);
+});
+
+test('clamping licensed media keeps pending pauses but a user seek resets them', () => {
+  const calls = [];
+  const { props } = loadPlayer('LicensedMediaPlayer')({
+    segmentStart: 10, segmentEnd: 12, onTime: (...args) => calls.push(args),
+  });
+  const event = { currentTarget: { currentTime: 12.1, seeking: false, pause() {} } };
+  props.onTimeUpdate(event);
+  assert.equal(event.currentTarget.currentTime, 12);
+  props.onSeeking(event);
+  props.onSeeked(event);
+  assert.deepEqual(calls, [[2, false, 'ended']]);
+  event.currentTarget.currentTime = 11;
+  props.onSeeking(event);
+  assert.deepEqual(calls.at(-1), [1, true]);
 });
 
 function mockRoute(t) {

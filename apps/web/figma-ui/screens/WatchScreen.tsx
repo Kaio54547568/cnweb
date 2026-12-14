@@ -473,11 +473,6 @@ const WatchInner: React.FC<{ account?: string; state: AppState; target: WatchTar
     setHint("");
   }, []);
 
-  const play = useCallback(() => {
-    clearShadow();
-    controlsRef.current?.play();
-  }, [clearShadow]);
-
   useEffect(() => {
     if (playerReady) controlsRef.current?.setRate(S.rate);
   }, [S.rate, playerReady]);
@@ -494,7 +489,7 @@ const WatchInner: React.FC<{ account?: string; state: AppState; target: WatchTar
     }
   }, [needResume, playerReady, resume.data, initialStartSeconds]);
 
-  const syncCueAtTime = useCallback((seconds: number, discontinuity = false) => {
+  const syncCueAtTime = useCallback(function sync(seconds: number, discontinuity = false, action?: "resume" | "ended") {
     timeRef.current = seconds;
     const list = transcriptRef.current;
     const t = seconds + offsetRef.current;
@@ -502,7 +497,8 @@ const WatchInner: React.FC<{ account?: string; state: AppState; target: WatchTar
 
     const curSettings = settingsRef.current;
     const autoPause = curSettings.viewMode !== "watch" || curSettings.autoPause === "each";
-    const { index: idx, pause, holding } = sampleCue(list, t, playingRef.current, autoPause, curSettings.rate, discontinuity);
+    const playback = action === "resume" ? "resume" : action === "ended" || playingRef.current;
+    const { index: idx, pause, holding } = sampleCue(list, t, playback, autoPause, curSettings.rate, discontinuity);
     if (discontinuity && shadowTimer.current) clearShadow();
     const cue = idx >= 0 ? list[idx] : undefined;
     const showUntil = cue ? Math.max(cue.endSeconds + 0.25, cue.seconds + 1) : 0;
@@ -519,7 +515,7 @@ const WatchInner: React.FC<{ account?: string; state: AppState; target: WatchTar
 
     /* Tự dừng cuối câu cho chế độ Đọc / Nói theo / Tự dừng */
     if (pause && cue) {
-      controlsRef.current?.pause();
+      if (!action) controlsRef.current?.pause();
       if (curSettings.viewMode === "shadow") {
         const wait = Math.max(1.5, ((cue.endSeconds - cue.seconds) * 1.3) / (curSettings.rate || 1) + 0.5);
         const until = Date.now() + wait * 1000;
@@ -529,7 +525,7 @@ const WatchInner: React.FC<{ account?: string; state: AppState; target: WatchTar
             shadowTimer.current = null;
             setShadowProgress(null);
             setHint("");
-            controlsRef.current?.play();
+            sync(timeRef.current, false, "resume");
             return;
           }
           setShadowProgress(Math.max(0, Math.min(1, left / wait)));
@@ -542,8 +538,15 @@ const WatchInner: React.FC<{ account?: string; state: AppState; target: WatchTar
       } else {
         setHint("Đã tự dừng cuối câu – nhấn Space để tiếp tục");
       }
+    } else if (action === "resume") {
+      controlsRef.current?.play();
     }
   }, [sampleCue, clearShadow]);
+
+  const play = useCallback(() => {
+    clearShadow();
+    syncCueAtTime(timeRef.current, false, "resume");
+  }, [clearShadow, syncCueAtTime]);
 
   /* Cập nhật lại câu đang khớp khi transcript tải xong hoặc người dùng chỉnh offset */
   useEffect(() => {
@@ -1068,6 +1071,7 @@ const WatchInner: React.FC<{ account?: string; state: AppState; target: WatchTar
                     </svg>
                   )}
                   <span>{hint}</span>
+                  <button type="button" className="shrink-0 underline py-2" onClick={play}>Tiếp tục</button>
                 </div>
               )}
             </div>

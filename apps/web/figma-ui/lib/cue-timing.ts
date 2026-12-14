@@ -19,7 +19,7 @@ export function createCueClock() {
   let previous: number | undefined;
   let held = -1;
 
-  return (list: readonly CueTime[], time: number, playing: boolean, autoPause: boolean,
+  return (list: readonly CueTime[], time: number, playing: boolean | "resume", autoPause: boolean,
     rate: number, discontinuity = false) => {
     const from = previous;
     previous = time;
@@ -29,9 +29,10 @@ export function createCueClock() {
       held = -1;
       return { index: current, pause: false };
     }
-    // Keep the completed line selected for replay and shadowing until playback advances.
-    if (held >= 0 && (!playing || time === from)) return { index: held, pause: false, holding: true };
-    if (playing && time > from) {
+    // Only explicit resume can consume another crossed end without a new time
+    // sample. At the segment boundary play() would otherwise seek back to zero.
+    const resumeHeld = playing === "resume" && held >= 0;
+    if (resumeHeld || (playing === true && time > from)) {
       // The player may have passed several ends before pause took effect. Use
       // media samples for jump detection, but resume scanning after the held line.
       const first = held >= 0 ? held + 1 : Math.max(0, findCueIndex(list, from));
@@ -42,6 +43,7 @@ export function createCueClock() {
         }
       }
     }
+    if (held >= 0 && (!playing || time === from)) return { index: held, pause: false, holding: true };
     held = -1;
     return { index: current, pause: false };
   };
