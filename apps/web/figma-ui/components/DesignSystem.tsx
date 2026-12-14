@@ -145,7 +145,7 @@ export const Brand: React.FC<{
         </svg>
       </span>
       {!compact && (
-        <div className="flex flex-col">
+        <div className={`flex flex-col ${size === "sm" ? "max-[360px]:hidden" : ""}`}>
           <div className="flex items-center gap-1.5">
             <span className={`${titleSize} font-bold tracking-tight text-fg`}>Kotoba</span>
           </div>
@@ -918,7 +918,7 @@ export const Header: React.FC<{
 
   if (isMobile) {
     return (
-      <header className="kotoba-glass kotoba-glass-chrome h-14 px-4 border-x-0 border-t-0 flex items-center justify-between gap-2 shrink-0 sticky top-0 z-30">
+      <header className="kotoba-glass kotoba-glass-chrome h-14 overflow-clip px-4 max-[360px]:px-2 border-x-0 border-t-0 flex items-center justify-between gap-2 shrink-0 sticky top-0 z-30">
         <Brand size="sm" onClick={onNavigateHome} />
         <div className="flex items-center gap-2">
           <IconButton
@@ -961,7 +961,7 @@ export const Header: React.FC<{
   }
 
   return (
-    <header className="kotoba-glass kotoba-glass-chrome h-[72px] px-6 border-x-0 border-t-0 flex items-center justify-between gap-6 shrink-0 sticky top-0 z-30">
+    <header className="kotoba-glass kotoba-glass-chrome h-[72px] overflow-x-clip px-6 border-x-0 border-t-0 flex items-center justify-between gap-6 shrink-0 sticky top-0 z-30">
       <div className="w-full max-w-[460px]">
         <SearchField value={searchQuery} onChange={onSearchChange} />
       </div>
@@ -1031,7 +1031,7 @@ export const MobileNavigation: React.FC<{
   return (
     <nav
       aria-label="Điều hướng chính trên di động"
-      className="kotoba-glass kotoba-glass-chrome px-2 py-2 border-x-0 border-b-0 flex items-center justify-center shrink-0 sticky bottom-0 z-30"
+      className="kotoba-mobile-nav overflow-clip kotoba-glass kotoba-glass-chrome px-2 border-x-0 border-b-0 flex items-center justify-center shrink-0 sticky bottom-0 z-30"
     >
       <GlassTabs
         aria-label="Điều hướng chính trên di động"
@@ -1039,14 +1039,14 @@ export const MobileNavigation: React.FC<{
         value={activeTab}
         onValueChange={onSelectTab}
         highlightClassName="bg-tonal text-on-tonal"
-        className="w-full max-w-md justify-between"
+        className="w-full min-w-0 max-w-md [&>button]:min-w-0 [&>button]:flex-1 [&>button]:px-0 [&>button]:h-11"
         options={items.map((item) => ({
           value: item.id,
           "aria-label": item.label,
           label: (
             <span className="relative inline-flex flex-col items-center gap-0.5 leading-none py-0.5">
               {item.icon}
-              <span className="text-[11px]">{item.label}</span>
+              <span className="text-[11px] max-[360px]:text-[10px]">{item.label}</span>
               {item.id === "notebook" && savedCount > 0 && (
                 <span className="absolute -top-1 -right-2 px-1 rounded-full bg-brand text-[10px] font-bold text-on-brand">
                   {savedCount}
@@ -1124,6 +1124,25 @@ export const Thumb: React.FC<{
   );
 };
 
+// Ignore quick flyovers. Clicking still loads the destination immediately.
+function useHoverPrefetch(key: string | undefined, prefetch: () => void) {
+  const timer = useRef<number | undefined>(undefined);
+  function cancel() {
+    window.clearTimeout(timer.current);
+    timer.current = undefined;
+  }
+  useEffect(() => cancel, [key]);
+  return {
+    onMouseEnter() {
+      const connection = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
+      if (!key || connection?.saveData) return;
+      cancel();
+      timer.current = window.setTimeout(prefetch, 200);
+    },
+    onMouseLeave: cancel,
+  };
+}
+
 /* ============================================================================
  * 15. ContentCard - Thẻ Series tỷ lệ 16:9 chuẩn (cảm hứng lưới Akaiwa)
  * ========================================================================== */
@@ -1135,14 +1154,15 @@ export const ContentCard: React.FC<{
   onWatch: (series: SeriesItem) => void;
   showAnnotation?: boolean;
 }> = React.memo(({ series, saved = false, onToggleSave, onWatch, showAnnotation = false }) => {
+  const hover = useHoverPrefetch(series.slug, () => {
+    if (series.slug) endpoints.prefetchSeriesDetail(series.slug);
+  });
   const started = series.progressPercent > 0;
   return (
     <GlassPanel
       variant="surface"
       radius={20}
-      onMouseEnter={() => {
-        if (series.slug) endpoints.prefetchSeriesDetail(series.slug);
-      }}
+      {...hover}
       className="group overflow-hidden flex-col transition-transform duration-200 hover:-translate-y-0.5 hover:border-[var(--glass-selected-border)]"
     >
       <button
@@ -1266,6 +1286,10 @@ export const EpisodeRow: React.FC<{
   onToggleSave,
   showAnnotation = false,
 }) => {
+  const hover = useHoverPrefetch(episode.id, () => {
+    endpoints.prefetchEpisode(episode.id);
+    preloadWatch();
+  });
   const done = episode.progressPercent >= 100;
   const inProgress = episode.lastWatchedSecond > 0 && !done;
   const resumeLabel = `${String(Math.floor(episode.lastWatchedSecond / 60)).padStart(2, "0")}:${String(
@@ -1275,10 +1299,7 @@ export const EpisodeRow: React.FC<{
     <GlassPanel
       variant={active ? "elevated" : "surface"}
       radius={18}
-      onMouseEnter={() => {
-        endpoints.prefetchEpisode(episode.id);
-        preloadWatch();
-      }}
+      {...hover}
       className={`p-3.5 transition-colors flex-col sm:flex-row sm:items-center justify-between gap-3 ${
         active ? "ring-1 ring-brand" : "hover:border-[var(--glass-selected-border)]"
       }`}

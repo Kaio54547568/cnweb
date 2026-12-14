@@ -51,6 +51,10 @@ test('study API: decks, SM-2 reviews, practice exams and dashboard', async (t) =
     // Every study route needs a session.
     assert.equal((await fetch(base + '/study/decks')).status, 401);
 
+    const empty = await json(await call('/study/decks'), 200);
+    assert.deepEqual(empty.stats, { cards: 0, due: 0, learning: 0, reviewing: 0, mastered: 0, reviews: 0, accuracy: 0 });
+    assert.equal((await json(await call('/study/dashboard'), 200)).totals.averageScore, 0);
+
     // Starter decks import once per account.
     const starters = await json(await call('/study/starter-decks'), 200);
     assert.equal(starters.decks[0].id, 'daily');
@@ -181,6 +185,29 @@ test('study API: decks, SM-2 reviews, practice exams and dashboard', async (t) =
     assert.deepEqual(await json(await call(reviewPath, 'POST', request), 200), next);
     assert.equal((await json(await call('/study/dashboard'), 200)).today.reviews, 2);
     assert.equal(await db.reviewLog.count({ where: { accountId: account.id } }), 2);
+
+    // Aggregate thresholds must match the per-card view, including an empty deck and a second account.
+    const spare = await json(await call('/study/decks', 'POST', { name: 'Empty' }), 201);
+    await db.reviewCard.createMany({ data: [[2, 21], [3, 20], [3, 21]].map(([repetitions, intervalDays]) => ({
+      accountId: account.id, deckId: deck.id, word: '犬', reading: 'いぬ', meaning: 'dog', repetitions, intervalDays,
+    })) });
+    await db.reviewLog.create({ data: { accountId: account.id, rating: 'AGAIN' } });
+    const grouped = await json(await call('/study/decks'), 200);
+    assert.equal(grouped.decks.find((item) => item.id === spare.id).cardCount, 0);
+    assert.equal(grouped.decks.find((item) => item.id === deck.id).cardCount, 5);
+    assert.equal(grouped.stats.learning, listing.stats.cards - 1);
+    assert.equal(grouped.stats.reviewing, 3);
+    assert.equal(grouped.stats.mastered, 1);
+    assert.equal(grouped.stats.accuracy, 67);
+    assert.deepEqual((await json(await call('/study/decks', 'GET', undefined, other.id), 200)).stats, empty.stats);
+
+    // Weight every attempt equally, regardless of question count.
+    await db.examAttempt.create({ data: { accountId: account.id, examId: 'n5-practice', answers: {},
+      correct: 1, total: 1, durationSeconds: 1 } });
+    const updated = await json(await call('/study/dashboard'), 200);
+    assert.equal(updated.totals.mastered, grouped.stats.mastered);
+    assert.equal(updated.totals.due, grouped.stats.due);
+    assert.equal(updated.totals.averageScore, Math.round((100 / result.total + 100) / 2));
 
     // Deleting a deck removes its cards; closing the account erases study data.
     await json(await call('/study/decks/' + imported.id, 'DELETE'), 204);

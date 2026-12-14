@@ -11,12 +11,11 @@ import { ApiProblem } from '../http';
 import { Identity, IdentityModule } from '../identity/identity';
 import { episodeCardSelect, episodeMeta, nativeKinds, officialChannelUrl, videoStatus, youtubeThumbnail } from './views';
 import { cueView, lineView } from '../subtitles/lines';
-import type { Cue } from '../subtitles/input';
+import { RevisionCueCache } from './revision-cue-cache';
 import { isUuid } from '../subtitles/input';
 
 const pageSize = 20;
 const seriesEpisodeLimit = 200;
-const revisionCueCacheLimit = 250;
 const seriesOrder = [
   { seasonNumber: 'asc' },
   { episodeNumber: { sort: 'asc', nulls: 'last' } }, { title: 'asc' }, { id: 'asc' },
@@ -33,28 +32,15 @@ const seriesSelect = (playable: Prisma.EpisodeWhereInput) => ({
 @Injectable()
 class Catalog {
   /** SubtitleRevision rows are immutable once published; cache mapped cues by revisionId. */
-  private readonly revisionCues = new Map<string, Cue[]>();
+  private readonly revisionCues = new RevisionCueCache();
 
   constructor(private readonly db: Database, private readonly identity: Identity) {}
 
-  private async cuesForRevision(revisionId: string): Promise<Cue[]> {
-    const cached = this.revisionCues.get(revisionId);
-    if (cached) {
-      this.revisionCues.delete(revisionId);
-      this.revisionCues.set(revisionId, cached);
-      return cached;
-    }
-    const lines = await this.db.subtitleLine.findMany({
-      where: { revisionId },
-      ...lineView,
+  private cuesForRevision(revisionId: string) {
+    return this.revisionCues.get(revisionId, async () => {
+      const lines = await this.db.subtitleLine.findMany({ where: { revisionId }, ...lineView });
+      return lines.map(cueView);
     });
-    const cues = lines.map(cueView);
-    if (this.revisionCues.size >= revisionCueCacheLimit) {
-      const oldest = this.revisionCues.keys().next().value;
-      if (oldest) this.revisionCues.delete(oldest);
-    }
-    this.revisionCues.set(revisionId, cues);
-    return cues;
   }
 
   async series() {

@@ -24,7 +24,7 @@ import {
 } from "./DesignSystem";
 import type { AppState, ScreenId } from "./appState";
 import { HomeScreen } from "../screens/HomeScreen";
-import { LibraryScreen } from "../screens/LibraryScreen";
+import { LibraryScreen, useLibraryControls } from "../screens/LibraryScreen";
 import { GridSkeleton } from "../screens/common";
 import { checkpointEpisode, formatTime } from "../lib/mappers";
 
@@ -173,6 +173,7 @@ DesktopSidebar.displayName = "DesktopSidebar";
  * ========================================================================== */
 export const ScreenViewport: React.FC<{ screen: ScreenId; state: AppState }> = ({ screen, state }) => {
   const [isMobile, setIsMobile] = useState(false);
+  const libraryControls = useLibraryControls();
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
 
@@ -215,7 +216,7 @@ export const ScreenViewport: React.FC<{ screen: ScreenId; state: AppState }> = (
       case "Home":
         return <HomeScreen state={state} isMobile={isMobile} />;
       case "Library":
-        return <LibraryScreen state={state} isMobile={isMobile} />;
+        return <LibraryScreen controls={libraryControls} state={state} isMobile={isMobile} />;
       case "Watch":
         return <WatchScreen state={state} isMobile={isMobile} />;
       case "Auth":

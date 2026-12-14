@@ -21,6 +21,26 @@ const WireframesWorkspace = dynamic(() =>
   import("./wireframes/WireframesWorkspace").then((module) => module.WireframesWorkspace),
 );
 
+const routes: Partial<Record<ScreenId, string>> = {
+  Home: "", Library: "#/library", Review: "#/review", Exams: "#/exams",
+  Notebook: "#/notebook", Progress: "#/progress", Auth: "#/auth",
+};
+
+// Next owns history.state. Use the public URL only; do not serialize account or lesson data.
+function pushScreen(screen: ScreenId, episodeId?: string) {
+  const url = new URL(window.location.href);
+  url.searchParams.delete("series");
+  url.searchParams.delete("episode");
+  url.hash = routes[screen] ?? "";
+  if (screen === "Watch" && episodeId) url.searchParams.set("episode", episodeId);
+  if (url.href === window.location.href) return;
+  try {
+    window.history.pushState(null, "", url);
+  } catch {
+    // Embedded previews can disallow history; the in-page controls still work.
+  }
+}
+
 export default function App({ wireframes }: { wireframes: boolean }) {
   const auth = useSession();
   const [episodeId, setEpisodeId] = useState<string>();
@@ -194,15 +214,20 @@ function AccountApp({ wireframes, auth, episodeId, onEpisodeChange }: {
     [notify],
   );
 
+  const pendingRoute = useRef<AbortController | null>(null);
   const navigate = useCallback((next: ScreenId) => {
-    setScreen((curr) => {
-      if (next === "Auth" && curr !== "Auth") setPreviousScreen(curr);
-      return next;
-    });
+    pendingRoute.current?.abort();
+    if (next === "Auth" && screen !== "Auth") setPreviousScreen(screen);
+    if (next !== "Library") setSeriesFilter(null);
+    pushScreen(next, watch?.episode.id);
+    setScreen(next);
     window.scrollTo({ top: 0 });
-  }, []);
+  }, [screen, watch]);
 
   const openEpisode = useCallback((episode: Episode, options?: { startAt?: number }) => {
+    pendingRoute.current?.abort();
+    pushScreen("Watch", episode.id);
+    setSeriesFilter(null);
     setWatch({ episode, startAt: options?.startAt, nonce: Date.now() });
     setScreen("Watch");
     window.scrollTo({ top: 0 });
@@ -213,23 +238,41 @@ function AccountApp({ wireframes, auth, episodeId, onEpisodeChange }: {
   }, [onEpisodeChange, screen, watch]);
 
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const episodeId = entryEpisodeId ?? params.get("episode");
-    const seriesSlug = params.get("series");
-    if (!episodeId && seriesSlug && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(seriesSlug)) {
-      setSeriesFilter(seriesSlug);
-      navigate("Library");
-      return;
-    }
-    if (!episodeId || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(episodeId)) return;
-    const controller = new AbortController();
-    void endpoints.episode(episodeId, controller.signal).then((episode) => {
-      if (!controller.signal.aborted) openEpisode(toEpisode(episode));
-    }).catch((error: unknown) => {
-      if (!controller.signal.aborted) fail(error);
-    });
-    return () => controller.abort();
-  }, [entryEpisodeId, fail, navigate, openEpisode]);
+    // Restore directly: calling navigate/openEpisode here would create a new history entry.
+    const restore = (initialEpisodeId?: string) => {
+      pendingRoute.current?.abort();
+      const { searchParams, hash, pathname } = new URL(window.location.href);
+      if (pathname !== "/" || hash === "#/wireframes") return;
+      const episodeId = initialEpisodeId ?? searchParams.get("episode");
+      const seriesSlug = searchParams.get("series");
+      setSeriesFilter(null);
+      if (episodeId && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(episodeId)) {
+        const controller = new AbortController();
+        pendingRoute.current = controller;
+        void endpoints.episode(episodeId, controller.signal).then((episode) => {
+          if (controller.signal.aborted) return;
+          setWatch({ episode: toEpisode(episode), nonce: Date.now() });
+          setScreen("Watch");
+          window.scrollTo({ top: 0 });
+        }).catch((error: unknown) => {
+          if (!controller.signal.aborted) fail(error);
+        });
+      } else if (seriesSlug && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(seriesSlug)) {
+        setSeriesFilter(seriesSlug);
+        setScreen("Library");
+      } else {
+        const route = (Object.keys(routes) as ScreenId[]).find((id) => routes[id] === hash);
+        if (route) setScreen(route);
+      }
+    };
+    const onPopState = () => restore();
+    restore(entryEpisodeId);
+    window.addEventListener("popstate", onPopState);
+    return () => {
+      window.removeEventListener("popstate", onPopState);
+      pendingRoute.current?.abort();
+    };
+  }, [entryEpisodeId, fail]);
 
   /* ------------------------------ Hồ sơ, Sổ tay ------------------------------ */
   const [profile, setProfile] = useState<ApiMe | null>(null);
@@ -253,12 +296,16 @@ function AccountApp({ wireframes, auth, episodeId, onEpisodeChange }: {
     await endpoints.saveCheckpoint(episodeId, positionMs, accountId);
   }, [accountId]);
 
+  const checkpointRequest = useRef(0);
   const refreshCheckpoints = useCallback(() => {
     const signal = requests.current?.signal;
     if (!accountId || signal?.aborted) return;
+    const request = ++checkpointRequest.current;
     endpoints
       .checkpoints(signal)
-      .then(({ items }) => setCheckpoints(items))
+      .then(({ items }) => {
+        if (!signal?.aborted && request === checkpointRequest.current) setCheckpoints(items);
+      })
       .catch(() => undefined);
   }, [accountId]);
 

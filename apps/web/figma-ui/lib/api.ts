@@ -17,6 +17,7 @@ export interface ApiOptions {
   signal?: AbortSignal;
   cache?: RequestCache;
   expectedAccountId?: string;
+  keepalive?: boolean;
 }
 
 export async function api<T>(path: string, options: ApiOptions = {}): Promise<T> {
@@ -29,6 +30,7 @@ export async function api<T>(path: string, options: ApiOptions = {}): Promise<T>
         ...(options.body !== undefined && { "Content-Type": "application/json" }),
         ...(options.expectedAccountId && { "X-Expected-Account": options.expectedAccountId }),
       },
+      keepalive: options.keepalive,
       body: options.body === undefined ? undefined : JSON.stringify(options.body),
       cache: options.cache ?? "no-store",
       credentials: "same-origin",
@@ -505,7 +507,7 @@ export const endpoints = {
   checkpoint: (episodeId: string, signal?: AbortSignal) =>
     api<{ checkpoint: { positionMs: number } | null }>("/learning/checkpoints/" + episodeId, { signal }),
   saveCheckpoint: (episodeId: string, positionMs: number, expectedAccountId: string) =>
-    api<unknown>("/learning/checkpoints/" + episodeId, { method: "PUT", body: { positionMs }, expectedAccountId }),
+    api<unknown>("/learning/checkpoints/" + episodeId, { method: "PUT", body: { positionMs }, keepalive: true, expectedAccountId }),
 
   /* Ôn tập (flashcard SM-2) */
   decks: (signal?: AbortSignal) =>

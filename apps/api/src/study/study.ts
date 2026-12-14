@@ -9,7 +9,7 @@ import { ApiProblem } from '../http';
 import { Identity, IdentityModule } from '../identity/identity';
 import { addDays, recordActivity, streaks, studyDay } from './activity';
 import { practiceExams, starterDecks, type ExamSection, type PracticeExam } from './content';
-import { cardStatus, previewIntervals, scheduleReview } from './srs';
+import { cardStatus, previewIntervals, scheduleReview, statusRules } from './srs';
 
 const maxDecks = 100;
 const maxCardsPerDeck = 2000;
@@ -107,9 +107,13 @@ function attemptInput(exam: PracticeExam, body: unknown) {
     timedOut: timedOut === true };
 }
 
-function score(exam: PracticeExam, answers: Record<string, number>) {
-  const bySection = Object.fromEntries(sections.map((section) => [section, { correct: 0, total: 0 }])) as
+function emptySectionScores() {
+  return Object.fromEntries(sections.map((section) => [section, { correct: 0, total: 0 }])) as
     Record<ExamSection, { correct: number; total: number }>;
+}
+
+function score(exam: PracticeExam, answers: Record<string, number>) {
+  const bySection = emptySectionScores();
   let correct = 0;
   for (const question of exam.questions) {
     bySection[question.section].total += 1;
@@ -173,25 +177,44 @@ export class Study {
     }
   }
 
+  private async cardCounts(accountId: string) {
+    // Return at most one row per deck, not one per card. Counts fit in int (2,000 cards/deck).
+    const rows = await this.db.$queryRaw<{
+      deckId: string; cards: number; due: number; learning: number; mastered: number;
+    }[]>`
+      SELECT deck_id AS "deckId", count(*)::int AS cards,
+        (count(*) FILTER (WHERE due_at <= ${new Date()}))::int AS due,
+        (count(*) FILTER (WHERE repetitions < ${statusRules.reviewingRepetitions}))::int AS learning,
+        (count(*) FILTER (WHERE repetitions >= ${statusRules.masteredRepetitions}
+          AND interval_days >= ${statusRules.masteredDays}))::int AS mastered
+      FROM review_cards WHERE account_id = ${accountId}::uuid GROUP BY deck_id
+    `;
+    const totals = { cards: 0, due: 0, learning: 0, reviewing: 0, mastered: 0 };
+    for (const row of rows) {
+      totals.cards += row.cards;
+      totals.due += row.due;
+      totals.learning += row.learning;
+      totals.mastered += row.mastered;
+      totals.reviewing += row.cards - row.learning - row.mastered;
+    }
+    return { totals, byDeck: new Map(rows.map((row) => [row.deckId, row])) };
+  }
+
   async decks(accountId: string) {
-    const now = new Date();
-    const [decks, totals, due, statusRows, reviews, remembered] = await Promise.all([
+    const [decks, counts, ratings] = await Promise.all([
       this.db.deck.findMany({ where: { accountId }, orderBy: [{ createdAt: 'desc' }, { id: 'asc' }],
-        select: { ...deckFields, _count: { select: { cards: true } } } }),
-      this.db.reviewCard.groupBy({ by: ['deckId'], where: { accountId }, _count: { _all: true } }),
-      this.db.reviewCard.groupBy({ by: ['deckId'], where: { accountId, dueAt: { lte: now } }, _count: { _all: true } }),
-      this.db.reviewCard.findMany({ where: { accountId }, select: { intervalDays: true, repetitions: true } }),
-      this.db.reviewLog.count({ where: { accountId } }),
-      this.db.reviewLog.count({ where: { accountId, rating: { not: ReviewRating.AGAIN } } }),
+        select: deckFields }),
+      this.cardCounts(accountId),
+      this.db.reviewLog.groupBy({ by: ['rating'], where: { accountId }, _count: { _all: true } }),
     ]);
-    const dueBy = new Map(due.map((row) => [row.deckId, row._count._all]));
-    const counts = { learning: 0, reviewing: 0, mastered: 0 };
-    statusRows.forEach((row) => { counts[cardStatus(row)] += 1; });
+    const reviews = ratings.reduce((sum, row) => sum + row._count._all, 0);
+    const again = ratings.find((row) => row.rating === ReviewRating.AGAIN)?._count._all ?? 0;
     return {
-      decks: decks.map(({ _count, ...deck }) => ({ ...deck, cardCount: _count.cards, dueCount: dueBy.get(deck.id) ?? 0 })),
-      stats: { cards: totals.reduce((sum, row) => sum + row._count._all, 0),
-        due: due.reduce((sum, row) => sum + row._count._all, 0), ...counts, reviews,
-        accuracy: reviews ? Math.round(remembered / reviews * 100) : 0 },
+      decks: decks.map((deck) => {
+        const countsForDeck = counts.byDeck.get(deck.id);
+        return { ...deck, cardCount: countsForDeck?.cards ?? 0, dueCount: countsForDeck?.due ?? 0 };
+      }),
+      stats: { ...counts.totals, reviews, accuracy: reviews ? Math.round((reviews - again) / reviews * 100) : 0 },
     };
   }
 
@@ -340,16 +363,18 @@ export class Study {
     const rows = await this.db.examAttempt.findMany({ where: { accountId },
       orderBy: [{ completedAt: 'desc' }, { id: 'asc' }], select: attemptFields });
     const attempts = rows.filter((row) => practiceExams.some((exam) => exam.id === row.examId)).map(attemptSummary);
-    const weak = sections.map((section) => {
-      let correct = 0;
-      let total = 0;
-      for (const row of rows) {
-        const exam = practiceExams.find((item) => item.id === row.examId);
-        if (!exam) continue;
-        const part = score(exam, (row.answers ?? {}) as Record<string, number>).sections[section];
-        correct += part.correct;
-        total += part.total;
+    const bySection = emptySectionScores();
+    for (const row of rows) {
+      const exam = practiceExams.find((item) => item.id === row.examId);
+      if (!exam) continue;
+      const parts = score(exam, (row.answers ?? {}) as Record<string, number>).sections;
+      for (const section of sections) {
+        bySection[section].correct += parts[section].correct;
+        bySection[section].total += parts[section].total;
       }
+    }
+    const weak = sections.map((section) => {
+      const { correct, total } = bySection[section];
       return { section, correct, total, percent: total ? Math.round(correct / total * 100) : 0 };
     }).filter((part) => part.total > 0 && part.percent < 80).sort((a, b) => a.percent - b.percent);
     const percents = attempts.map((attempt) => attempt.percent);
@@ -395,29 +420,31 @@ export class Study {
   async dashboard(accountId: string) {
     const today = studyDay();
     const yearFrom = addDays(today, -365);
-    const [days, cards, due, mastered, reviews, attempts, words, cues] = await Promise.all([
+    const [days, counts, reviews, [attempts], words, cues] = await Promise.all([
       this.db.studyDay.findMany({ where: { accountId, day: { lte: new Date(today + 'T00:00:00Z') } },
         orderBy: { day: 'asc' }, select: { day: true, reviews: true, exams: true, watch: true } }),
-      this.db.reviewCard.count({ where: { accountId } }),
-      this.db.reviewCard.count({ where: { accountId, dueAt: { lte: new Date() } } }),
-      this.db.reviewCard.count({ where: { accountId, intervalDays: { gte: 21 }, repetitions: { gte: 3 } } }),
+      this.cardCounts(accountId),
       this.db.reviewLog.count({ where: { accountId } }),
-      this.db.examAttempt.findMany({ where: { accountId }, select: { correct: true, total: true } }),
+      // Average individual scores, not pooled answers; round only after averaging.
+      this.db.$queryRaw<{ exams: number; averageScore: number }[]>`
+        SELECT count(*)::int AS exams,
+          coalesce(round(avg(CASE WHEN total = 0 THEN 0 ELSE correct::numeric * 100 / total END)), 0)::int AS "averageScore"
+        FROM exam_attempts WHERE account_id = ${accountId}::uuid
+      `,
       this.db.bookmark.count({ where: { accountId, entryId: { not: null } } }),
       this.db.bookmark.count({ where: { accountId, cueId: { not: null } } }),
     ]);
     const activity = days.map((row) => ({ day: row.day.toISOString().slice(0, 10), reviews: row.reviews,
       exams: row.exams, watch: row.watch }));
     const activeDays = activity.filter((row) => row.reviews + row.exams + row.watch > 0).map((row) => row.day);
-    const percents = attempts.map((row) => (row.total ? row.correct / row.total * 100 : 0));
+    const { cards, due, mastered } = counts.totals;
     const heatFrom = addDays(today, -(heatmapDays - 1));
     return {
       today: activity.find((row) => row.day === today) ?? { day: today, reviews: 0, exams: 0, watch: 0 },
       streak: { ...streaks(activeDays, today), activeDays: activeDays.filter((day) => day >= yearFrom).length },
       heatmap: activity.filter((row) => row.day >= heatFrom),
       heatmapFrom: heatFrom,
-      totals: { cards, due, mastered, reviews, exams: attempts.length,
-        averageScore: percents.length ? Math.round(percents.reduce((a, b) => a + b, 0) / percents.length) : 0,
+      totals: { cards, due, mastered, reviews, ...attempts,
         savedWords: words, savedCues: cues },
     };
   }
