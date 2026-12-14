@@ -108,12 +108,32 @@ export const YouTubePlayer: React.FC<{
     const maxAdvance = (from: Sample, now: number) =>
       0.35 + Math.max(0, now - from.at) / 1000 * (player.getPlaybackRate?.() || 1);
 
+    // The iframe has no seeking event. Two adjacent samples can both be from
+    // the old timeline, even when the second one has advanced. Require a short
+    // run on the new timeline, longer around a buffer or an explicit seek.
+    const confirmJump = (seconds: number, now: number, state: number) => {
+      if (!candidate || seconds < candidate.seconds || seconds - candidate.seconds > maxAdvance(candidate, now)) {
+        candidate = { seconds, at: now };
+        return false;
+      }
+      const age = now - candidate.at;
+      if (age < (pending || buffered || now < settleUntil ? 400 : 160)) return false;
+      // A paused fine scrub can stay at the same timestamp; playing frames
+      // sometimes repeat because the iframe hasn't published a new value yet.
+      if (state === 1 && seconds === candidate.seconds && age < 500) return false;
+      const backstep = last ? last.seconds - candidate.seconds : 0;
+      return !!pending || state === 2 || backstep <= 0 || backstep >= 0.15;
+    };
+
     const sample = () => {
       if (cancelled) return;
       const state = player.getPlayerState?.();
       // Buffering alone is not a seek. In particular the first timestamp when
       // resuming can be just before the cue boundary we have already passed.
-      if (state === 3) buffered = true;
+      if (state === 3) {
+        buffered = true;
+        candidate = undefined;
+      }
       if (state !== 1 && state !== 2) return;
       const raw = player.getCurrentTime?.();
       if (!Number.isFinite(raw)) return;
@@ -123,30 +143,30 @@ export const YouTubePlayer: React.FC<{
       if (pending) {
         const delta = raw - segmentStart - pending.seconds;
         const stale = last?.seconds === seconds && Math.abs(delta) > 0.01;
-        if (now < settleUntil && (stale || delta < -0.01 || delta > maxAdvance(pending, now))) return;
+        const missed = stale || delta < -0.01 || delta > maxAdvance(pending, now);
+        // A timeout permits a real keyframe miss, not an unconditional rollback
+        // to the very first (possibly stale) timestamp after buffering.
+        if (missed && (now < settleUntil || !confirmJump(seconds, now, state))) return;
         pending = undefined;
       } else if (last && (seconds < last.seconds || seconds - last.seconds > maxAdvance(last, now))) {
-        // Native scrubs do not have a dedicated event. Require a second coherent
-        // sample for an unexpected clock change in *either* direction. Cached
-        // duplicates while playing aren't independent evidence of a seek.
-        if (!candidate || seconds < candidate.seconds || seconds - candidate.seconds > maxAdvance(candidate, now)) {
-          candidate = { seconds, at: now };
-          return;
-        }
-        if (seconds === candidate.seconds && (state === 1 || now < settleUntil) && now - candidate.at < 500) return;
-        // A small negative correction is normally jitter. A repeated position
-        // while paused after buffering can also be a fine native scrub.
-        const backstep = last.seconds - candidate.seconds;
-        if (backstep > 0 && backstep < 0.15 && !(buffered && state === 2)) return;
+        if (!confirmJump(seconds, now, state)) return;
         discontinuity = true;
       }
+      if (discontinuity || buffered) settleUntil = Math.max(settleUntil, now + 500);
       candidate = undefined;
       buffered = false;
       if (state === 1 && raw < segmentStart - 1) {
         seek(0);
         return;
       }
-      last = { seconds, at: now };
+      // Re-polling the same cached value must not erase the elapsed time
+      // available for the next real update (notably at 2×). Bound the credit
+      // so a long stall can't disguise an arbitrary jump as normal playback.
+      if (!discontinuity && state === 1 && last?.seconds === seconds) {
+        last.at = Math.max(last.at, now - 500);
+      } else {
+        last = { seconds, at: now };
+      }
       if (state === 1 && seconds >= limit) player.pauseVideo();
       callbacks.current.onTime(seconds, discontinuity);
     };
@@ -193,7 +213,10 @@ export const YouTubePlayer: React.FC<{
             },
             onStateChange: (event: { data: number }) => {
               if (cancelled) return;
-              if (event.data === 3) buffered = true;
+              if (event.data === 3) {
+                buffered = true;
+                candidate = undefined;
+              }
               if (event.data === 0) {
                 // A delayed end event can arrive even after the first good replay sample.
                 const anchor = pending ?? last;

@@ -437,8 +437,7 @@ const WatchInner: React.FC<{ account?: string; state: AppState; target: WatchTar
   /* ---- Trình phát (giữ thời gian trong ref, chỉ cập nhật giao diện khi đổi câu) ---- */
   const controlsRef = useRef<PlayerControls | null>(null);
   const timeRef = useRef(initialStartSeconds);
-  const userSeekedRef = useRef(false);
-  const appliedResumeRef = useRef(false);
+  const resumeClosed = useRef(false);
 
   const [playing, setPlaying] = useState(false);
   const [playerReady, setPlayerReady] = useState(false);
@@ -481,17 +480,21 @@ const WatchInner: React.FC<{ account?: string; state: AppState; target: WatchTar
     if (playerReady) controlsRef.current?.setRate(S.rate);
   }, [S.rate, playerReady]);
 
-  /* Nếu checkpoint từ server về sau khi player đã mount và người dùng chưa tua tay, tua mượt đến vị trí cũ */
-  useEffect(() => {
-    if (!needResume || !playerReady || appliedResumeRef.current || userSeekedRef.current) return;
-    const posMs = resume.data?.checkpoint?.positionMs ?? 0;
-    if (posMs > 1000 && Math.abs(posMs / 1000 - initialStartSeconds) > 2) {
-      appliedResumeRef.current = true;
-      const posSec = posMs / 1000;
-      controlsRef.current?.seek(posSec);
+  // Resume is a one-shot startup hint. An in-flight response must never
+  // override playback, a native scrub, or an explicit choice in the transcript.
+  const applyResume = useCallback((controls: PlayerControls) => {
+    if (!needResume || resumeClosed.current || !resume.data) return;
+    resumeClosed.current = true;
+    const posSec = (resume.data.checkpoint?.positionMs ?? 0) / 1000;
+    if (posSec > 1 && Math.abs(posSec - initialStartSeconds) > 2) {
+      controls.seek(posSec);
       timeRef.current = posSec;
     }
-  }, [needResume, playerReady, resume.data, initialStartSeconds]);
+  }, [needResume, resume.data, initialStartSeconds]);
+
+  useEffect(() => {
+    if (playerReady && controlsRef.current) applyResume(controlsRef.current);
+  }, [playerReady, applyResume]);
 
   const syncCueAtTime = useCallback(function sync(seconds: number, discontinuity = false, action?: "resume" | "ended") {
     timeRef.current = seconds;
@@ -568,16 +571,32 @@ const WatchInner: React.FC<{ account?: string; state: AppState; target: WatchTar
     controlsRef.current = controls;
     setPlayerReady(true);
     if (duration) setPlayerDuration(duration);
+    applyResume(controls);
+  }, [applyResume]);
+
+  const handlePlayingChange = useCallback((next: boolean) => {
+    if (next) resumeClosed.current = true;
+    playingRef.current = next;
+    setPlaying(next);
   }, []);
+
+  const handlePlayerTime = useCallback((seconds: number, discontinuity = false, action?: "ended") => {
+    // Initial metadata seeks can report the starting position while paused.
+    // Only actual movement should disqualify a still-pending resume.
+    if (Math.abs(seconds - initialStartSeconds) > (discontinuity ? 0.01 : 1)) resumeClosed.current = true;
+    if (discontinuity) follower.current?.resume();
+    syncCueAtTime(seconds, discontinuity, action);
+  }, [initialStartSeconds, syncCueAtTime]);
 
   const seekToCue = useCallback(
     (index: number) => {
-      userSeekedRef.current = true;
+      resumeClosed.current = true;
       clearShadow();
       const controls = controlsRef.current;
       const list = transcriptRef.current;
       if (!controls || index >= list.length) return;
       const seconds = index < 0 ? 0 : Math.max(0, list[index].seconds - offsetRef.current + 0.01);
+      follower.current?.resume();
       controls.seek(seconds);
       syncCueAtTime(seconds, true);
       controls.play();
@@ -729,7 +748,7 @@ const WatchInner: React.FC<{ account?: string; state: AppState; target: WatchTar
   const rowsRef = useRef<HTMLDivElement>(null);
   const follower = useRef<ReturnType<typeof followTranscript> | null>(null);
   const dialogOpen = S.panel && tab === "dialog" && !detail.loading && transcript.length > 0;
-  // Silent intervals clear the highlight, but must not send the list to row 0.
+  // Keep a gap anchor only for reopening the panel, not for continuous scrolling.
   const followId = shown?.id ?? transcript[activeIdx]?.id;
   useLayoutEffect(() => {
     if (!dialogOpen || !listRef.current || !rowsRef.current) return;
@@ -744,8 +763,8 @@ const WatchInner: React.FC<{ account?: string; state: AppState; target: WatchTar
   useLayoutEffect(() => {
     if (!dialogOpen) return;
     const row = followId ? rowsRef.current?.querySelector<HTMLElement>(`[data-cue="${CSS.escape(followId)}"]`) : null;
-    follower.current?.show(row ?? undefined);
-  }, [dialogOpen, followId]);
+    follower.current?.show(shown ? row ?? undefined : undefined, playing, row ?? undefined);
+  }, [dialogOpen, followId, playing, shown]);
 
   /* ---- Toàn màn hình ---- */
   const mainRef = useRef<HTMLElement>(null);
@@ -981,8 +1000,8 @@ const WatchInner: React.FC<{ account?: string; state: AppState; target: WatchTar
                 nativeControls
                 onReady={handlePlayerReady}
                 onDuration={setPlayerDuration}
-                onTime={syncCueAtTime}
-                onPlayingChange={setPlaying}
+                onTime={handlePlayerTime}
+                onPlayingChange={handlePlayingChange}
                 onError={setPlayerError}
               />
             ) : detail.data && externalMedia && licensedPlayable ? (
@@ -992,8 +1011,8 @@ const WatchInner: React.FC<{ account?: string; state: AppState; target: WatchTar
                 segmentStart={detail.data.startSeconds}
                 segmentEnd={detail.data.endSeconds}
                 onReady={handlePlayerReady}
-                onTime={syncCueAtTime}
-                onPlayingChange={setPlaying}
+                onTime={handlePlayerTime}
+                onPlayingChange={handlePlayingChange}
                 onError={setPlayerError}
               />
             ) : detail.data && !detail.data.youtubeId ? (

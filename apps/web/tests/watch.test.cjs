@@ -115,7 +115,7 @@ function loadPlayer(name, window = {}) {
   return exports[name];
 }
 
-async function fakeYouTube({ segmentStart = 10, segmentEnd = 25, startSeconds = 0 } = {}) {
+async function fakeYouTube({ segmentStart = 10, segmentEnd = 25, startSeconds = 0, rate = 1 } = {}) {
   let vars;
   let events, tick, controls;
   let state = -1;
@@ -129,6 +129,7 @@ async function fakeYouTube({ segmentStart = 10, segmentEnd = 25, startSeconds = 
       constructor(_, options) { events = options.events; vars = options.playerVars; }
       getPlayerState() { return state; }
       getCurrentTime() { return raw; }
+      getPlaybackRate() { return rate; }
       seekTo(target) { seeks.push(target); }
       playVideo() {}
       pauseVideo() {}
@@ -188,17 +189,107 @@ test('Kaiju 6: a brief clock correction cannot reverse #36 to #35 on buffer or p
   }
 });
 
-test('confirmed native scrubs work both ways; a single stray sample is not a seek', async () => {
+test('stable native scrubs work both ways, including a short paused scrub after buffering', async (t) => {
+  let now = 0;
+  t.mock.method(Date, 'now', () => now);
   const { calls, sample } = await fakeYouTube();
   sample(12);
   sample(11.95);
   sample(0, 3);
   sample(11.95, 2);
+  now = 80;
+  sample(11.95, 2);
+  assert.deepEqual(calls, [[2, false]]);
+  now = 400;
+  sample(11.95, 2);
+  now = 1000;
   sample(10.5);
+  now = 1080;
   sample(10.58);
+  now = 1160;
+  sample(10.66);
+  now = 1700;
   sample(19);
-  sample(19.1);
-  assert.deepEqual(calls, [[2, false], [11.95 - 10, true], [10.58 - 10, true], [19.1 - 10, true]]);
+  now = 1860;
+  sample(19.16);
+  assert.deepEqual(calls, [[2, false], [11.95 - 10, true], [10.66 - 10, true], [19.16 - 10, true]]);
+});
+
+test('Kaiju 6: advancing stale bursts cannot move the panel from #33 back to #3 or #32', async (t) => {
+  let now = 0;
+  t.mock.method(Date, 'now', () => now);
+  for (const [origin, target] of [[9.8, 125.47], [125.47, 9.8]]) {
+    const { calls, controls, sample } = await fakeYouTube({ segmentStart: 0, segmentEnd: null });
+    now = 0;
+    sample(origin);
+    controls.seek(target);
+    now = 80;
+    sample(target);
+    now = 550;
+    sample(origin + 0.02);
+    for (now = 630; now <= 790; now += 80) sample(origin + 0.10);
+    sample(target + 0.48);
+    assert.deepEqual(calls, [[origin, false], [target, true], [target, true], [target + 0.48, false]]);
+  }
+  const { calls, sample } = await fakeYouTube({ segmentStart: 0, segmentEnd: null });
+  now = 0;
+  sample(125.55);
+  sample(0, 3);
+  now = 80;
+  sample(122);
+  now = 160;
+  sample(122.08);
+  now = 240;
+  sample(125.79);
+  now = 320;
+  sample(125.87);
+  assert.deepEqual(calls, [[125.55, false], [125.79, false], [125.87, false]]);
+});
+
+test('Kaiju 6: repeated stale paused values after buffering do not reverse #36 to #35', async (t) => {
+  let now = 0;
+  t.mock.method(Date, 'now', () => now);
+  const { calls, sample } = await fakeYouTube({ segmentStart: 0, segmentEnd: null });
+  sample(132.21);
+  sample(0, 3);
+  now = 80;
+  sample(132.15, 2);
+  now = 160;
+  sample(132.15, 2);
+  now = 240;
+  sample(132.24);
+  assert.deepEqual(calls, [[132.21, false], [132.24, false]]);
+});
+
+test('a cached iframe clock accepts the first real 320ms or 500ms update without an extra poll', async (t) => {
+  let now = 0;
+  t.mock.method(Date, 'now', () => now);
+  for (const rate of [0.5, 1, 1.5, 2]) {
+    for (const cadence of [320, 500]) {
+      const { calls, sample } = await fakeYouTube({ segmentStart: 0, segmentEnd: null, rate });
+      for (now = 0; now <= 2400; now += 80) {
+        const reported = 939.82 + Math.floor(now / cadence) * cadence / 1000 * rate;
+        sample(reported);
+        assert.deepEqual(calls.at(-1), [reported, false]);
+      }
+    }
+  }
+});
+
+test('a slow seek does not trust the first old timestamp on timeout', async (t) => {
+  let now = 0;
+  t.mock.method(Date, 'now', () => now);
+  const { calls, controls, sample } = await fakeYouTube({ segmentStart: 0, segmentEnd: null });
+  sample(9.8);
+  controls.seek(125.47);
+  sample(0, 3);
+  now = 1600;
+  sample(9.8);
+  now = 1680;
+  sample(9.88);
+  now = 1760;
+  sample(125.55);
+  assert.deepEqual(calls, [[9.8, false], [125.47, true], [125.55, true]]);
 });
 
 test('late samples on either side of a settled seek cannot flash the old line', async () => {
@@ -259,6 +350,9 @@ test('a keyframe seek eventually defers to real media time even if it misses the
   controls.seek(7);
   sample(16);
   now = 1600;
+  sample(16.25, 2);
+  assert.deepEqual(calls, [[7, true]]);
+  now = 2000;
   sample(16.25, 2);
   assert.deepEqual(calls, [[7, true], [6.25, true]]);
 });
