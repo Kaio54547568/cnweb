@@ -8,7 +8,7 @@ const paper = { level: 'N2', title: 'A', sub: '', mode: 'exam', ids, resultKey: 
 const key = Object.fromEntries(ids.map((id) => [id, { a: 1, o: ['a', 'b'] }]));
 
 function sessionStore(t) {
-  let saved;
+  let saved = null;
   const localStorage = { getItem: () => saved, setItem: (_, value) => { saved = value; } };
   global.window = { localStorage, confirm: () => false };
   t.after(() => { delete global.window; });
@@ -20,45 +20,120 @@ function sessionStore(t) {
 }
 
 for (const expired of [false, true]) {
-  test('missing questions preserve score and answers ' + (expired ? 'on expiry' : 'on submit'), (t) => {
+  test('missing questions preserve score and answers ' + (expired ? 'on expiry' : 'on submit'), async (t) => {
     const { actions, read } = sessionStore(t);
-    const answer = () => {
-      assert.equal(actions.start(paper), true);
-      for (const id of ids) actions.answer(id, 1, 1);
+    const answer = async () => {
+      assert.equal(await actions.start(paper), true);
+      for (const id of ids) await actions.answer(read().session.id, id, 1, 1);
     };
-    answer();
-    assert.equal(actions.grade(read().session.id, key), true);
-    answer();
-    actions.answer(ids[1], 2, 1);
-    if (expired) actions.setTimer(Date.now() - 1000);
+    await answer();
+    assert.equal(await actions.grade(read().session.id, key), true);
+    await answer();
+    await actions.answer(read().session.id, ids[1], 2, 1);
+    if (expired) await actions.setTimer(read().session.id, Date.now() - 1000);
     const before = read();
     assert.deepEqual(before.results[paper.resultKey].slice(0, 2), [2, 2]);
     for (const incomplete of [{}, { [ids[0]]: key[ids[0]] }, { ...key, [ids[1]]: { a: 3, o: ['a'] } }]) {
-      assert.equal(actions.grade(before.session.id, incomplete), false);
+      assert.equal(await actions.grade(before.session.id, incomplete), false);
       assert.deepEqual(read(), before);
     }
-    assert.equal(actions.grade(before.session.id, key), true);
+    assert.equal(await actions.grade(before.session.id, key), true);
     assert.deepEqual(read().results[paper.resultKey].slice(0, 2), [1, 2]);
-    assert.equal(actions.grade(before.session.id, key), false);
+    assert.equal(await actions.grade(before.session.id, key), false);
   });
 }
 
-test('replacing a saved draft requires confirmation, including after reload', (t) => {
+test('replacing a saved draft requires confirmation, including after reload', async (t) => {
   const { actions, open, read } = sessionStore(t);
-  actions.start(paper);
-  actions.answer(ids[0], 1, 1);
-  actions.setTimer(Date.now() + 60000);
+  await actions.start(paper);
+  await actions.answer(read().session.id, ids[0], 1, 1);
+  await actions.setTimer(read().session.id, Date.now() + 60000);
   const before = read();
   const reloaded = open();
   const next = { ...paper, title: 'B', mode: 'instant' };
-  assert.equal(reloaded.start(next), false);
+  assert.equal(await reloaded.start(next), false);
   assert.deepEqual(read(), before);
   window.confirm = () => true;
-  assert.equal(reloaded.start(next), true);
+  assert.equal(await reloaded.start(next), true);
   assert.equal(read().session.title, 'B');
   assert.deepEqual(read().session.answers, {});
-  assert.equal(reloaded.grade(before.session.id, key), false);
+  assert.equal(await reloaded.grade(before.session.id, key), false);
   assert.equal(read().session.graded, false);
+});
+
+test('a background tab cannot overwrite, submit or clear the newer session before storage events arrive', async (t) => {
+  const { actions: a, open, read } = sessionStore(t);
+  const b = open();
+  await a.start(paper);
+  const old = read().session.id;
+  await a.answer(old, ids[0], 1, 1);
+  assert.equal(await b.start({ ...paper, title: 'B' }), false);
+  window.confirm = () => true;
+  assert.equal(await b.start({ ...paper, title: 'B' }), true);
+  const id = read().session.id;
+  await b.answer(id, ids[0], 2, 1);
+  const expected = read().session;
+  await a.setLevel('N5');
+  await a.setFilter({ kw: 'test' });
+  assert.equal(await a.quit(old), false);
+  assert.equal(await a.answer(old, ids[0], 1, 1), false);
+  assert.equal(await a.setTimer(old, 1), false);
+  assert.equal(await a.setTab(old, 'goi'), false);
+  assert.equal(await a.grade(old, key), false);
+  assert.deepEqual(read().session, expected);
+});
+
+test('a change during confirmation cancels replacement, and a stopped timer cannot submit', async (t) => {
+  const { actions: a, open, read } = sessionStore(t);
+  await a.start(paper);
+  const b = open();
+  const id = read().session.id;
+  const end = Date.now() - 5;
+  await a.setTimer(id, end);
+  window.confirm = () => { void b.answer(id, ids[1], 1, 1); return true; };
+  assert.equal(await a.start({ ...paper, title: 'B' }), false);
+  assert.equal(read().session.answers[ids[1]], 1);
+  await b.setTimer(id, null);
+  assert.equal(await a.grade(id, key, end), false);
+  await b.setTimer(id, end);
+  assert.equal(await a.grade(id, key, end), true);
+  assert.deepEqual(read().results[paper.resultKey].slice(0, 2), [1, 2]);
+});
+
+test('two tabs serialize changes to the same exam and merge independent answers', async (t) => {
+  const { actions: a, open, read } = sessionStore(t);
+  const b = open();
+  let tail = Promise.resolve();
+  window.navigator = { locks: { request(name, callback) {
+    assert.equal(name, 'cnweb-jlpt-past-v1');
+    tail = tail.then(callback);
+    return tail;
+  } } };
+  assert.deepEqual(await Promise.all([a.start(paper), b.start(paper)]), [true, false]);
+  const id = read().session.id;
+  await Promise.all([a.answer(id, ids[0], 1, 1), b.answer(id, ids[1], 2, 1)]);
+  assert.deepEqual(read().session.answers, { [ids[0]]: 1, [ids[1]]: 2 });
+  assert.deepEqual(await Promise.all([b.grade(id, key), a.grade(id, key)]), [true, false]);
+});
+
+test('the active screen synchronizes on storage events and unsubscribes on unmount', async (t) => {
+  const { actions, open } = sessionStore(t);
+  let handle, cleanup, current;
+  window.addEventListener = (event, listener) => { assert.equal(event, 'storage'); handle = listener; };
+  window.removeEventListener = (event, listener) => { assert.equal(handle, listener); handle = null; };
+  t.mock.method(require('react'), 'useSyncExternalStore', (subscribe, get) => {
+    cleanup = subscribe(() => { current = get(); });
+    return get();
+  });
+  open();
+  current = require('../dist/test/past-papers-store').usePastStore();
+  await actions.start(paper);
+  handle({ key: 'other' });
+  assert.equal(current.session, null);
+  handle({ key: 'cnweb-jlpt-past-v1' });
+  assert.equal(current.session.title, 'A');
+  cleanup();
+  assert.equal(handle, null);
 });
 
 test('a partial bank is retried and explicit retry refreshes even a cached index', async (t) => {

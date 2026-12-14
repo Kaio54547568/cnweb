@@ -68,4 +68,6 @@ Tiến độ từng câu, kết quả từng đề/phần, phiên đang làm và
 
 Trình duyệt giữ một phiên làm bài. Khi bắt đầu bài mới, chọn Hủy ở hộp xác nhận để giữ bài chưa nộp. Nếu mở lại phiên mà đề tải thiếu, chọn **Tải lại đề**. Điểm cũ và đáp án được giữ nguyên trong lúc chờ. Nếu đã hết thời gian, hệ thống chấm ngay khi tải đủ câu hỏi và đáp án hợp lệ.
 
+Các tab cùng trình duyệt nhận cập nhật qua sự kiện `storage`. Mỗi thao tác đọc lại dữ liệu mới nhất và kiểm tra ID phiên trước khi sửa bài. Khi trình duyệt hỗ trợ Web Locks, các tab lần lượt ghi thay đổi để tránh ghi đè khi chọn đáp án cùng lúc. Trên trình duyệt thiếu Web Locks, chỉ nên thao tác trong một tab tại một thời điểm. Sau khi cập nhật ứng dụng, tải lại các tab cũ trước khi làm tiếp.
+
 Chạy `pnpm --filter @cnweb/web test` để kiểm tra bằng dữ liệu giả, không cần tải đề thật.

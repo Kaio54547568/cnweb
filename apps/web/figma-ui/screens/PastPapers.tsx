@@ -313,8 +313,8 @@ export const PastPapersSection: React.FC<{ go: Go }> = ({ go }) => {
   const donePct = bank.list.length ? Math.round((done.length / bank.list.length) * 100) : 0;
   const accuracy = done.length ? Math.round((right / done.length) * 100) : 0;
   const years = [...new Set(bank.tags.map((tag) => tag.slice(0, 4)))].sort().reverse();
-  const start = (tag: string, part: PastSection | "all") => {
-    const started = pastActions.start({
+  const start = async (tag: string, part: PastSection | "all") => {
+    const started = await pastActions.start({
       level: bank.level,
       title: `${bank.level} ${tagLabel(tag)} · ${partLabel(part)}`,
       sub: "Làm hết rồi chấm",
@@ -617,14 +617,14 @@ const Runner: React.FC<{ bank: PastBank; session: Session; wrapper: string; go: 
   const playerTag = listenTags[0];
   const answered = ids.filter((id) => session.answers[id] !== undefined).length;
   const score = scoreSession(bank, ids, session.answers);
-  const doGrade = useCallback(() => {
-    if (pastActions.grade(session.id, bank.byId)) window.scrollTo({ top: 0, behavior: "smooth" });
+  const doGrade = useCallback(async (expiredAt?: number) => {
+    if (await pastActions.grade(session.id, bank.byId, expiredAt)) window.scrollTo({ top: 0, behavior: "smooth" });
   }, [bank, session.id]);
   const multiSection = new Set(tabs.map((y) => y.sec)).size > 1;
 
   const jump = (id: string) => {
     const key = tabKeyOf(bank, ids, bank.byId[id]);
-    if (key !== tab?.key) pastActions.setTab(key);
+    if (key !== tab?.key) pastActions.setTab(session.id, key);
     setGridOpen(false);
     requestAnimationFrame(() =>
       window.setTimeout(
@@ -636,23 +636,23 @@ const Runner: React.FC<{ bank: PastBank; session: Session; wrapper: string; go: 
   const moveTab = (d: number) => {
     const i = tabs.findIndex((x) => x.key === tab?.key) + d;
     if (tabs[i]) {
-      pastActions.setTab(tabs[i].key);
+      pastActions.setTab(session.id, tabs[i].key);
       window.scrollTo({ top: 0, behavior: "smooth" });
     }
   };
   const retryWrong = () => {
     const wrong = ids.filter((id) => session.answers[id] !== bank.byId[id].a);
     const units = new Set(wrong.map((id) => bank.byId[id].unit));
-    pastActions.start({
+    void pastActions.start({
       level: bank.level,
       title: "Làm lại câu sai",
       sub: session.title,
       mode: "instant",
       ids: ids.filter((id) => units.has(bank.byId[id].unit)),
-    });
+    }, session.id);
   };
   const leave = () => {
-    pastActions.quit();
+    void pastActions.quit(session.id);
     go({ kind: "library" });
   };
 
@@ -727,7 +727,7 @@ const Runner: React.FC<{ bank: PastBank; session: Session; wrapper: string; go: 
         q={q}
         pick={session.answers[id]}
         show={shown(id)}
-        onPick={(k) => pastActions.answer(id, k, q.a)}
+        onPick={(k) => pastActions.answer(session.id, id, k, q.a)}
       />,
     );
   });
@@ -816,7 +816,7 @@ const Runner: React.FC<{ bank: PastBank; session: Session; wrapper: string; go: 
                 )}
                 <button
                   type="button"
-                  onClick={() => pastActions.setTab(x.key)}
+                  onClick={() => pastActions.setTab(session.id, x.key)}
                   aria-pressed={x.key === tab?.key}
                   className={cx(
                     "kotoba-glass-control kotoba-glass-button font-jp rounded-full px-3.5 py-1.5 text-sm font-semibold cursor-pointer",
@@ -852,8 +852,8 @@ const Runner: React.FC<{ bank: PastBank; session: Session; wrapper: string; go: 
           <div className="flex flex-wrap items-center gap-2 lg:flex-col lg:items-stretch">
             <Timer
               session={session}
-              onStart={() => pastActions.setTimer(Date.now() + (session.minutes ?? 30) * 60_000)}
-              onStop={() => pastActions.setTimer(null)}
+              onStart={() => pastActions.setTimer(session.id, Date.now() + (session.minutes ?? 30) * 60_000)}
+              onStop={() => pastActions.setTimer(session.id, null)}
               onExpire={doGrade}
             />
             <p className="text-sm text-muted">
@@ -1187,7 +1187,7 @@ const ResultCard: React.FC<{
   );
 };
 
-const Timer: React.FC<{ session: Session; onStart: () => void; onStop: () => void; onExpire: () => void }> = ({
+const Timer: React.FC<{ session: Session; onStart: () => void; onStop: () => void; onExpire: (end: number) => void }> = ({
   session,
   onStart,
   onStop,
@@ -1200,7 +1200,7 @@ const Timer: React.FC<{ session: Session; onStart: () => void; onStop: () => voi
     return () => window.clearInterval(timer);
   }, [session.timerEnd]);
   useEffect(() => {
-    if (session.timerEnd && now >= session.timerEnd && !session.graded) onExpire();
+    if (session.timerEnd && now >= session.timerEnd && !session.graded) onExpire(session.timerEnd);
   }, [now, session.timerEnd, session.graded, onExpire]);
   if (session.graded) return null;
   if (!session.timerEnd) {
@@ -1460,11 +1460,11 @@ export const PastCustom: React.FC<{ wrapper: string; go: Go }> = ({ wrapper, go 
       options={items.map(([v, l]) => ({ value: String(v), label: l }))}
     />
   );
-  const begin = () => {
+  const begin = async () => {
     const ids = buildSessionIds(bank, pool, filter.n, filter.order);
     const name =
       filter.types.length <= 3 ? filter.types.map((x) => typeMeta(x).jp).join("・") : `${filter.types.length} dạng bài`;
-    const started = pastActions.start({
+    const started = await pastActions.start({
       level: bank.level,
       title: `Luyện tùy chỉnh · ${name}`,
       sub: `${filter.kw ? `“${filter.kw}” · ` : ""}${tagLabel(from)}–${tagLabel(to)}`,
@@ -1674,9 +1674,9 @@ export const PastReview: React.FC<{ wrapper: string; go: Go }> = ({ wrapper, go 
   const doneAll = bank.list.filter((q) => progress[q.id]);
   const rightAll = doneAll.filter((q) => progress[q.id][0]).length;
   const wrongIds = Object.keys(progress).filter((id) => bank.byId[id] && !progress[id][0]);
-  const drill = (ids: string[], title: string) => {
+  const drill = async (ids: string[], title: string) => {
     const units = new Set(ids.map((id) => bank.byId[id].unit));
-    const started = pastActions.start({
+    const started = await pastActions.start({
       level: bank.level,
       title,
       sub: "Câu sai & thống kê",

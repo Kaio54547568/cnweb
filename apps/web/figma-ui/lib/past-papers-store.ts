@@ -35,42 +35,79 @@ export interface PastState {
 const storageKey = "cnweb-jlpt-past-v1";
 const empty: PastState = { progress: {}, results: {}, session: null, filter: DEFAULT_FILTER };
 let state: PastState = empty;
-let loaded = false;
+let stored: string | null | undefined;
 const listeners = new Set<() => void>();
 
-function load() {
-  if (loaded || typeof window === "undefined") return;
-  loaded = true;
+// Compare the persisted snapshot, including data written by older versions without a version field.
+function refresh() {
+  if (typeof window === "undefined") return;
   try {
     const raw = window.localStorage.getItem(storageKey);
-    if (raw) state = { ...empty, ...(JSON.parse(raw) as Partial<PastState>) };
+    if (raw === stored) return;
+    state = raw ? { ...empty, ...(JSON.parse(raw) as Partial<PastState>) } : empty;
+    stored = raw;
   } catch {
-    // Dữ liệu hỏng hoặc trình duyệt chặn localStorage: bắt đầu lại từ đầu.
+    // Keep the in-memory session if storage is blocked or malformed.
   }
 }
 
-function set(patch: Partial<PastState>) {
-  state = { ...state, ...patch };
-  try {
-    window.localStorage.setItem(storageKey, JSON.stringify(state));
-  } catch {
-    // Bỏ qua khi bộ nhớ đầy hoặc bị chặn.
-  }
-  listeners.forEach((listener) => listener());
+function sync() {
+  const previous = state;
+  refresh();
+  if (previous !== state) listeners.forEach((listener) => listener());
+}
+
+function onStorage(event: StorageEvent) {
+  if (event.key === storageKey || event.key === null) sync();
 }
 
 function subscribe(listener: () => void) {
-  load();
+  if (!listeners.size) window.addEventListener("storage", onStorage);
   listeners.add(listener);
-  return () => listeners.delete(listener);
+  sync();
+  return () => {
+    listeners.delete(listener);
+    if (!listeners.size) window.removeEventListener("storage", onStorage);
+  };
 }
 
 export function usePastStore(): PastState {
   return useSyncExternalStore(
     subscribe,
-    () => (load(), state),
+    () => {
+      if (stored === undefined) refresh();
+      return state;
+    },
     () => empty,
   );
+}
+
+// Read and modify the latest snapshot inside the same cross-tab lock. The storage event
+// alone may arrive after the next click, or after a background tab's timer has fired.
+async function write(change: () => Partial<PastState> | null): Promise<boolean> {
+  const commit = () => {
+    const previous = state;
+    refresh();
+    const patch = change();
+    if (patch) {
+      state = { ...state, ...patch };
+      try {
+        const raw = JSON.stringify(state);
+        window.localStorage.setItem(storageKey, raw);
+        stored = raw;
+      } catch {
+        // The current tab can continue even when storage is full.
+      }
+    }
+    if (state !== previous) listeners.forEach((listener) => listener());
+    return !!patch;
+  };
+  const locks = window.navigator?.locks;
+  return locks ? locks.request(storageKey, commit) : commit();
+}
+
+function editSession(sessionId: string, change: (session: PastSession) => Partial<PastState> | null) {
+  return write(() => state.session?.id === sessionId ? change(state.session) : null);
 }
 
 type AnswerKey = Record<string, { a: number; o: string[] }>;
@@ -83,58 +120,60 @@ export function canGrade(ids: string[], byId: AnswerKey) {
 }
 
 export const pastActions = {
-  start(s: Omit<PastSession, "id" | "answers" | "graded" | "timerEnd" | "startedAt">) {
-    load();
+  async start(s: Omit<PastSession, "id" | "answers" | "graded" | "timerEnd" | "startedAt">, expectedId?: string) {
     if (!s.ids.length) return false;
+    sync();
     const current = state.session;
+    if (expectedId && current?.id !== expectedId) return false;
     if (current && !current.graded && !window.confirm(
       `Bạn đang làm “${current.title}”. Bắt đầu bài mới sẽ xóa bài đang làm và các đáp án chưa nộp. Bạn muốn tiếp tục không?`,
     )) return false;
-    set({
+    // Never replace a session that changed while confirmation was open or the lock was queued.
+    return write(() => state.session === current ? {
       session: { ...s, id: crypto.randomUUID(), answers: {}, graded: false, timerEnd: null, startedAt: Date.now() },
+    } : null);
+  },
+  answer(sessionId: string, id: string, choice: number, correct: number) {
+    return editSession(sessionId, (s) => {
+      if (s.graded || !s.ids.includes(id) || (s.mode === "instant" && s.answers[id] !== undefined)) return null;
+      const session = { ...s, answers: { ...s.answers, [id]: choice } };
+      if (s.mode === "exam") return { session };
+      const entry = nextProgress(state.progress[id], choice === correct);
+      return { session, progress: { ...state.progress, [id]: entry } };
     });
-    return true;
   },
-  answer(id: string, choice: number, correct: number) {
-    const s = state.session;
-    if (!s || s.graded) return;
-    if (s.mode === "instant") {
-      if (s.answers[id] !== undefined) return; // chế độ hiện đáp án ngay khóa lựa chọn đầu tiên
-      set({ progress: { ...state.progress, [id]: nextProgress(state.progress[id], choice === correct) } });
-    }
-    set({ session: { ...s, answers: { ...s.answers, [id]: choice } } });
+  setTab(sessionId: string, tab: string) {
+    return editSession(sessionId, (s) => ({ session: { ...s, tab } }));
   },
-  setTab(tab: string) {
-    if (state.session) set({ session: { ...state.session, tab } });
+  setTimer(sessionId: string, end: number | null) {
+    return editSession(sessionId, (s) => s.graded ? null : { session: { ...s, timerEnd: end } });
   },
-  setTimer(end: number | null) {
-    if (state.session) set({ session: { ...state.session, timerEnd: end } });
-  },
-  grade(sessionId: string, byId: AnswerKey) {
-    const s = state.session;
-    if (!s || s.id !== sessionId || s.graded || !canGrade(s.ids, byId)) return false;
-    const progress = { ...state.progress };
-    const now = Date.now();
-    // Chế độ làm hết rồi chấm: ghi tiến độ lúc nộp (chế độ hiện ngay đã ghi từng câu).
-    if (s.mode === "exam") {
-      for (const id of s.ids) {
-        if (s.answers[id] !== undefined) progress[id] = nextProgress(progress[id], s.answers[id] === byId[id].a, now);
+  grade(sessionId: string, byId: AnswerKey, expiredAt?: number) {
+    return editSession(sessionId, (s) => {
+      if (s.graded || !canGrade(s.ids, byId)) return null;
+      if (expiredAt !== undefined && (s.timerEnd !== expiredAt || Date.now() < expiredAt)) return null;
+      const progress = { ...state.progress };
+      const now = Date.now();
+      // Chế độ làm hết rồi chấm: ghi tiến độ lúc nộp (chế độ hiện ngay đã ghi từng câu).
+      if (s.mode === "exam") {
+        for (const id of s.ids) {
+          if (s.answers[id] !== undefined) progress[id] = nextProgress(progress[id], s.answers[id] === byId[id].a, now);
+        }
       }
-    }
-    const results = { ...state.results };
-    if (s.resultKey) {
-      results[s.resultKey] = [s.ids.filter((id) => s.answers[id] === byId[id].a).length, s.ids.length, now];
-    }
-    set({ progress, results, session: { ...s, graded: true, timerEnd: null } });
-    return true;
+      const results = { ...state.results };
+      if (s.resultKey) {
+        results[s.resultKey] = [s.ids.filter((id) => s.answers[id] === byId[id].a).length, s.ids.length, now];
+      }
+      return { progress, results, session: { ...s, graded: true, timerEnd: null } };
+    });
   },
-  quit() {
-    set({ session: null });
+  quit(sessionId: string) {
+    return editSession(sessionId, () => ({ session: null }));
   },
   setFilter(patch: Partial<CustomFilter>) {
-    set({ filter: { ...state.filter, ...patch } });
+    return write(() => ({ filter: { ...state.filter, ...patch } }));
   },
   setLevel(level: string) {
-    set({ level });
+    return write(() => ({ level }));
   },
 };
