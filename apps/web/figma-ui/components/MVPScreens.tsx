@@ -27,12 +27,12 @@ import type { ExamView } from "../screens/ExamsScreen";
 import { usePastStore } from "../lib/past-papers-store";
 import { HomeScreen } from "../screens/HomeScreen";
 import { LibraryScreen, useLibraryControls } from "../screens/LibraryScreen";
-import { GridSkeleton } from "../screens/common";
+import { PukuLoading } from "./puku-loading";
 import { endpoints } from "../lib/api";
 import { loadLevelTags, loadLevels } from "../lib/past-bank";
 import { checkpointEpisode, formatTime } from "../lib/mappers";
 
-const screenLoading = () => <div className="p-4 md:p-6"><GridSkeleton /></div>;
+const screenLoading = () => <PukuLoading />;
 const loadAuthScreen = () => import("../screens/AuthScreen").then((module) => module.AuthScreen);
 const loadNotebookScreen = () => import("../screens/NotebookScreen").then((module) => module.NotebookScreen);
 const loadWatchScreen = () => import("../screens/WatchScreen").then((module) => module.WatchScreen);

@@ -4,6 +4,8 @@ import { signIn, signOut, useSession } from "next-auth/react";
 import { GlassToaster, toast } from "@/components/liquid-glass/glass-toast";
 import type { Episode, TranscriptItem, WordEntry } from "./data/mockData";
 import { ScreenViewport } from "./components/MVPScreens";
+import { PukuLoading } from "./components/puku-loading";
+import { ClickRipple } from "./components/click-ripple";
 import { PukuChat, type PukuTarget } from "./components/puku-chat";
 import { PUKU_TOUR_STORAGE_KEY, PukuOnboardingTour } from "./components/puku-onboarding-tour";
 import type { AppState, ScreenId, WatchTarget } from "./components/appState";
@@ -53,10 +55,29 @@ function pushScreen(screen: ScreenId, episodeId?: string) {
 export default function App({ wireframes }: { wireframes: boolean }) {
   const auth = useSession();
   const [episodeId, setEpisodeId] = useState<string>();
+  const [starting, setStarting] = useState(!wireframes);
+  useEffect(() => {
+    if (!starting) return;
+    if (auth.status !== "loading") {
+      setStarting(false);
+      return;
+    }
+    // Keep public lessons accessible even if the session request stalls.
+    const timer = window.setTimeout(() => setStarting(false), 2000);
+    return () => window.clearTimeout(timer);
+  }, [auth.status, starting]);
   // Only the public navigation target survives a switch. Remount all private state and
   // outstanding callbacks together, including the player, notebook and review queue.
-  return <AccountApp key={auth.data?.accountId ?? "guest"} wireframes={wireframes}
-    auth={auth} episodeId={episodeId} onEpisodeChange={setEpisodeId} />;
+  return (
+    <>
+      {starting && <PukuLoading fullScreen />}
+      {!wireframes && <ClickRipple />}
+      <div className="contents" inert={starting}>
+        <AccountApp key={auth.data?.accountId ?? "guest"} wireframes={wireframes}
+          auth={auth} episodeId={episodeId} onEpisodeChange={setEpisodeId} />
+      </div>
+    </>
+  );
 }
 
 function AccountApp({ wireframes, auth, episodeId, onEpisodeChange }: {

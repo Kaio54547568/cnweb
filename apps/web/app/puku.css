@@ -1,3 +1,47 @@
+.puku-loading {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  min-height: 60dvh;
+  gap: 12px;
+  color: var(--text-secondary);
+  font-size: 15px;
+  font-weight: 600;
+}
+.puku-loading-full {
+  position: fixed;
+  inset: 0;
+  z-index: 500;
+  background: radial-gradient(circle at center, var(--bg-surface), var(--bg-canvas) 55%);
+}
+.puku-loading-stage { display: grid; place-items: center; }
+.puku-loading-stage > *, .puku-loading-stage .puku-face { grid-area: 1 / 1; }
+.puku-loading-stage .puku-avatar { width: 84px; height: 84px; }
+.puku-loading-stage [data-mood="wink"] { opacity: 0; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .puku-loading-stage .puku-avatar {
+    animation: puku-hop 1.4s ease-in-out infinite;
+  }
+  .puku-loading-stage > svg,
+  .puku-loading-stage .puku-face {
+    animation: puku-twinkle 1.4s ease-in-out infinite;
+  }
+  .puku-loading-stage [data-mood="idle"] {
+    --rest: 1;
+    --peak: 0;
+  }
+}
+@keyframes puku-hop {
+  0%, 56%, 100% { transform: none; }
+  24% { transform: translateY(-12px) rotate(-9deg); }
+  44% { transform: translateY(2px) scale(1.04, .96); }
+}
+@keyframes puku-twinkle {
+  0%, 12%, 43%, 100% { opacity: var(--rest, 0); }
+  18%, 37% { opacity: var(--peak, 1); }
+}
+
 /* Keep the floating launcher off the fixed submit/timer controls during a paper. */
 @media (width < 64rem) {
   body:has(.jlpt-session-dock) .puku-launcher { display: none; }

@@ -72,6 +72,7 @@ uniform float uRing;    // 0..1, ripple strength (fades as it travels)
 uniform vec2  uLean;    // the pull at the point, and the share of the span it fades over
 uniform vec4  uWave;    // the haze, the crest, the trough and the wake, CSS px
 uniform float uSplit;   // how far apart the colours are read at the crest, CSS px
+uniform float uGlint;
 uniform vec4  uKeep;    // what is left as it is: its centre and its half size, CSS px (no size: nothing is)
 uniform float uKeepR;   // its corner radius, CSS px
 
@@ -143,6 +144,8 @@ void main() {
     col.b = page(sp - dir * split, lod).b;
   }
 
+  // Keep a small click visible even over a solid background.
+  col.rgb += uGlint * uRing * within * (crest * crest - 0.55 * trough);
   outColor = vec4(col.rgb * shown, shown);
 }`
 
@@ -222,7 +225,7 @@ function fieldOf(): Field | null {
   gl.vertexAttribPointer(attr, 2, gl.FLOAT, false, 0, 0)
   gl.uniform1i(gl.getUniformLocation(program, 'uPage'), 0)
   const at: Field['at'] = {}
-  for (const name of ['uRes', 'uDpr', 'uO', 'uSpan', 'uReach', 'uScale', 'uGather', 'uHaze', 'uFront', 'uWidth', 'uRing', 'uLean', 'uWave', 'uSplit', 'uKeep', 'uKeepR']) at[name] = gl.getUniformLocation(program, name)
+  for (const name of ['uRes', 'uDpr', 'uO', 'uSpan', 'uReach', 'uScale', 'uGather', 'uHaze', 'uFront', 'uWidth', 'uRing', 'uLean', 'uWave', 'uSplit', 'uGlint', 'uKeep', 'uKeepR']) at[name] = gl.getUniformLocation(program, name)
   // Over the page and under everything that opens over it; it takes no press, and no glass pictures it.
   canvas.setAttribute('aria-hidden', 'true')
   canvas.setAttribute('data-glass-skip', '')
@@ -267,7 +270,7 @@ type Frame = { gather: number; haze: number; front: number; ring: number }
  */
 function play(
   point: { x: number; y: number },
-  options: GatherOptions,
+  options: GatherOptions & { click?: boolean },
   frame: (t: number, from: number, reach: number) => Frame | null,
   fixed?: () => boolean,
 ): { end: () => void; canvas: HTMLCanvasElement } | null {
@@ -277,7 +280,7 @@ function play(
   if (!engine || !f) return null
   const { canvas, gl, at, picture, ctx } = f
 
-  const span = Math.max(120, options.span ?? GATHER.span)
+  const span = options.click ? 90 / GATHER.reach : Math.max(120, options.span ?? GATHER.span)
   const reach = span * GATHER.reach
   // The field: as far as the page is moved, and no further than the viewport.
   const left = Math.max(0, Math.floor(point.x - reach))
@@ -287,7 +290,7 @@ function play(
   const w = right - left
   const h = bottom - top
   if (w < 8 || h < 8) return null
-  const dpr = Math.min(2, devicePixelRatio || 1)
+  const dpr = Math.min(options.click ? 1 : 2, devicePixelRatio || 1)
 
   // The page takes over from where the last gather had it.
   const from = running?.gather ?? 0
@@ -359,6 +362,7 @@ function play(
   gl.uniform2f(at.uLean, pull, GATHER.falloff)
   gl.uniform4f(at.uWave, options.haze ?? GATHER.haze, GATHER.crest, GATHER.trough, GATHER.wake)
   gl.uniform1f(at.uSplit, GATHER.split)
+  gl.uniform1f(at.uGlint, options.click ? 0.11 : 0)
   // What is left as it is, is followed for as long as the picture is taken: a button that was
   // pressed changes its size as its label does (GlassActionButton), and the page must not cover it.
   const keepRadius = options.keep ? parseFloat(getComputedStyle(options.keep).borderTopLeftRadius) || 0 : 0
@@ -401,7 +405,7 @@ function play(
   const step = () => {
     if (ended) return false
     const now = performance.now()
-    if (!fixed?.()) {
+    if (!options.click && !fixed?.()) {
       // What was missing from the picture has loaded (an icon drawn for the first time): it is taken again.
       if (stale) take()
       // Something in the field moves by itself: the picture is taken again, RETAKE ms apart.
@@ -457,6 +461,19 @@ function play(
   document.body.appendChild(canvas)
   release = engine.drive(step)
   return { end, canvas }
+}
+
+/** A single snapshot and an outward crest. Never interrupt a toast or an interactive lean. */
+export function rippleAtClick(point: { x: number; y: number }) {
+  if (running) return null
+  const run = play(point, { click: true }, (t, _from, reach) => {
+    const k = t / 400
+    if (k >= 1) return null
+    const front = (0.06 + 0.94 * (1 - (1 - k) ** 1.6)) * reach
+    const ring = ease(clamp(t / 45)) * (1 - k * k)
+    return { gather: 0, haze: 0, front, ring }
+  })
+  return run?.end ?? null
 }
 
 /** Whether the page can be gathered here and now: not under reduced motion, not on a hidden page, and with WebGL2. */
