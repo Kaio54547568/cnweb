@@ -26,9 +26,17 @@ Bôi đen chữ trên bất kỳ trang nào, khung dịch tiếng Việt hiện 
 - **1–3 từ:** hiện kiểu từ điển, gồm dạng gốc, phiên âm, nghĩa theo loại từ (và câu ví dụ nếu dùng Claude).
 - **Đoạn dài** (≤ 5.000 ký tự): bản dịch giữ nguyên xuống dòng.
 - **Nút trên khung dịch:** 🔊 nghe phát âm câu gốc · ⧉ sao chép bản dịch · ☆ lưu từ vào sổ từ · ⤢ mở cửa sổ dịch · ✕ đóng (hoặc Esc, hoặc bấm ra ngoài).
-- **Không dịch** khi bôi đen trong ô nhập liệu, để không làm phiền lúc gõ chữ.
-- **Trang PDF** mở trong Chrome và các trang extension không chèn được khung dịch: bôi đen, chuột phải, chọn
-  **Dịch “…” sang tiếng Việt**. Kết quả hiện trong cửa sổ dịch nhỏ, ở đó cũng gõ hay dán văn bản để dịch được.
+- **Ô chat và trình soạn thảo** (Slack, Messenger, Gmail, ô nhập/textarea, vùng `contenteditable`): bôi đen bằng chuột là dịch.
+  Bấm nút trên khung dịch không làm mất con trỏ trong ô; gõ tiếp thì khung tự đóng. Không bao giờ đọc ô mật khẩu.
+- **Khung nhúng** `about:blank`/`blob:` (xem trước tệp, trình soạn thảo nhúng) cũng có khung dịch.
+- **Google Docs, xem trước file trên Google Drive** và trình xem tự vẽ vùng chọn: bôi đen rồi nhấn **Ctrl/Cmd+C**, khung dịch hiện cạnh vị trí chuột (các trang này không để lộ vùng chọn thật nên chỉ đọc được chữ lúc sao chép).
+  PDF tiếng Nhật xuất từ Google Slides/Docs hay chép ra hiragana sai mã (の → 䛾, で → 䛷); extension tự sửa trước khi dịch.
+- **File PDF trên web** (arXiv…) tự mở bằng **trình đọc PDF của Puku** (`pdf/viewer.html`, dùng pdf.js trong `vendor/pdfjs/`):
+  bôi đen là dịch như trang thường, câu bị ngắt dòng được nối lại trước khi dịch. Lần đầu mở PDF từ một trang mới,
+  bấm **Cho phép** để Chrome cấp quyền đọc file từ trang đó. Nút **Trình xem Chrome** mở lại bằng trình xem gốc;
+  tắt hẳn bằng mục **Mở PDF bằng trình đọc Puku** trong popup.
+- **PDF mở bằng trình xem của Chrome** (file trên máy, hoặc đã tắt mục trên) và các trang extension không chèn được khung dịch:
+  bôi đen, chuột phải, chọn **Dịch “…” sang tiếng Việt**. Kết quả hiện trong cửa sổ dịch nhỏ, ở đó cũng gõ hay dán văn bản để dịch được.
 - **Cài đặt trong popup** (mục *Dịch khi bôi đen*):
   - bật/tắt;
   - **Dịch ngay** hoặc **Hiện nút “Dịch”** (bấm mới dịch);
@@ -49,7 +57,7 @@ Bôi đen chữ trên bất kỳ trang nào, khung dịch tiếng Việt hiện 
 - **Không cần server:** âm Hán Việt, On/Kun (bảng KANJIDIC2 nhúng sẵn trong extension) và romaji (từ Google Dịch).
 - **Cần server của tool đang chạy** (không cần API key): furigana, cách đọc hiragana, dạng từ điển. Server dùng bộ tách từ SudachiPy.
 
-Không dịch được trên Google Docs (vẽ chữ bằng canvas, không phải văn bản thường) và trang `chrome://`.
+Không dịch được trên trang `chrome://`. Google Docs chỉ dịch khi sao chép (xem trên).
 
 Khung dịch dùng kính mờ CSS theo phong cách Kotoba: nền trang truyền qua và được làm mờ, có viền bắt sáng. Đây không phải lớp khúc xạ WebGL của web. Nếu nền trang đơn sắc, hiệu ứng sẽ nhẹ; thiết lập giảm độ trong suốt hoặc trình duyệt thiếu hỗ trợ sẽ dùng nền đặc.
 

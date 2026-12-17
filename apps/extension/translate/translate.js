@@ -86,5 +86,5 @@ $("#engine").onchange = async () => {
   const { settings = {} } = await chrome.storage.sync.get("settings");
   $("#engine").value = settings.selEngine || "auto";
   const t = new URLSearchParams(location.search).get("text");
-  if (t) { $("#src").value = t; go(); } else $("#src").focus();
+  if (t) { $("#src").value = TR.fixPdfKana(t); go(); } else $("#src").focus();
 })();

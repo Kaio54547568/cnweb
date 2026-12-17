@@ -4,12 +4,20 @@
   window.__cnwebSelect = true;
   const TR = globalThis.CNWEB_TR;
   const DEFAULTS = { selTranslate: true, selMode: "instant", selEngine: "auto", selTarget: "vi", selDisabledSites: [],
-                     selFurigana: true, selCjkLang: "ja", pageHoverTranslate: "off" };
+                     selFurigana: true, selCjkLang: "ja", pageHoverTranslate: "off", pdfViewer: true };
   let S = { ...DEFAULTS };
   const site = location.hostname;
   const enabled = () => S.selTranslate && !(S.selDisabledSites || []).includes(site);
 
-  chrome.storage.sync.get("settings", ({ settings }) => { S = { ...DEFAULTS, ...(settings || {}) }; });
+  chrome.storage.sync.get("settings", ({ settings }) => {
+    S = { ...DEFAULTS, ...(settings || {}) };
+    // Chrome's own PDF viewer hides its selection from extensions: reopen web PDFs in Puku's reader.
+    // "#puku-native" (the reader's "Trình xem Chrome" link) keeps Chrome's viewer.
+    if (S.pdfViewer && window === window.top && document.contentType === "application/pdf"
+        && /^https?:$/.test(location.protocol) && location.hash !== "#puku-native") {
+      location.replace(chrome.runtime.getURL("pdf/viewer.html") + "?file=" + encodeURIComponent(location.href));
+    }
+  });
   chrome.storage.onChanged.addListener((ch, area) => {
     if (area !== "sync" || !ch.settings) return;
     const previous = S;
@@ -163,18 +171,52 @@
   function close() { ++seq; if (root) wrap().innerHTML = ""; current = null; }
 
   // ------------------------------------------------------------------ lấy đoạn bôi đen
+  // In Puku's PDF reader every printed line ends in a newline: rejoin lines so sentences translate whole.
+  const inPdfReader = document.documentElement.hasAttribute("data-puku-pdf");
+  const unwrapPdf = (t) => !inPdfReader ? t : t.replace(/\r\n?/g, "\n")
+    .replace(/(\p{Ll})-\n(?=\p{Ll})/gu, "$1")                                      // hyphenated words
+    .replace(/([\u3000-\u30ff\u3400-\u9fff\uff00-\uffef])\n(?=[\u3000-\u30ff\u3400-\u9fff\uff00-\uffef])/g, "$1")  // CJK: no space
+    .replace(/[ \t]*\n[ \t]*/g, " ");
+  const cleanText = (t) => unwrapPdf(TR.fixPdfKana(t || "")).replace(/\r\n?/g, "\n").replace(/\s+\n/g, "\n").trim();
+  const usableText = (t) => Boolean(t) && /\p{L}/u.test(t);
+  const rectOf = (r) => ({ left: r.left, right: r.right, top: r.top, bottom: r.bottom });
+
+  // Focus may sit inside a web component's shadow root (chat composers often do).
+  function deepActive() {
+    let a = document.activeElement;
+    while (a?.shadowRoot?.activeElement) a = a.shadowRoot.activeElement;
+    return a;
+  }
+
+  // <input>/<textarea> keep their selection outside window.getSelection() in Chrome.
+  const TEXT_INPUT = /^(text|search|url|email|tel)$/i;
+  function fieldSelection(a) {
+    if (!a || !/^(input|textarea)$/i.test(a.tagName)) return null;
+    if (a.tagName === "INPUT" && !TEXT_INPUT.test(a.type || "text")) return null;   // never password, number…
+    let start, end;
+    try { start = a.selectionStart; end = a.selectionEnd; } catch { return null; }
+    if (start == null || start === end) return null;
+    const text = cleanText(a.value.slice(start, end));
+    if (!usableText(text)) return null;
+    return { text, rect: rectOf(a.getBoundingClientRect()), editable: true };
+  }
+
   function selectionInfo() {
+    const a = deepActive();
+    const field = fieldSelection(a);
+    if (field) return field;
     const sel = window.getSelection();
     if (!sel || sel.isCollapsed || !sel.rangeCount) return null;
-    const text = sel.toString().replace(/\s+\n/g, "\n").trim();
-    if (!text || !/\p{L}/u.test(text)) return null;
-    const a = document.activeElement;
-    if (a && (a.isContentEditable || /^(input|textarea)$/i.test(a.tagName))) return null;   // đang gõ chữ
+    const text = cleanText(sel.toString());
+    if (!usableText(text)) return null;
     const range = sel.getRangeAt(0);
     const rects = [...range.getClientRects()].filter((r) => r.width || r.height);
     const r = rects.length ? rects[rects.length - 1] : range.getBoundingClientRect();
     const first = rects[0] || r;
-    return { text, rect: { left: Math.min(first.left, r.left), right: r.right, top: first.top, bottom: r.bottom } };
+    const node = range.commonAncestorContainer;
+    const el = node.nodeType === Node.ELEMENT_NODE ? node : node.parentElement;
+    return { text, editable: Boolean(el?.isContentEditable || a?.isContentEditable),
+             rect: { left: Math.min(first.left, r.left), right: r.right, top: first.top, bottom: r.bottom } };
   }
 
   function place(el, rect, w) {
@@ -210,6 +252,7 @@
   }
 
   async function run(info) {
+    info = { ...info, text: TR.fixPdfKana(info.text) };
     ensureHost();
     const id = ++seq;
     current = { ...info };
@@ -588,7 +631,11 @@
   }, true);
 
   document.addEventListener("mousedown", (e) => {
-    if (host && e.composedPath().includes(host)) return;
+    if (host && e.composedPath().includes(host)) {
+      // Keep the caret and selection in the chat box / editor when a card button is pressed.
+      if (current?.editable && e.composedPath().some((n) => n.matches?.("button,summary"))) e.preventDefault();
+      return;
+    }
     clearTimeout(hoverTimer);
     if (current) close();
   }, true);
@@ -609,6 +656,52 @@
     if (current) close();
   }, true);
   window.addEventListener("resize", () => { resetHover(); if (current) close(); });
+  // Typing over the selected text in a chat box or editor makes the card stale.
+  document.addEventListener("input", (e) => {
+    if (current && !current.hover && !(host && e.composedPath().includes(host))) close();
+  }, true);
+
+  // ------------------------------------------------------------------ dịch khi sao chép
+  // Viewers that draw their own selection (Google Docs canvas, Drive file preview, PDF viewers)
+  // expose no DOM selection. Their copy handler still puts the text into the clipboard event:
+  // read it there after Ctrl/Cmd+C.
+  let lastPointer = null;
+  const notePointer = (e) => { lastPointer = { x: e.clientX, y: e.clientY }; };
+  document.addEventListener("pointerup", notePointer, true);
+  document.addEventListener("contextmenu", notePointer, true);
+  function copyTranslate(e) {
+    if (!enabled() || (host && e.composedPath?.().includes(host))) return;
+    if (window.innerWidth < 40 || window.innerHeight < 40) return;   // hidden helper frames
+    let text = "";
+    try { text = cleanText(e.clipboardData?.getData("text/plain")); } catch {}
+    const sel = selectionInfo();
+    if (!text) text = sel?.text || "";
+    if (!usableText(text) || text.length > 5000 || current?.text === text) return;
+    run({ text, rect: sel?.text === text && onScreen(sel.rect) ? sel.rect : pointerRect(), editable: Boolean(sel?.editable) || !sel });
+  }
+  // Viewers often copy from a hidden, off-screen textarea: anchor the card at the mouse instead.
+  const onScreen = (r) => r.bottom > 0 && r.top < window.innerHeight && r.right > 0 && r.left < window.innerWidth
+    && r.right - r.left > 2 && r.bottom - r.top > 2;
+  function pointerRect() {
+    const p = lastPointer || { x: window.innerWidth / 2 - 190, y: 96 };
+    return { left: p.x, right: p.x, top: p.y - 18, bottom: p.y + 6 };
+  }
+  // Bubble phase on window: after the page has filled clipboardData.
+  window.addEventListener("copy", copyTranslate);
+  function hookDocs() {
+    const frame = document.querySelector("iframe.docs-texteventtarget-iframe");
+    const w = frame?.contentWindow;
+    if (!w || w.__cnwebDocsHooked) return;
+    try {
+      w.__cnwebDocsHooked = true;
+      w.addEventListener("copy", copyTranslate);   // Docs copies from this hidden iframe
+    } catch {}
+  }
+  if (window === window.top && location.hostname === "docs.google.com") {
+    hookDocs();
+    document.addEventListener("focusin", hookDocs, true);
+    setInterval(hookDocs, 2000);   // Docs replaces the iframe when it reloads the editor
+  }
 
   document.addEventListener("click", (e) => {
     if (!host || !e.composedPath().includes(host)) return;
@@ -619,7 +712,7 @@
   // menu chuột phải "Dịch … sang tiếng Việt"
   chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     if (msg?.type !== "translateSelection") return false;
-    const info = selectionInfo() || { text: msg.text, rect: { left: 40, right: 40, top: 40, bottom: 60 } };
+    const info = selectionInfo() || { text: msg.text, rect: pointerRect() };
     run({ ...info, text: msg.text || info.text });
     sendResponse({ ok: true });
     return false;
