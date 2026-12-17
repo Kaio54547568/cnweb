@@ -8,7 +8,7 @@
   "scripts": {
     "dev": "next dev",
     "build": "next build",
-    "test": "tsc --target ES2022 --module commonjs --strict --skipLibCheck --outDir dist/test figma-ui/lib/past-papers-store.ts figma-ui/lib/past-bank.ts figma-ui/lib/api.ts figma-ui/lib/cue-timing.ts figma-ui/lib/transcript-follow.ts figma-ui/lib/puku-composer.ts && node --test tests/study.test.cjs tests/watch.test.cjs tests/cue-timing.test.cjs tests/transcript-follow.test.cjs tests/puku-composer.test.cjs tests/editorial-import.test.cjs",
+    "test": "tsc --target ES2022 --module commonjs --strict --skipLibCheck --outDir dist/test figma-ui/lib/past-papers-store.ts figma-ui/lib/past-bank.ts figma-ui/lib/api.ts figma-ui/lib/cue-timing.ts figma-ui/lib/listening-dictation.ts figma-ui/lib/transcript-follow.ts figma-ui/lib/puku-composer.ts && node --test tests/study.test.cjs tests/watch.test.cjs tests/cue-timing.test.cjs tests/listening-dictation.test.cjs tests/transcript-follow.test.cjs tests/puku-composer.test.cjs tests/editorial-import.test.cjs",
     "start": "next start"
   },
   "dependencies": {

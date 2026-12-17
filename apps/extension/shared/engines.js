@@ -144,6 +144,45 @@
     ]);
     return { kanji: k?.ok ? k.data : [], analysis: a?.ok ? a.data : null, serverError: a && !a.ok ? a.error : null };
   }
+
+  /** Standalone glosses, on device only. Never falls back to a remote provider. */
+  async function localVocabulary(text, { source, target = "vi" } = {}) {
+    source = source && source !== "auto" ? source : await detect(text);
+    if (source === target) return { source: "local", rows: [] };
+    const segmenter = new Intl.Segmenter(undefined, { granularity: "word" });
+    const stop = new Set(["a", "an", "the", "to", "of", "on", "in", "is", "it", "at", "for", "and", "or", "you", "i",
+      "は", "が", "を", "に", "も", "へ", "と", "で", "の", "て", "し", "た", "だ", "です", "ます"]);
+    const terms = [];
+    const seen = new Set();
+    for (const { segment, isWordLike } of segmenter.segment(text)) {
+      const key = segment.toLocaleLowerCase();
+      if (!isWordLike || !/\p{L}/u.test(segment) || stop.has(key) || seen.has(key) || segment.length > 60) continue;
+      seen.add(key);
+      terms.push(segment);
+      if (terms.length >= 5) break;
+    }
+    const rows = [];
+    for (const term of terms) {
+      const { translation } = await chromeTranslate(term, source, target);
+      const meaning = translation?.trim();
+      if (meaning && meaning !== term) rows.push({ term, meaning });
+    }
+    return { source: "local", rows };
+  }
+
+  /** Explicit opt-in only; may use the configured transcript server and Claude quota. */
+  async function analyzeVocabulary(text, { source = "auto", target = "vi" } = {}) {
+    const result = await withTimeout(msg({type: "api", path: "/api/translate", method: "POST",
+      body: {text, source, target, analysis: true}}), 25000, "Máy chủ phân tích phản hồi quá lâu.");
+    if (!result?.ok) {
+      throw new Error(result?.status === 503 ? "Máy chủ chưa bật Claude."
+        : result?.status === 0 || !result ? "Không kết nối được máy chủ phân tích."
+        : "Máy chủ chưa hỗ trợ phân tích ngữ cảnh hoặc tạm thời không phản hồi.");
+    }
+    if (!Array.isArray(result.data?.rows)) throw new Error("Máy chủ chưa cập nhật tính năng phân tích ngữ cảnh.");
+    return { source: "contextual", rows: result.data.rows };
+  }
+
   const escH = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   /** Câu gốc có furigana từ kết quả /api/analyze-ja. */
   function rubyHTML(tokens) {
@@ -151,5 +190,5 @@
       r ? `<ruby>${escH(b)}<rt>${escH(r)}</rt></ruby>` : escH(b)).join("")).join("");
   }
 
-  globalThis.CNWEB_TR = { translate, detect, guessLang, isShort, jaExtras, rubyHTML, LANG_NAMES, ENGINE_NAMES };
+  globalThis.CNWEB_TR = { translate, detect, guessLang, isShort, jaExtras, rubyHTML, localVocabulary, analyzeVocabulary, LANG_NAMES, ENGINE_NAMES };
 })();

@@ -473,3 +473,134 @@
   .tv-line .ja { font-size: calc(20px * var(--tv-ja-scale)); }
   .tv-line .vi { font-size: calc(15px * var(--tv-vi-scale)); }
 }
+
+/* Listening practice stays in the player's column so subtitles cannot spoil answers. */
+.tv-dictation {
+  width: 100%;
+  max-width: 830px;
+  justify-self: center;
+  align-self: center;
+  display: grid;
+  gap: 14px;
+  padding: clamp(12px, 2.8vw, 24px);
+  color: var(--color-fg);
+  border: 1px solid var(--glass-border);
+  border-radius: 24px;
+  background: var(--color-surface);
+}
+.tv-dictation .dictation-header,
+.tv-dictation .dictation-transport,
+.tv-dictation .dictation-levels,
+.tv-dictation .dictation-words,
+.tv-dictation .dictation-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.tv-dictation .dictation-header { justify-content: space-between; }
+.tv-dictation h2 { font-size: 1.18rem; font-weight: 750; }
+.tv-dictation .dictation-header p,
+.tv-dictation .dictation-note { font-size: 0.85rem; color: var(--color-muted); }
+.tv-dictation button { cursor: pointer; }
+.tv-dictation button:disabled { cursor: default; opacity: 0.45; }
+.tv-dictation :is(button, textarea):focus-visible { outline: 2px solid var(--color-focus); outline-offset: 3px; }
+.tv-dictation .dictation-levels,
+.tv-dictation .dictation-transport {
+  border: 1px solid var(--glass-border);
+  border-radius: 16px;
+  padding: 4px;
+  background: color-mix(in srgb, var(--color-fg) 5%, transparent);
+}
+.tv-dictation :is(.dictation-levels, .dictation-transport, .dictation-actions) button {
+  min-width: 38px;
+  min-height: 40px;
+  padding: 6px 10px;
+  border-radius: 12px;
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+  justify-content: center;
+  font-weight: 650;
+}
+.tv-dictation .dictation-levels button[aria-pressed="true"],
+.tv-dictation .dictation-actions .dictation-accent { color: #fff; background: #b62d2a; }
+.tv-dictation :is(.dictation-transport, .dictation-actions) svg { width: 1.08em; height: 1.08em; }
+.tv-dictation .dictation-spacer { flex: 1; }
+.tv-dictation form { display: grid; gap: 12px; }
+.tv-dictation .dictation-input {
+  padding: 14px;
+  border: 1px solid var(--glass-border);
+  border-radius: 16px;
+}
+.tv-dictation .dictation-input label {
+  display: block;
+  font-size: 0.82rem;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+.tv-dictation textarea {
+  width: 100%;
+  min-height: 112px;
+  display: block;
+  margin-top: 8px;
+  padding: 6px;
+  background: transparent;
+  color: inherit;
+  font-size: clamp(1rem, 2vw, 1.3rem);
+  resize: vertical;
+}
+.tv-dictation .dictation-words { align-items: end; column-gap: 9px; row-gap: 10px; }
+.tv-dictation .dictation-word-group {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  max-width: 100%;
+}
+.tv-dictation .dictation-word-eye {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--glass-border);
+  border-radius: 9999px;
+  color: var(--text-primary);
+  background: color-mix(in srgb, var(--text-primary) 4%, var(--glass-surface));
+}
+.tv-dictation .dictation-word-eye:hover:not(:disabled),
+.tv-dictation .dictation-word-eye[aria-pressed="true"] {
+  border-color: var(--tv-accent);
+  color: var(--tv-accent);
+  background: var(--tv-accent-soft);
+}
+.tv-dictation .dictation-word-eye svg { width: 22px; height: 22px; }
+.tv-dictation .dictation-word {
+  display: grid;
+  place-items: center;
+  min-width: 54px;
+  min-height: 55px;
+  padding: 5px 9px;
+  border: 1px solid var(--glass-border);
+  border-radius: 13px;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+.tv-dictation .dictation-word-mask { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 5px; }
+.tv-dictation .dictation-word-dot {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--tv-accent);
+}
+.tv-dictation .dictation-punctuation { display: grid; place-items: center; min-height: 55px; white-space: pre-wrap; }
+.tv-dictation .dictation-actions > button {
+  flex: 1 1 155px;
+  border: 1px solid var(--glass-border);
+}
+.tv-dictation .dictation-result {
+  padding: 10px 14px;
+  border: 1px solid var(--glass-border);
+  border-radius: 14px;
+}
+.tv-dictation .dictation-result p { overflow-wrap: anywhere; margin-block: 4px; }
+.tv-dictation .dictation-comparison { display: flex; flex-wrap: wrap; gap: 3px; }
+.tv-dictation .dictation-comparison span { padding: 0 2px; }
+.tv-dictation .dictation-comparison ins { border-bottom: 2px solid currentColor; text-decoration: none; }
+.tv-dictation .dictation-comparison del { color: var(--color-muted); margin-inline-end: 2px; }
+
+.tv-main:fullscreen .tv-dictation { max-height: 48dvh; overflow-y: auto; }

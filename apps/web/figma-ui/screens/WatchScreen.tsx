@@ -14,6 +14,8 @@ import { Badge, EmptyState, Skeleton } from "../components/DesignSystem";
 import type { AppState, WatchTarget } from "../components/appState";
 import { PlayerControls, YouTubePlayer, preloadYouTubeApi } from "../components/YouTubePlayer";
 import { LicensedMediaPlayer } from "../components/LicensedMediaPlayer";
+import { ListeningDictation, type DictationDifficulty } from "../components/ListeningDictation";
+import { dictationCharacters, dictationCueAt, dictationCueEnded, dictationCueStart } from "../lib/listening-dictation";
 import type { RubySegment, TranscriptItem } from "../data/mockData";
 import { ApiError, endpoints, errorMessage, type ApiDictionary } from "../lib/api";
 import { useSession } from "next-auth/react";
@@ -30,7 +32,7 @@ import { ErrorState, LoginPrompt, isNotFound, isUnauthorized } from "./common";
  * tách tick thời gian khỏi re-render React) và giao diện Liquid Glass gọn gàng, rõ ràng.
  */
 
-type ViewMode = "watch" | "read" | "shadow";
+type ViewMode = "watch" | "read" | "shadow" | "listening";
 type SubMode = "overlay" | "box" | "off";
 type Settings = {
   viewMode: ViewMode;
@@ -64,7 +66,7 @@ const DEFAULTS: Settings = {
 };
 const SETTINGS_KEY = "cnweb-watch-settings-v1";
 const RATES = [0.5, 0.75, 1, 1.25, 1.5, 2];
-const MODE_LABEL: Record<ViewMode, string> = { watch: "Xem", read: "Đọc", shadow: "Nói theo" };
+const MODE_LABEL: Record<ViewMode, string> = { watch: "Xem", read: "Đọc", shadow: "Nói theo", listening: "Luyện nghe" };
 const SUB_LABEL: Record<SubMode, string> = { box: "Khung", overlay: "Nổi", off: "Tắt" };
 const SPEAKER_FALLBACK = "#6c8ebf";
 const SPEAKER_COLORS = [
@@ -394,6 +396,7 @@ const WatchInner: React.FC<{ account?: string; state: AppState; target: WatchTar
   const externalMedia = detail.data?.externalMedia;
   const licensedPlayable = !!externalMedia && detail.data?.videoStatus === "VIDEO_PLAYABLE";
   const youtubeId = detail.data ? detail.data.youtubeId : ep.youtubeId ?? null;
+  const hasPlayablePlayer = Boolean(youtubeId) || licensedPlayable;
   const segmentStart = detail.data?.startSeconds ?? ep.startSeconds ?? 0;
   const segmentEnd = detail.data ? detail.data.endSeconds : ep.endSeconds ?? null;
   const initialStartSeconds = target.startAt ?? (ep.lastWatchedSecond > 0 ? ep.lastWatchedSecond : 0);
@@ -449,6 +452,20 @@ const WatchInner: React.FC<{ account?: string; state: AppState; target: WatchTar
   const [syncTime, setSyncTime] = useState(initialStartSeconds);
   const [hint, setHint] = useState("");
   const [shadowProgress, setShadowProgress] = useState<number | null>(null);
+  const listening = S.viewMode === "listening";
+  const dictationRows = useMemo(() => transcript.flatMap((item, index) =>
+    item.endSeconds > item.seconds && !isNonSpeech(item.jpPlain) && dictationCharacters(item.jpPlain).length ? [index] : []), [transcript]);
+  const dictationRowsRef = useRef(dictationRows);
+  dictationRowsRef.current = dictationRows;
+  const [dictationIndex, setDictationIndex] = useState(-1);
+  const dictationIndexRef = useRef(-1);
+  const dictationStopped = useRef(false);
+  const [dictationDifficulty, setDictationDifficulty] = useState<DictationDifficulty>("normal");
+  const selectDictationCue = useCallback((index: number) => {
+    dictationIndexRef.current = index;
+    dictationStopped.current = false;
+    setDictationIndex(index);
+  }, []);
 
   /* Refs đồng bộ cho callback onTime không bị stale */
   const transcriptRef = useRef(transcript);
@@ -503,7 +520,20 @@ const WatchInner: React.FC<{ account?: string; state: AppState; target: WatchTar
     if (syncOpenRef.current) setSyncTime(seconds);
 
     const curSettings = settingsRef.current;
-    const autoPause = curSettings.viewMode !== "watch" || curSettings.autoPause === "each";
+    if (curSettings.viewMode === "listening") {
+      const selected = list[dictationIndexRef.current];
+      // A native scrub can start a different exercise. A normal time update,
+      // even inside an overlapping cue, never changes the current answer.
+      if (!selected || (discontinuity && !action && (t < selected.seconds - 0.06 || t >= selected.endSeconds + 0.06))) {
+        selectDictationCue(dictationCueAt(list, dictationRowsRef.current, t));
+      } else if (!action && !discontinuity && playingRef.current && !dictationStopped.current
+        && dictationCueEnded(selected, offsetRef.current, seconds)) {
+        dictationStopped.current = true;
+        controlsRef.current?.pause();
+      }
+    }
+    const autoPause = curSettings.viewMode !== "listening"
+      && (curSettings.viewMode !== "watch" || curSettings.autoPause === "each");
     const playback = action === "resume" ? "resume" : action === "ended" || playingRef.current;
     const sample = sampleCue(list, t, playback, autoPause, curSettings.rate, discontinuity);
     const { index: idx, pause } = sample;
@@ -550,7 +580,7 @@ const WatchInner: React.FC<{ account?: string; state: AppState; target: WatchTar
     } else if (action === "resume") {
       controlsRef.current?.play();
     }
-  }, [sampleCue, clearShadow]);
+  }, [sampleCue, clearShadow, selectDictationCue]);
 
   const play = useCallback(() => {
     clearShadow();
@@ -575,7 +605,16 @@ const WatchInner: React.FC<{ account?: string; state: AppState; target: WatchTar
   }, [applyResume]);
 
   const handlePlayingChange = useCallback((next: boolean) => {
-    if (next) resumeClosed.current = true;
+    if (next) {
+      resumeClosed.current = true;
+      // Native player Play at a practice stop should replay the chosen cue,
+      // just like the panel, rather than leaking audio from the following one.
+      if (settingsRef.current.viewMode === "listening" && dictationStopped.current) {
+        dictationStopped.current = false;
+        const selected = transcriptRef.current[dictationIndexRef.current];
+        if (selected) controlsRef.current?.seek(dictationCueStart(selected, offsetRef.current));
+      }
+    }
     playingRef.current = next;
     setPlaying(next);
   }, []);
@@ -603,6 +642,29 @@ const WatchInner: React.FC<{ account?: string; state: AppState; target: WatchTar
     },
     [clearShadow, syncCueAtTime],
   );
+
+  const playDictationCue = useCallback((index: number, restart = true) => {
+    const controls = controlsRef.current;
+    const item = transcriptRef.current[index];
+    if (!controls || !item || !dictationRowsRef.current.includes(index)) return;
+    resumeClosed.current = true;
+    const t = timeRef.current + offsetRef.current;
+    selectDictationCue(index);
+    if (restart || t < item.seconds || t >= item.endSeconds) controls.seek(dictationCueStart(item, offsetRef.current));
+    controls.play();
+  }, [selectDictationCue]);
+
+  const advanceDictation = useCallback((direction: -1 | 1) => {
+    const rows = dictationRowsRef.current;
+    const position = rows.indexOf(dictationIndexRef.current);
+    const index = rows[position + direction];
+    if (index !== undefined) playDictationCue(index);
+  }, [playDictationCue]);
+
+  const toggleDictation = useCallback(() => {
+    if (playingRef.current) controlsRef.current?.pause();
+    else playDictationCue(dictationIndexRef.current, false);
+  }, [playDictationCue]);
 
   const saveCue = useCallback((item: TranscriptItem) => toggleCue(ep.id, item), [ep.id, toggleCue]);
   const askCue = useCallback(
@@ -760,7 +822,7 @@ const WatchInner: React.FC<{ account?: string; state: AppState; target: WatchTar
   const listRef = useRef<HTMLDivElement>(null);
   const rowsRef = useRef<HTMLDivElement>(null);
   const follower = useRef<ReturnType<typeof followTranscript> | null>(null);
-  const dialogOpen = S.panel && tab === "dialog" && !detail.loading && transcript.length > 0;
+  const dialogOpen = !listening && S.panel && tab === "dialog" && !detail.loading && transcript.length > 0;
   // Keep a gap anchor only for reopening the panel, not for continuous scrolling.
   const followId = shown?.id ?? transcript[activeIdx]?.id;
   useLayoutEffect(() => {
@@ -790,8 +852,20 @@ const WatchInner: React.FC<{ account?: string; state: AppState; target: WatchTar
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       const el = event.target as HTMLElement | null;
-      if (el?.matches("input, textarea, select") || event.ctrlKey || event.metaKey || event.altKey) return;
+      if (event.defaultPrevented || event.isComposing || el?.closest("input, textarea, select, [contenteditable]:not([contenteditable=false])")
+        || (event.key === " " && el?.closest("button, a[href]"))
+        || event.ctrlKey || event.metaKey || event.altKey) return;
       const k = event.key;
+      if (settingsRef.current.viewMode === "listening") {
+        if (k === " " || k === "ArrowLeft" || k === "ArrowRight" || k.toLowerCase() === "r") {
+          event.preventDefault();
+          if (k === " ") toggleDictation();
+          else if (k === "ArrowLeft") advanceDictation(-1);
+          else if (k === "ArrowRight") advanceDictation(1);
+          else playDictationCue(dictationIndexRef.current);
+          return;
+        }
+      }
       if (k === " ") {
         event.preventDefault();
         if (shadowTimer.current || !playingRef.current) play();
@@ -825,7 +899,7 @@ const WatchInner: React.FC<{ account?: string; state: AppState; target: WatchTar
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [closePopup, play, seekToCue, setSetting]);
+  }, [advanceDictation, closePopup, play, playDictationCue, seekToCue, setSetting, toggleDictation]);
 
   const title = detail.data?.title ?? ep.title;
   const level = detail.data?.level ?? ep.level;
@@ -842,7 +916,7 @@ const WatchInner: React.FC<{ account?: string; state: AppState; target: WatchTar
   // the player. Returning to a shorter cue must restore the saved display mode.
   const overlayRef = useRef<HTMLDivElement>(null);
   const [overlayTooTall, setOverlayTooTall] = useState(false);
-  const overlayActive = !detail.error && S.subMode === "overlay" && !!shown;
+  const overlayActive = !listening && !detail.error && S.subMode === "overlay" && !!shown;
   useLayoutEffect(() => {
     const overlay = overlayRef.current;
     const player = overlay?.parentElement;
@@ -854,7 +928,7 @@ const WatchInner: React.FC<{ account?: string; state: AppState; target: WatchTar
     measure();
     return () => observer.disconnect();
   }, [overlayActive]);
-  const showSubtitleBox = S.subMode === "box" || (overlayActive && overlayTooTall);
+  const showSubtitleBox = !listening && (S.subMode === "box" || (overlayActive && overlayTooTall));
 
   if (detail.error) {
     return (
@@ -938,9 +1012,22 @@ const WatchInner: React.FC<{ account?: string; state: AppState; target: WatchTar
     </div>
   );
 
+  const dictationItem = transcript[dictationIndex];
+  const dictationPosition = dictationRows.indexOf(dictationIndex);
+  const changeRate = () => setSetting("rate", RATES[(RATES.indexOf(S.rate) + 1) % RATES.length]);
+  const pickMode = (mode: ViewMode) => {
+    if (mode !== S.viewMode && (listening || mode === "listening")) {
+      clearShadow();
+      controlsRef.current?.pause();
+      closePopup();
+      setSyncOpen(false);
+      if (mode === "listening") selectDictationCue(dictationCueAt(transcript, dictationRows, timeRef.current + offsetRef.current));
+    }
+    setSetting("viewMode", mode);
+    setMenu(null);
+  };
   const episodeCount = seriesSlug ? episodes.length || 1 : 1;
   const analysis = shown ?? (activeIdx < 0 ? transcript[0] : undefined);
-  const hasPlayablePlayer = Boolean(youtubeId) || licensedPlayable;
 
   return (
     <div className={rootClass} style={rootStyle}>
@@ -984,7 +1071,7 @@ const WatchInner: React.FC<{ account?: string; state: AppState; target: WatchTar
             <span className="dot" style={{ background: syncColor }} />
             <span>{sync.short}</span>
           </GlassButton>
-          <GlassButton
+          {!listening && <GlassButton
             material={S.panel ? "tinted" : "clear"}
             size="md"
             title="Bật/tắt bảng transcript (P)"
@@ -996,11 +1083,11 @@ const WatchInner: React.FC<{ account?: string; state: AppState; target: WatchTar
             className={S.panel ? "bg-tonal text-on-tonal" : "text-fg"}
           >
             {isMobile ? "" : S.panel ? "Ẩn bảng" : "Hiện bảng"}
-          </GlassButton>
+          </GlassButton>}
         </div>
       </header>
 
-      <div className={`tv-grid${S.panel ? "" : " panel-off"}`}>
+      <div className={`tv-grid${!listening && S.panel ? "" : " panel-off"}`}>
         {/* ---- Cột trái: Video + Khung phụ đề + Thanh điều khiển gọn ---- */}
         <section className="tv-main" ref={mainRef}>
           <div className="tv-player">
@@ -1090,7 +1177,7 @@ const WatchInner: React.FC<{ account?: string; state: AppState; target: WatchTar
             </p>
           )}
 
-          {(showSubtitleBox || hint) && (
+          {(!listening && (showSubtitleBox || hint)) && (
             <div className="tv-subbox">
               {detail.loading ? (
                 <Skeleton className="h-16 w-2/3" />
@@ -1144,6 +1231,7 @@ const WatchInner: React.FC<{ account?: string; state: AppState; target: WatchTar
                       ["watch", "Xem", "Phát liên tục, transcript chạy theo"],
                       ["read", "Đọc", "Dừng sau mỗi câu, Space để đọc tiếp"],
                       ["shadow", "Nói theo", "Dừng sau mỗi câu để bạn nhại lại, rồi tự phát tiếp"],
+                      ["listening", "Luyện nghe", "Nghe, chép lại và đối chiếu với câu gốc"],
                     ] as const
                   ).map(([value, label, desc]) => (
                     <button
@@ -1152,10 +1240,7 @@ const WatchInner: React.FC<{ account?: string; state: AppState; target: WatchTar
                       role="menuitemradio"
                       aria-checked={S.viewMode === value}
                       className={S.viewMode === value ? "sel" : ""}
-                      onClick={() => {
-                        setSetting("viewMode", value);
-                        setMenu(null);
-                      }}
+                      onClick={() => pickMode(value)}
                     >
                       {label}
                       <small>{desc}</small>
@@ -1165,7 +1250,7 @@ const WatchInner: React.FC<{ account?: string; state: AppState; target: WatchTar
               )}
             </div>
 
-            <div className="tv-dd">
+            {!listening && <div className="tv-dd">
               <GlassButton
                 material="clear"
                 size="sm"
@@ -1205,17 +1290,17 @@ const WatchInner: React.FC<{ account?: string; state: AppState; target: WatchTar
                   ))}
                 </div>
               )}
-            </div>
+            </div>}
 
-            <GlassButton
+            {!listening && <GlassButton
               material="clear"
               size="sm"
               title="Tốc độ phát ([ và ])"
-              onClick={() => setSetting("rate", RATES[(RATES.indexOf(S.rate) + 1) % RATES.length])}
+              onClick={changeRate}
               className="text-fg font-mono"
             >
               {S.rate}x
-            </GlassButton>
+            </GlassButton>}
 
             <span className="spacer" />
 
@@ -1240,10 +1325,34 @@ const WatchInner: React.FC<{ account?: string; state: AppState; target: WatchTar
               </GlassButtonGroupItem>
             </GlassButtonGroup>
           </div>
+          {listening && (
+            dictationItem && dictationPosition >= 0 && hasPlayablePlayer && !playerError ? (
+              <ListeningDictation
+                key={`${ep.id}:${dictationItem.id}:${dictationIndex}`}
+                original={dictationItem.jpPlain}
+                number={dictationPosition + 1}
+                total={dictationRows.length}
+                difficulty={dictationDifficulty}
+                onDifficulty={setDictationDifficulty}
+                playable={playerReady}
+                playing={playing}
+                rate={S.rate}
+                onRate={changeRate}
+                onPrevious={dictationPosition > 0 ? () => advanceDictation(-1) : undefined}
+                onReplay={() => playDictationCue(dictationIndex)}
+                onPlayPause={toggleDictation}
+                onNext={dictationPosition + 1 < dictationRows.length ? () => advanceDictation(1) : undefined}
+                onSettings={() => setModal("settings")}
+                onHelp={() => setModal("help")}
+              />
+            ) : (
+              <p className="tv-subbox" role="status">{detail.loading ? "Đang tải bài luyện nghe…" : "Tập này cần video phát được và phụ đề hội thoại để luyện nghe."}</p>
+            )
+          )}
         </section>
 
         {/* ---- Cột phải: Bảng Hội thoại / Phân tích / Danh sách tập ---- */}
-        <aside className="tv-side">
+        {!listening && <aside className="tv-side">
           <div className="tv-tabs">
             <GlassTabs
               aria-label="Bảng phụ đề và phân tích"
@@ -1361,7 +1470,7 @@ const WatchInner: React.FC<{ account?: string; state: AppState; target: WatchTar
               )}
             </div>
           )}
-        </aside>
+        </aside>}
       </div>
 
       {popup && (
@@ -1801,6 +1910,7 @@ const HelpModal: React.FC<{ onClose: () => void }> = ({ onClose }) => (
       <h4>Chế độ học</h4>
       <p className="text-sm leading-relaxed">
         <b>Xem</b>: phát liên tục. <b>Đọc</b>: dừng sau mỗi câu để đọc kỹ. <b>Nói theo</b>: dừng sau mỗi câu, chờ bạn nhại lại rồi tự phát tiếp.
+        {" "}<b>Luyện nghe</b>: phát từng câu, chép lại rồi bấm So sánh hoặc dùng Ctrl/⌘ + Enter trong ô nhập.
       </p>
       <p className="text-sm mt-2 leading-relaxed">
         Rê chuột hoặc chạm vào từ tiếng Nhật để tra nghĩa và lưu vào Sổ tay. Bấm ▶ ở mỗi câu để tua tới câu đó, bấm ♡ để lưu câu.

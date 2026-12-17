@@ -118,9 +118,9 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   }
   if (msg && msg.type === "openTranslator") {
     chrome.windows.create({ url: chrome.runtime.getURL("translate/translate.html?text=" + encodeURIComponent(msg.text || "")),
-                            type: "popup", width: 460, height: 560 });
-    sendResponse({ ok: true });
-    return false;
+                            type: "popup", width: 460, height: 560 })
+      .then(() => sendResponse({ ok: true }), (e) => sendResponse({ ok: false, error: e.message }));
+    return true;
   }
   if (msg && msg.type === "api") {
     callApi(msg).then(sendResponse);
