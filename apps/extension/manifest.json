@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
-  "name": "Transcript học ngoại ngữ",
-  "short_name": "Transcript",
+  "name": "Study with Puku",
+  "short_name": "Study with Puku",
   "version": "0.5.0",
   "description": "Phụ đề song ngữ Nhật/Anh – Việt cho video, và dịch ngay khi bôi đen chữ trên mọi trang.",
   "icons": {
@@ -12,7 +12,7 @@
   },
   "action": {
     "default_popup": "popup/popup.html",
-    "default_title": "Transcript học ngoại ngữ",
+    "default_title": "Study with Puku",
     "default_icon": {
       "16": "icons/icon16.png",
       "32": "icons/icon32.png"

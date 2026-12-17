@@ -1,4 +1,4 @@
-# Extension Chrome: Transcript học ngoại ngữ
+# Extension Chrome: Study with Puku
 
 > **Trong monorepo cnweb** (`apps/extension`): chuyển từ repo `transcript-video` ([ADR 0003](../../docs/adr/0003-gop-hackkanji-va-transcript-video.md)). JavaScript thuần, Manifest V3, không cần build. Server là [`apps/transcript`](../transcript/README.md), mặc định `http://localhost:8000`. Chưa đăng nhập/đồng bộ với tài khoản cnweb (`apps/api`); việc chuyển sang WXT/Plasmo và lưu từ về Sổ tay để sau.
 >
@@ -15,7 +15,7 @@ Extension dùng chung server (backend) của tool transcript: server tạo trans
    ```
 2. Mở Chrome (hoặc Edge, Brave), vào `chrome://extensions`, bật **Developer mode** (góc trên bên phải).
 3. Bấm **Load unpacked** rồi chọn thư mục `apps/extension/`. Hoặc giải nén file `transcript-extension.zip` rồi chọn thư mục vừa giải nén.
-4. Ghim extension lên thanh công cụ (biểu tượng mảnh ghép, rồi ghim "Transcript học ngoại ngữ").
+4. Ghim extension lên thanh công cụ (biểu tượng mảnh ghép, rồi ghim "Study with Puku").
 
 Server không chạy ở `http://localhost:8000` thì mở popup của extension, sửa địa chỉ trong mục **Server** và bấm **Lưu**.
 Với server khác localhost, Chrome sẽ hỏi quyền truy cập địa chỉ đó.

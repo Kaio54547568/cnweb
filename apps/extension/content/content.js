@@ -31,7 +31,7 @@
   shadow.innerHTML = `<style>${CSS}</style>
     <div class="root">
       <div class="sub hidden" id="sub"><div class="sub-box" id="subBox"></div></div>
-      <button class="fab hidden" id="fab" title="Bảng transcript (Transcript học ngoại ngữ)">字</button>
+      <button class="fab hidden" id="fab" title="Bảng transcript (Study with Puku)">字</button>
       <div class="panel hidden" id="panel">
         <div class="head" id="head"><span class="dot" id="dot"></span>
           <span class="title" id="title">Transcript<span class="sub2" id="sub2"></span></span>
@@ -135,7 +135,7 @@
     $("tabs").classList.toggle("hidden", s !== "ready");
     $("toggles").classList.toggle("hidden", s !== "ready");
     $("sub2").textContent = s === "ready" ? (doc.credit || "") : "";
-    $("title").firstChild.textContent = s === "ready" ? doc.title : "Transcript học ngoại ngữ";
+    $("title").firstChild.textContent = s === "ready" ? doc.title : "Study with Puku";
     const latin = s === "ready" && doc.lang !== "ja";
     $("subBox").classList.toggle("latin", latin);
     $("body").classList.toggle("latin", latin);
