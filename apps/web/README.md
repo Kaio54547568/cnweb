@@ -49,6 +49,8 @@ Chạy `pnpm --filter @cnweb/web test` để kiểm tra phiên làm bài, yêu c
 
 Để thử chế độ tự dừng, chọn vài câu ngắn liền nhau ở cuối tập rồi bật **Mỗi câu** ở tốc độ 2×. Nếu nhiều câu kết thúc giữa hai lần đọc thời gian, nhấn **Tiếp tục** hoặc **Space** để xem lần lượt từng câu trước khi video phát lại. Chế độ **Nói theo** tự chuyển sau mỗi lần đếm ngược. Nhấn **R** để nghe lại câu đang dừng. Tua, đổi độ lệch phụ đề hoặc tắt tự dừng sẽ bỏ các câu đang chờ.
 
+Để thử **Luyện nghe**, mở một tập có video và phụ đề hội thoại, đổi chế độ từ **Xem** sang **Luyện nghe**. Phát một câu rồi nhập lại lời nghe được, mở gợi ý nếu cần và chọn **So sánh với câu gốc**. Video dừng ở cuối câu đã chọn; dùng các nút nghe lại hoặc chuyển câu để tiếp tục. Câu gốc chỉ xuất hiện khi tự mở gợi ý hoặc khi so sánh. Bài làm và điểm không gửi lên API.
+
 Khi Puku chưa trả lời được, câu hỏi vẫn hiện trong hội thoại với nút **Thử lại**. Gửi lại câu đó hoặc chọn câu gợi ý sẽ giữ nguyên nội dung đang nhập. Kiểm tra thao tác này bằng `pnpm --filter @cnweb/web test`.
 
 Sau khi nạp dữ liệu từ điển theo README backend, mở tập đã xuất bản và tra từ hoặc kanji. Đăng nhập để lưu từ, lưu câu và ghi tiến độ. Trang **Sổ tay và Xem tiếp** hiển thị các mục đó. Biên tập viên có thể gỡ xuất bản để kiểm tra rằng mục đã lưu không còn trả phụ đề. Trang **Tài khoản** cho phép xóa dữ liệu học và phiên đăng nhập hiện tại.

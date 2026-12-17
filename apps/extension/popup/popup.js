@@ -1,7 +1,7 @@
 const DEFAULTS = { server: "http://localhost:8000", subOn: true, jaOn: true, viOn: true, furigana: true, romaji: false,
                    fontScale: 100, panelOn: true, hoverLookup: true, autoPause: "off", subBottom: 14, offset: 0,
                    selTranslate: true, selMode: "instant", selEngine: "auto", selTarget: "vi", selDisabledSites: [],
-                   selFurigana: true, selCjkLang: "ja" };
+                   selFurigana: true, selCjkLang: "ja", pageHoverTranslate: "off" };
 const $ = (s) => document.querySelector(s);
 let S = { ...DEFAULTS };
 
@@ -33,24 +33,37 @@ document.querySelectorAll("[data-k]").forEach((el) => el.addEventListener("input
 $("#autoPause").addEventListener("change", (e) => { S.autoPause = e.target.checked ? "each" : "off"; save(); });
 
 $("#saveServer").addEventListener("click", async () => {
-  let url = $("#server").value.trim().replace(/\/+$/, "");
-  try { url = new URL(url).origin; } catch { $("#health").innerHTML = '<span class="bad">Địa chỉ không hợp lệ</span>'; return; }
+  const input = $("#server");
+  const report = (msg) => { $("#health").innerHTML = `<span class="bad">${escapeHtml(msg)}</span>`; };
+  let url;
+  try {
+    const parsed = new URL(input.value.trim());
+    if (!["http:", "https:"].includes(parsed.protocol) || parsed.username || parsed.password) throw new Error();
+    url = parsed.origin;
+  } catch { report("Địa chỉ không hợp lệ. Dùng http:// hoặc https://."); return; }
   const local = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(url);
   if (!local) {
-    // server khác localhost: xin quyền truy cập host đó (Chrome hiện hộp thoại)
-    const granted = await chrome.permissions.request({ origins: [url + "/*"] });
-    if (!granted) { $("#health").innerHTML = '<span class="bad">Chưa cấp quyền truy cập server này</span>'; return; }
+    try {
+      const granted = await chrome.permissions.request({ origins: [url + "/*"] });
+      if (!granted) { report("Chưa cấp quyền truy cập server này"); return; }
+    } catch (e) { report("Không cấp được quyền truy cập: " + e.message); return; }
   }
+  input.value = url;
   S.server = url;
   await save();
   $("#openWeb").href = url;
   health();
 });
 
+let healthRequest = 0;
 async function health() {
-  const r = await chrome.runtime.sendMessage({ type: "api", path: "/api/health" });
+  const req = ++healthRequest;
   const el = $("#health");
-  if (!r?.ok) { el.innerHTML = `<span class="bad">✗ ${escapeHtml(r?.error || "Không kết nối được")}</span>`; return; }
+  el.textContent = "Đang kiểm tra kết nối…";
+  const r = await chrome.runtime.sendMessage({ type: "api", path: "/api/health" })
+    .catch((e) => ({ ok: false, error: e.message }));
+  if (req !== healthRequest) return;
+  if (!r?.ok || !r.data) { el.innerHTML = `<span class="bad">✗ ${escapeHtml(r?.error || "Không kết nối được")}</span>`; return; }
   const h = r.data;
   el.innerHTML = `<span class="ok">✓ Đã kết nối</span> · ASR: ${h.asr ? escapeHtml(h.asrEngine) : "chưa có"} · người nói: ${escapeHtml(h.diarization)} · hàng đợi: ${escapeHtml(h.queue)}`;
   if (!h.ffmpeg) el.innerHTML += `<div class="bad">⚠ Máy chạy server chưa cài ffmpeg: nút “Nhận dạng giọng nói” sẽ không chạy. Windows: <code>winget install Gyan.FFmpeg</code> · macOS: <code>brew install ffmpeg</code> · Ubuntu: <code>sudo apt install ffmpeg</code>, rồi mở terminal mới và chạy lại server.</div>`;
@@ -59,7 +72,7 @@ async function health() {
 async function tabStatus() {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   const text = $("#tabText"), btn = $("#enableBtn");
-  if (!tab || !/^https?:/.test(tab.url || "")) { text.textContent = "Mở một trang có video để dùng extension."; return; }
+  if (!tab || !/^https?:/.test(tab.url || "")) { btn.classList.add("hidden"); text.textContent = "Mở một trang có video để dùng extension."; return; }
   let st = null;
   try { st = await chrome.tabs.sendMessage(tab.id, { type: "status" }); } catch { /* chưa bật trên trang này */ }
   if (!st) {
@@ -68,7 +81,7 @@ async function tabStatus() {
     btn.onclick = async () => {
       try {
         await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["content/render.js", "content/content.js"] });
-        text.textContent = "Đã bật. Bảng transcript xuất hiện cạnh video.";
+        text.textContent = "Đang kiểm tra video…";
         btn.classList.add("hidden");
         setTimeout(tabStatus, 1500);
       } catch (e) { text.innerHTML = `<span class="bad">Không bật được: ${escapeHtml(e.message)}</span>`; }
@@ -94,12 +107,15 @@ async function words() {
     `<li><b>${escapeHtml(w.lemma)}</b><span class="rd">${escapeHtml(w.reading)}</span> – ${escapeHtml(w.meaning || "")}</li>`).join("") ||
     '<li class="muted">Chưa có từ nào. Rê chuột vào một từ trong phụ đề và bấm "Lưu vào sổ từ".</li>';
   $("#exportBtn").disabled = !list.length;
+  $("#clearBtn").disabled = !list.length;
   $("#exportBtn").onclick = () => {
     const csv = list.map((w) => [w.lemma, w.reading, w.meaning, w.example, w.exampleVi].map((x) => `"${String(x ?? "").replace(/"/g, '""')}"`).join(",")).join("\n");
     const a = document.createElement("a");
-    a.href = URL.createObjectURL(new Blob(["﻿" + csv], { type: "text/csv" }));
+    const url = URL.createObjectURL(new Blob(["﻿" + csv], { type: "text/csv" }));
+    a.href = url;
     a.download = "so-tu.csv";
     a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
   $("#clearBtn").onclick = async () => {
     if (!list.length) return;
@@ -114,8 +130,9 @@ async function siteButton() {
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
   const btn = $("#siteBtn");
   let host = "";
-  try { host = new URL(tab.url).hostname; } catch {}
-  if (!host) { btn.disabled = true; return; }
+  try { const url = new URL(tab?.url); if (["https:", "http:"].includes(url.protocol)) host = url.hostname; } catch {}
+  btn.disabled = !host;
+  if (!host) return;
   const off = (S.selDisabledSites || []).includes(host);
   btn.textContent = off ? `Bật lại trên ${host}` : `Tắt trên ${host}`;
   btn.onclick = async () => {
@@ -126,7 +143,14 @@ async function siteButton() {
     siteButton();
   };
 }
-$("#openTr").addEventListener("click", () => chrome.runtime.sendMessage({ type: "openTranslator", text: "" }));
+$("#openTr").addEventListener("click", async () => {
+  const status = $("#translatorStatus");
+  status.textContent = "";
+  try {
+    const r = await chrome.runtime.sendMessage({ type: "openTranslator", text: "" });
+    if (!r?.ok) status.textContent = r?.error || "Không mở được khung dịch.";
+  } catch (e) { status.textContent = "Không mở được khung dịch: " + e.message; }
+});
 
 function escapeHtml(s) { return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c])); }
 load();

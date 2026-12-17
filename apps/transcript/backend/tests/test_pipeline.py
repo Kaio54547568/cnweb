@@ -292,3 +292,41 @@ def test_analyze_japanese_endpoint():
     assert c.post("/api/analyze-ja", json={"text": ""}).status_code == 400
     assert _is_short("勉強") and not _is_short("明日は漢字のテストがありますから、ちゃんと勉強してくださいね。")
     assert _is_short("deploy") and not _is_short("this is a long sentence")
+
+
+def test_contextual_vocabulary_endpoint(monkeypatch):
+    import json
+    from fastapi.testclient import TestClient
+    from app.main import app
+    from app.pipeline import quick_translate as qt
+    from app.pipeline.translate import LLMUnavailable, Translator
+
+    text = "I need to look up the word."
+    calls = []
+
+    def fake_parse(self, system, content, fmt, max_tokens, effort):
+        calls.append((fmt, max_tokens))
+        assert json.loads(content) == {"text": text}
+        assert "tiếng Việt" in system
+        return fmt(rows=[
+            {"term": "look up", "reading": "", "meaning": "tra cứu"},
+            {"term": "look up", "reading": "", "meaning": "lặp"},
+            {"term": "not in the source", "reading": "", "meaning": "không được hiện"},
+            {"term": "need", "reading": "", "meaning": ""},
+        ])
+
+    monkeypatch.setattr(Translator, "__init__", lambda *a, **k: None)
+    monkeypatch.setattr(Translator, "_parse", fake_parse)
+    with TestClient(app) as client:
+        assert client.post("/api/translate", json={"text": " " * 2, "analysis": True}).status_code == 400
+        assert client.post("/api/translate", json={"text": "字" * 901, "analysis": True}).status_code == 400
+        response = client.post("/api/translate", json={"text": text, "analysis": True, "source": "en"})
+        assert response.status_code == 200
+        assert response.json() == {"rows": [{"term": "look up", "reading": "", "meaning": "tra cứu"}]}
+        assert calls == [(qt.VocabularyOut, 1000)]
+
+        def unavailable(*args, **kwargs):
+            raise LLMUnavailable("test has no key")
+
+        monkeypatch.setattr(Translator, "__init__", unavailable)
+        assert client.post("/api/translate", json={"text": text, "analysis": True}).status_code == 503

@@ -148,6 +148,7 @@ class TranslateIn(BaseModel):
     text: str
     target: str = "vi"
     source: str = "auto"
+    analysis: bool = False
 
 
 @app.post("/api/translate")
@@ -155,6 +156,8 @@ def translate_selection(body: TranslateIn):
     """Dịch đoạn văn người dùng bôi đen (extension). 503 khi server chưa có API key Claude."""
     from .pipeline import quick_translate
     try:
+        if body.analysis:
+            return quick_translate.analyze_vocabulary(body.text, body.target, body.source)
         return quick_translate.translate(body.text, body.target, body.source)
     except ValueError as e:
         raise HTTPException(400, str(e))

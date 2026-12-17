@@ -1,4 +1,4 @@
-# Extension Chrome: Transcript học ngoại ngữ
+# Extension Chrome: Study with Puku
 
 > **Trong monorepo cnweb** (`apps/extension`): chuyển từ repo `transcript-video` ([ADR 0003](../../docs/adr/0003-gop-hackkanji-va-transcript-video.md)). JavaScript thuần, Manifest V3, không cần build. Server là [`apps/transcript`](../transcript/README.md), mặc định `http://localhost:8000`. Chưa đăng nhập/đồng bộ với tài khoản cnweb (`apps/api`); việc chuyển sang WXT/Plasmo và lưu từ về Sổ tay để sau.
 >
@@ -15,7 +15,7 @@ Extension dùng chung server (backend) của tool transcript: server tạo trans
    ```
 2. Mở Chrome (hoặc Edge, Brave), vào `chrome://extensions`, bật **Developer mode** (góc trên bên phải).
 3. Bấm **Load unpacked** rồi chọn thư mục `apps/extension/`. Hoặc giải nén file `transcript-extension.zip` rồi chọn thư mục vừa giải nén.
-4. Ghim extension lên thanh công cụ (biểu tượng mảnh ghép, rồi ghim "Transcript học ngoại ngữ").
+4. Ghim extension lên thanh công cụ (biểu tượng mảnh ghép, rồi ghim "Study with Puku").
 
 Server không chạy ở `http://localhost:8000` thì mở popup của extension, sửa địa chỉ trong mục **Server** và bấm **Lưu**.
 Với server khác localhost, Chrome sẽ hỏi quyền truy cập địa chỉ đó.
@@ -50,6 +50,21 @@ Bôi đen chữ trên bất kỳ trang nào, khung dịch tiếng Việt hiện 
 - **Cần server của tool đang chạy** (không cần API key): furigana, cách đọc hiragana, dạng từ điển. Server dùng bộ tách từ SudachiPy.
 
 Không dịch được trên Google Docs (vẽ chữ bằng canvas, không phải văn bản thường) và trang `chrome://`.
+
+Khung dịch dùng kính mờ CSS theo phong cách Kotoba: nền trang truyền qua và được làm mờ, có viền bắt sáng. Đây không phải lớp khúc xạ WebGL của web. Nếu nền trang đơn sắc, hiệu ứng sẽ nhẹ; thiết lập giảm độ trong suốt hoặc trình duyệt thiếu hỗ trợ sẽ dùng nền đặc.
+
+Cả **bôi đen** và **rê chuột** đều có mục **Phân tích** trong khung dịch. Với đoạn dài hơn 900 ký tự, hãy chọn đoạn ngắn hơn nếu cần phân tích theo ngữ cảnh bằng Claude.
+
+## Dịch khi rê chuột
+
+Mở popup và chọn **Dịch khi rê chuột** → **Chrome (trên máy)** hoặc **Google Dịch (gửi văn bản)**.
+Giữ chuột trên chữ khoảng nửa giây để xem bản dịch dưới cụm từ hoặc đoạn văn; với đoạn dài, công cụ lấy phần văn bản quanh vị trí rê.
+Mặc định tắt. Chế độ Chrome không tự chuyển sang dịch online; nếu gói ngôn ngữ chưa sẵn sàng, bấm **Tải gói / thử lại** ngay trong khung dịch để cho phép Chrome tải.
+Chỉ chọn Google Dịch nếu đồng ý gửi văn bản đang rê tới Google. Chế độ rê bỏ qua ô nhập liệu và không chạy trong khung nhúng; dịch khi bôi đen và tra từ trên phụ đề vẫn hoạt động riêng.
+Dùng **Tắt trên trang này** trong popup để tắt cả hai cách dịch trang.
+- Mở **Phân tích** trong khung Kotoba để xem bảng từ / nghĩa. Khi mở, khung giữ nguyên cho đến khi bạn đóng hoặc bấm ra ngoài.
+- **Tra trên máy** dùng gói dịch Chrome và cho nghĩa gợi ý của từng từ riêng lẻ, chưa xét ngữ cảnh; không gửi đoạn ra mạng. **Phân tích bằng Claude** gửi đoạn đang xem tới máy chủ Transcript đã cài đặt và Claude để lấy nghĩa theo ngữ cảnh; máy chủ cần API key và có thể dùng hạn mức. Chỉ gửi khi bạn bấm nút này.
+- Khi khung đang hiện, **Alt+Shift+T** đưa tiêu điểm vào mục **Phân tích**, **Enter** hoặc **Space** mở/thu gọn, **Esc** đóng khung.
 
 ## Ngôn ngữ video
 
