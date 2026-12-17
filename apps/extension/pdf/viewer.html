@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="vi" data-puku-pdf>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PDF · Study with Puku</title>
+  <link rel="icon" href="../icons/icon32.png">
+  <link rel="stylesheet" href="viewer.css">
+</head>
+<body>
+  <header class="toolbar">
+    <img src="../icons/icon32.png" width="20" height="20" alt="">
+    <span class="name" id="name">Đang mở PDF…</span>
+    <span class="pages" id="pages" aria-live="polite"></span>
+    <span class="spacer"></span>
+    <button type="button" class="tb" id="zoomOut" title="Thu nhỏ (⌘ −)" aria-label="Thu nhỏ">−</button>
+    <button type="button" class="tb zoom" id="zoomFit" title="Vừa chiều ngang">100%</button>
+    <button type="button" class="tb" id="zoomIn" title="Phóng to (⌘ +)" aria-label="Phóng to">+</button>
+    <a class="tb link" id="native" href="#" title="Mở lại bằng trình xem PDF của Chrome">Trình xem Chrome</a>
+  </header>
+  <main id="viewer" tabindex="-1">
+    <section class="notice" id="notice" hidden>
+      <p id="noticeText"></p>
+      <div class="actions"><button type="button" class="btn primary" id="grant" hidden>Cho phép</button></div>
+    </section>
+  </main>
+  <script src="../shared/engines.js"></script>
+  <script src="../content/select.js"></script>
+  <script type="module" src="viewer.js"></script>
+</body>
+</html>

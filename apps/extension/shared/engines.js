@@ -190,5 +190,9 @@
       r ? `<ruby>${escH(b)}<rt>${escH(r)}</rt></ruby>` : escH(b)).join("")).join("");
   }
 
-  globalThis.CNWEB_TR = { translate, detect, guessLang, isShort, jaExtras, rubyHTML, localVocabulary, analyzeVocabulary, LANG_NAMES, ENGINE_NAMES };
+  // Japanese PDFs exported from Google Slides/Docs often carry a broken ToUnicode map: copied
+  // hiragana land 0x1690 higher, in rare CJK Extension A code points (の → 䛾, で → 䛷, る → 䜛).
+  const fixPdfKana = (text) => String(text ?? "").replace(/[\u46D1-\u4726]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0x1690));
+
+  globalThis.CNWEB_TR = { fixPdfKana, translate, detect, guessLang, isShort, jaExtras, rubyHTML, localVocabulary, analyzeVocabulary, LANG_NAMES, ENGINE_NAMES };
 })();
