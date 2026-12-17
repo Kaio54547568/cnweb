@@ -58,8 +58,10 @@
       .spin { display: inline-block; width: 12px; height: 12px; border: 2px solid var(--border); border-top-color: var(--accent); border-radius: 50%; animation: s .8s linear infinite; vertical-align: -1px; margin-right: 6px; }
       @keyframes s { to { transform: rotate(360deg); } }
       @media (prefers-reduced-motion: reduce) { .spin { animation: none; } }
-      .fab { position: absolute; border: 0; border-radius: 9px; background: #e53945; color: #fff; font: 700 12px system-ui, sans-serif;
-             padding: 5px 9px; cursor: pointer; box-shadow: 0 3px 10px rgba(0,0,0,.25); }
+      .fab { position: absolute; border: 0; border-radius: 999px; color: #0066d6; font: 650 12px -apple-system, system-ui, sans-serif;
+             padding: 6px 13px; cursor: pointer; background: rgb(255 255 255 / 70%);
+             backdrop-filter: blur(16px) saturate(180%); -webkit-backdrop-filter: blur(16px) saturate(180%);
+             box-shadow: 0 0 0 0.5px rgb(0 0 0 / 12%), inset 0 1px 0 #fff, 0 6px 16px -6px rgb(20 30 50 / 35%); }
       .orig { font-size: 15px; line-height: 2.1; margin-bottom: 6px; padding-bottom: 6px; border-bottom: 1px dashed var(--border); }
       .hover-source { font-size: 12px; line-height: 1.45; overflow-wrap: anywhere; color: var(--muted); }
       .orig rt { font-size: .55em; color: var(--accent); }
@@ -72,18 +74,29 @@
       details summary { cursor: pointer; font-size: 12px; color: var(--muted); margin-top: 8px; }
       .hint { font-size: 11px; color: var(--muted); margin-top: 6px; }
 
-      /* Kotoba glass: a clear surface over the real page and a separate specular rim. */
+      /* White liquid glass (Apple-style): the real page shows through a bright frosted surface. */
       .hover-card {
-        --bg:#f1f6fc; --bg2:#eaf3ff; --fg:#142238; --muted:#243c56; --border:rgb(88 128 171 / 45%);
-        --accent:#123e79; --glass:rgb(241 248 255 / 65%); --glass-chip:rgb(253 254 255 / 45%);
-        --sheen:radial-gradient(95% 115% at 4% -5%,rgb(255 228 221 / 45%),transparent 57%),
-          radial-gradient(100% 110% at 103% 1%,rgb(171 213 255 / 26%),transparent 61%),
-          linear-gradient(155deg,rgb(255 255 255 / 13%),transparent 33%,transparent 60%,rgb(133 185 247 / 14%));
-        --rim:linear-gradient(142deg,rgb(255 255 255 / 100%) 3%,rgb(255 255 255 / 36%) 29%,
-          transparent 56%,rgb(214 234 255 / 78%) 84%,rgb(255 255 255 / 94%) 100%);
-        background:var(--sheen),var(--bg); border-radius:20px;
-        box-shadow:inset 0 1px 0 rgb(255 255 255 / 80%),inset 0 -2px 3px rgb(76 121 168 / 15%),
-          0 18px 38px -13px rgb(15 43 78 / 49%),0 3px 9px -5px rgb(15 43 78 / 48%);
+        --bg:#fbfbfd; --bg2:transparent; --fg:#1d1d1f; --muted:rgb(60 60 67 / 68%); --border:rgb(60 60 67 / 13%);
+        --accent:#0066d6; --danger:#d70015; --glass:rgb(255 255 255 / 58%); --glass-chip:rgb(255 255 255 / 62%);
+        --chip-hover:rgb(118 118 128 / 14%);
+        --sheen:linear-gradient(165deg,rgb(255 255 255 / 75%) 0%,rgb(255 255 255 / 18%) 38%,rgb(255 255 255 / 8%) 70%,rgb(235 240 250 / 35%) 100%);
+        --rim:linear-gradient(150deg,rgb(255 255 255 / 100%) 0%,rgb(255 255 255 / 55%) 28%,rgb(255 255 255 / 15%) 55%,rgb(255 255 255 / 85%) 100%);
+        color:var(--fg); border:0; border-radius:22px;
+        font:14px/1.5 -apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",system-ui,"Noto Sans JP",sans-serif;
+        -webkit-font-smoothing:antialiased;
+        background:var(--sheen),var(--bg);
+        box-shadow:
+          0 0 0 0.5px rgb(0 0 0 / 10%),
+          inset 0 1px 0 rgb(255 255 255 / 100%),
+          inset 0 0 0 1px rgb(255 255 255 / 35%),
+          inset 0 -10px 24px -18px rgb(120 140 170 / 35%),
+          0 2px 6px -2px rgb(20 30 50 / 12%),
+          0 22px 48px -16px rgb(20 30 50 / 32%);
+      }
+      /* Specular highlight along the top edge. */
+      .hover-card::before {
+        content:""; position:absolute; inset:0 0 auto 0; height:46px; border-radius:22px 22px 0 0; pointer-events:none;
+        background:radial-gradient(120% 100% at 30% 0%,rgb(255 255 255 / 75%),transparent 70%);
       }
       @supports (mask-composite: exclude) {
         .hover-card::after {
@@ -94,41 +107,42 @@
         }
       }
       @supports (backdrop-filter: blur(1px)) {
-        .hover-card { background:var(--sheen),var(--glass); backdrop-filter:blur(11px) saturate(155%); }
+        .hover-card { background:var(--sheen),var(--glass); backdrop-filter:blur(22px) saturate(180%) brightness(1.08); }
       }
-      @media (prefers-color-scheme: dark) { .hover-card {
-        --bg:#202838; --bg2:#252f42; --fg:#f5f8ff; --muted:#e0eaf9; --border:rgb(179 203 235 / 45%);
-        --accent:#c8e3ff; --glass:rgb(21 30 48 / 73%); --glass-chip:rgb(21 31 48 / 42%);
-        --sheen:radial-gradient(105% 100% at 1% -4%,rgb(194 162 255 / 20%),transparent 59%),
-          radial-gradient(94% 115% at 102% 0%,rgb(83 167 247 / 23%),transparent 63%),
-          linear-gradient(155deg,rgb(228 238 255 / 8%),transparent 33%,transparent 61%,rgb(119 169 236 / 14%));
-        --rim:linear-gradient(142deg,rgb(229 240 255 / 80%) 3%,rgb(185 213 255 / 25%) 31%,
-          transparent 55%,rgb(131 187 255 / 55%) 87%,rgb(234 245 255 / 61%) 100%);
-        box-shadow:inset 0 1px 0 rgb(226 238 255 / 34%),inset 0 -2px 3px rgb(11 19 36 / 39%),
-          0 19px 43px -10px rgb(0 0 0 / 73%),0 3px 9px -4px rgb(0 0 0 / 67%);
-      } }
       @media (prefers-reduced-transparency: reduce) {
         .hover-card { background:var(--bg); backdrop-filter:none; }
       }
       @media (forced-colors: active) {
         .hover-card { background:Canvas; color:CanvasText; backdrop-filter:none; }
-        .hover-card::after { display:none; }
+        .hover-card::before, .hover-card::after { display:none; }
       }
-      .hover-card .bar { background:var(--glass-chip); border-bottom:1px solid var(--border); padding:6px 7px 6px 11px; gap:3px; }
-      .hover-card .brand { flex:none; color:var(--accent); font-size:11px; font-weight:750; letter-spacing:.015em; padding-right:5px; }
-      .hover-card .body { padding:10px 12px 12px; max-height:min(60vh, 440px); overscroll-behavior:contain; }
-      .hover-card .hover-source { margin-bottom:7px; border-bottom:1px solid var(--border); font-weight:500; }
-      .hover-card .tr { line-height:1.45; overflow-wrap:anywhere; }
-      .hover-card .err { font-weight:600; }
-      .hover-card :is(button,summary):focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
-      .analysis { margin-top:12px; border:1px solid var(--border); border-radius:12px; background:var(--glass-chip); }
-      .analysis > summary { margin:0; padding:7px 10px; color:var(--fg); font-size:13px; font-weight:700; border-radius:11px; }
-      .analysis > summary::marker { color:var(--accent); }
-      .analysis-key { float:right; font:10px/1.75 system-ui,sans-serif; color:var(--muted); }
-      .analysis-body { padding:0 9px 9px; }
-      .analysis-options { display:flex; flex-wrap:wrap; gap:5px; margin:8px 0 4px; }
-      .analysis-options button { font:600 11px/1.4 system-ui,sans-serif; color:var(--accent); border:1px solid var(--border);
-        background:var(--glass-chip); border-radius:8px; padding:5px 7px; cursor:pointer; }
+      .hover-card > * { position:relative; }
+      .hover-card .bar { background:transparent; border-bottom:1px solid var(--border); padding:8px 8px 7px 12px; gap:4px; color:var(--muted); }
+      .hover-card .brand { flex:none; color:var(--fg); font-size:11px; font-weight:700; letter-spacing:.01em;
+        padding:2px 9px; margin-right:4px; border-radius:999px; background:var(--glass-chip); box-shadow:0 0 0 0.5px var(--border), inset 0 1px 0 #fff; }
+      .hover-card .ib { border-radius:999px; color:var(--muted); }
+      .hover-card .ib:hover, .hover-card .ib:focus-visible { background:var(--chip-hover); color:var(--fg); }
+      .hover-card .body { padding:11px 14px 14px; max-height:min(60vh, 440px); overscroll-behavior:contain; }
+      .hover-card .hover-source { margin-bottom:8px; padding-bottom:7px; border-bottom:1px solid var(--border); font-weight:500; }
+      .hover-card .tr { line-height:1.5; overflow-wrap:anywhere; }
+      .hover-card .orig { border-bottom-color:var(--border); }
+      .hover-card .err { color:var(--danger); font-weight:600; }
+      .hover-card .ex { border-left-color:var(--border); }
+      .hover-card .foot button { border:0; background:var(--glass-chip); color:var(--accent); font-weight:600; border-radius:999px;
+        padding:4px 11px; box-shadow:0 0 0 0.5px var(--border), inset 0 1px 0 #fff, 0 1px 2px rgb(0 0 0 / 6%); }
+      .hover-card .foot button:hover { background:#fff; }
+      .hover-card :is(button,summary):focus-visible { outline:2px solid #007aff; outline-offset:1px; }
+      .analysis { margin-top:12px; border:0; border-radius:14px; background:var(--glass-chip);
+        box-shadow:0 0 0 0.5px var(--border), inset 0 1px 0 rgb(255 255 255 / 90%); }
+      .analysis > summary { margin:0; padding:8px 11px; color:var(--fg); font-size:13px; font-weight:650; border-radius:14px; }
+      .analysis > summary::marker { color:var(--muted); }
+      .analysis-key { float:right; font:10px/1.75 -apple-system,system-ui,sans-serif; color:var(--muted); }
+      .analysis-body { padding:0 10px 10px; }
+      .analysis-options { display:flex; flex-wrap:wrap; gap:6px; margin:8px 0 4px; }
+      .analysis-options button { font:600 11.5px/1.4 -apple-system,system-ui,sans-serif; color:var(--accent); border:0;
+        background:rgb(255 255 255 / 80%); border-radius:999px; padding:5px 11px; cursor:pointer;
+        box-shadow:0 0 0 0.5px var(--border), 0 1px 2px rgb(0 0 0 / 6%); }
+      .analysis-options button:hover { background:#fff; }
       .analysis-options button[aria-disabled=true] { color:var(--muted); cursor:progress; }
       .analysis-disclosure,.analysis-status { margin:4px 0 5px; color:var(--muted); font-size:11px; }
       .analysis-table { width:100%; border-collapse:collapse; table-layout:fixed; font-size:12px; }
@@ -138,7 +152,9 @@
       .analysis-table tbody th { font-weight:700; }
       .analysis-table small { display:block; color:var(--muted); font-size:11px; font-weight:400; }
 
-      .toast { position: absolute; background: #2b2224; color: #fff; padding: 5px 10px; border-radius: 8px; font: 12px system-ui, sans-serif; }
+      .toast { position: absolute; background: rgb(255 255 255 / 75%); color: #1d1d1f; padding: 6px 12px; border-radius: 999px;
+               font: 600 12px -apple-system, system-ui, sans-serif; backdrop-filter: blur(16px) saturate(180%);
+               box-shadow: 0 0 0 0.5px rgb(0 0 0 / 12%), 0 6px 16px -6px rgb(20 30 50 / 35%); }
     </style><div id="wrap"></div>`;
     (document.body || document.documentElement).appendChild(host);
   }
