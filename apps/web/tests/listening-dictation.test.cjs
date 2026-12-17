@@ -44,3 +44,31 @@ test("chooses only speech cues on starts or scrubs and preserves the selected cu
   assert.equal(dictationCueEnded(cues[1], 0.5, 2.4), false);
   assert.equal(dictationCueEnded(cues[1], 0.5, 2.5), true);
 });
+
+test("easy hides fewer words than normal, hard hides all, and the choice is stable", () => {
+  const { dictationBlanks } = require("../dist/test/listening-dictation");
+  const pieces = dictationPieces("ミア、そうだね。大丈夫？");
+  const words = pieces.filter(piece => piece.word).length;
+  const easy = dictationBlanks(pieces, "easy", "cue-1");
+  const normal = dictationBlanks(pieces, "normal", "cue-1");
+  assert.ok(easy.size >= 1 && easy.size < normal.size && normal.size < words);
+  assert.equal(dictationBlanks(pieces, "hard", "cue-1").size, words);
+  assert.deepEqual([...dictationBlanks(pieces, "easy", "cue-1")], [...easy]);
+  for (const index of normal) assert.ok(pieces[index].word);
+  assert.equal(dictationBlanks(dictationPieces("…"), "easy", "x").size, 0);
+});
+
+test("ruby follows word pieces and blanks accept the written form or its reading", () => {
+  const { dictationRuby, dictationReading, dictationBlankCorrect } = require("../dist/test/listening-dictation");
+  const text = "大丈夫だね";
+  const pieces = dictationPieces(text);
+  const ruby = dictationRuby(text, pieces, [{ kanji: "大丈夫", furigana: "だいじょうぶ" }, { kanji: "だね" }]);
+  const index = pieces.findIndex(piece => piece.text === "大丈夫");
+  assert.deepEqual(ruby[index], [{ text: "大丈夫", furigana: "だいじょうぶ" }]);
+  assert.equal(dictationReading(ruby[index]), "だいじょうぶ");
+  assert.equal(dictationBlankCorrect("大丈夫", "だいじょうぶ", "ダイジョウブ"), true);
+  assert.equal(dictationBlankCorrect("大丈夫", "だいじょうぶ", "大丈夫"), true);
+  assert.equal(dictationBlankCorrect("大丈夫", "だいじょうぶ", "だいじょぶ"), false);
+  assert.equal(dictationBlankCorrect("大丈夫", "だいじょうぶ", " "), false);
+  assert.deepEqual(dictationRuby("猫", dictationPieces("猫"), [{ kanji: "犬" }]), [[{ text: "猫" }]]);
+});

@@ -843,9 +843,11 @@ const WatchInner: React.FC<{ account?: string; state: AppState; target: WatchTar
 
   /* ---- Toàn màn hình ---- */
   const mainRef = useRef<HTMLElement>(null);
+  const gridRef = useRef<HTMLDivElement>(null);
   const toggleFullscreen = useCallback(() => {
     if (document.fullscreenElement) void document.exitFullscreen();
-    else void mainRef.current?.requestFullscreen?.().catch(() => undefined);
+    // Listening keeps the exercise beside the video, so the whole grid goes fullscreen.
+    else void (settingsRef.current.viewMode === "listening" ? gridRef : mainRef).current?.requestFullscreen?.().catch(() => undefined);
   }, []);
 
   /* ---- Phím tắt ---- */
@@ -1087,7 +1089,7 @@ const WatchInner: React.FC<{ account?: string; state: AppState; target: WatchTar
         </div>
       </header>
 
-      <div className={`tv-grid${!listening && S.panel ? "" : " panel-off"}`}>
+      <div ref={gridRef} className={`tv-grid${listening ? " listening" : S.panel ? "" : " panel-off"}`}>
         {/* ---- Cột trái: Video + Khung phụ đề + Thanh điều khiển gọn ---- */}
         <section className="tv-main" ref={mainRef}>
           <div className="tv-player">
@@ -1325,11 +1327,17 @@ const WatchInner: React.FC<{ account?: string; state: AppState; target: WatchTar
               </GlassButtonGroupItem>
             </GlassButtonGroup>
           </div>
-          {listening && (
+        </section>
+
+        {/* ---- Cột phải khi luyện nghe: bài nghe nằm cạnh video để luôn nhìn thấy video ---- */}
+        {listening && <aside className="tv-dictation-side">
+          {(
             dictationItem && dictationPosition >= 0 && hasPlayablePlayer && !playerError ? (
               <ListeningDictation
-                key={`${ep.id}:${dictationItem.id}:${dictationIndex}`}
+                key={`${ep.id}:${dictationItem.id}:${dictationIndex}:${dictationDifficulty}`}
+                cueId={dictationItem.id}
                 original={dictationItem.jpPlain}
+                ruby={dictationItem.segments}
                 number={dictationPosition + 1}
                 total={dictationRows.length}
                 difficulty={dictationDifficulty}
@@ -1349,7 +1357,7 @@ const WatchInner: React.FC<{ account?: string; state: AppState; target: WatchTar
               <p className="tv-subbox" role="status">{detail.loading ? "Đang tải bài luyện nghe…" : "Tập này cần video phát được và phụ đề hội thoại để luyện nghe."}</p>
             )
           )}
-        </section>
+        </aside>}
 
         {/* ---- Cột phải: Bảng Hội thoại / Phân tích / Danh sách tập ---- */}
         {!listening && <aside className="tv-side">

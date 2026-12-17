@@ -92,3 +92,62 @@ export function dictationCueStart(cue: { seconds: number }, offset: number): num
 export function dictationCueEnded(cue: { endSeconds: number }, offset: number, mediaTime: number): boolean {
   return mediaTime >= Math.max(0, cue.endSeconds - offset);
 }
+
+export type DictationLevel = "easy" | "normal" | "hard";
+export type DictationRubyPart = { text: string; furigana?: string };
+
+/** Share of words hidden per level; hard hides every word and uses free typing. */
+const BLANK_RATIO: Record<DictationLevel, number> = { easy: 0.35, normal: 0.6, hard: 1 };
+
+function hash(value: string): number {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < value.length; i++) h = Math.imul(h ^ value.charCodeAt(i), 0x01000193);
+  return h >>> 0;
+}
+
+/** Pick which words become blanks: stable for a cue, preferring multi-character words. */
+export function dictationBlanks(pieces: readonly DictationPiece[], level: DictationLevel, seed: string): Set<number> {
+  const words = pieces.flatMap((piece, index) => piece.word ? [index] : []);
+  if (!words.length) return new Set();
+  const count = Math.min(words.length, Math.max(1, Math.round(words.length * BLANK_RATIO[level])));
+  const ranked = [...words].sort((a, b) =>
+    Number(pieces[b].length > 1) - Number(pieces[a].length > 1) || hash(`${seed}:${a}`) - hash(`${seed}:${b}`));
+  return new Set(ranked.slice(0, count));
+}
+
+/** Split ruby segments along the word pieces so given words can keep their furigana. */
+export function dictationRuby(
+  original: string,
+  pieces: readonly DictationPiece[],
+  segments: readonly { kanji: string; furigana?: string }[] = [],
+): DictationRubyPart[][] {
+  const parts: DictationRubyPart[][] = pieces.map(() => []);
+  if (segments.map(segment => segment.kanji).join("") !== original) {
+    return pieces.map(piece => [{ text: piece.text }]);
+  }
+  const ranges: [number, number][] = [];
+  let offset = 0;
+  for (const piece of pieces) { ranges.push([offset, offset + piece.text.length]); offset += piece.text.length; }
+  let start = 0;
+  for (const segment of segments) {
+    const end = start + segment.kanji.length;
+    ranges.forEach(([from, to], index) => {
+      if (to <= start || from >= end) return;
+      if (segment.furigana && from <= start && end <= to) parts[index].push({ text: segment.kanji, furigana: segment.furigana });
+      else parts[index].push({ text: original.slice(Math.max(from, start), Math.min(to, end)) });
+    });
+    start = end;
+  }
+  return parts;
+}
+
+/** Reading of a word in kana (furigana where known), used for counts and kana answers. */
+export function dictationReading(parts: readonly DictationRubyPart[]): string {
+  return parts.map(part => part.furigana ?? part.text).join("");
+}
+
+/** A blank is correct when it matches the written word or its kana reading. */
+export function dictationBlankCorrect(expected: string, reading: string, typed: string): boolean {
+  const answer = dictationCharacters(typed).join("");
+  return answer.length > 0 && (answer === dictationCharacters(expected).join("") || answer === dictationCharacters(reading).join(""));
+}
