@@ -72,3 +72,27 @@ test("ruby follows word pieces and blanks accept the written form or its reading
   assert.equal(dictationBlankCorrect("大丈夫", "だいじょうぶ", " "), false);
   assert.deepEqual(dictationRuby("猫", dictationPieces("猫"), [{ kanji: "犬" }]), [[{ text: "猫" }]]);
 });
+
+test("blanks are judged while typing against the word or its reading", () => {
+  const { dictationBlankState } = require("../dist/test/listening-dictation");
+  assert.equal(dictationBlankState("震源", "しんげん", ""), "empty");
+  assert.equal(dictationBlankState("震源", "しんげん", "しん"), "partial");
+  assert.equal(dictationBlankState("震源", "しんげん", "シンゲン"), "right");
+  assert.equal(dictationBlankState("震源", "しんげん", "震"), "partial");
+  assert.equal(dictationBlankState("震源", "しんげん", "震源"), "right");
+  assert.equal(dictationBlankState("震源", "しんげん", "dsadsa"), "wrong");
+  assert.equal(dictationBlankState("震源", "しんげん", "しんけ"), "wrong");
+});
+
+test("free typing accepts each word written or read, and completes only on the whole sentence", () => {
+  const { dictationProgress } = require("../dist/test/listening-dictation");
+  const words = [["今日", "きょう"], ["は"], ["猫"]];
+  assert.deepEqual(dictationProgress(words, "今日"), { matched: 1, total: 3, wrong: false, complete: false });
+  assert.deepEqual(dictationProgress(words, "きょ"), { matched: 0, total: 3, wrong: false, complete: false });
+  assert.equal(dictationProgress(words, "今日が").wrong, true);
+  assert.equal(dictationProgress(words, "きょうは 猫").complete, true);
+  assert.equal(dictationProgress(words, "今日は、猫。").complete, true);
+  const extra = dictationProgress(words, "今日は猫犬");
+  assert.equal(extra.complete, false);
+  assert.equal(extra.wrong, true);
+});

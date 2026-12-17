@@ -151,3 +151,35 @@ export function dictationBlankCorrect(expected: string, reading: string, typed: 
   const answer = dictationCharacters(typed).join("");
   return answer.length > 0 && (answer === dictationCharacters(expected).join("") || answer === dictationCharacters(reading).join(""));
 }
+
+export type DictationBlankState = "empty" | "partial" | "right" | "wrong";
+
+/** Live state of one blank while typing: a correct beginning of the word or its reading stays neutral. */
+export function dictationBlankState(expected: string, reading: string, typed: string): DictationBlankState {
+  const answer = dictationCharacters(typed).join("");
+  if (!answer) return "empty";
+  const forms = [dictationCharacters(expected).join(""), dictationCharacters(reading).join("")];
+  if (forms.includes(answer)) return "right";
+  return forms.some(form => form.startsWith(answer)) ? "partial" : "wrong";
+}
+
+/**
+ * Free typing (hard): walk the sentence word by word, accepting each word written or as its reading,
+ * and report how far the typing is correct without disclosing what comes next.
+ */
+export function dictationProgress(words: readonly (readonly string[])[], typed: string) {
+  const actual = dictationCharacters(typed).join("");
+  let position = 0;
+  let matched = 0;
+  let wrong = false;
+  for (const forms of words) {
+    const options = forms.map(form => dictationCharacters(form).join("")).filter(Boolean).sort((a, b) => b.length - a.length);
+    const rest = actual.slice(position);
+    const hit = options.find(option => rest.startsWith(option));
+    if (hit) { position += hit.length; matched++; continue; }
+    wrong = rest.length > 0 && !options.some(option => option.startsWith(rest));
+    break;
+  }
+  if (matched === words.length && position < actual.length) wrong = true;
+  return { matched, total: words.length, wrong, complete: words.length > 0 && matched === words.length && position === actual.length };
+}

@@ -661,15 +661,21 @@
 .tv-dictation .dictation-slot[data-state="wrong"] .dictation-blank {
   border-bottom-color: var(--dict-accent);
   color: var(--dict-accent-ink);
-  text-decoration: line-through;
+  background: color-mix(in srgb, var(--dict-accent) 10%, transparent);
+  border-radius: 6px 6px 0 0;
 }
-.tv-dictation .dictation-answer {
-  font-size: 0.62em;
-  font-weight: 700;
-  color: var(--dict-chip-ink);
-}
-.tv-dictation .dictation-answer rt { font-size: 0.5em; }
-
+.tv-dictation .dictation-chip.correct { animation: dictation-pop 220ms ease-out; }
+@keyframes dictation-pop { from { transform: scale(.9); opacity: .4; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .tv-dictation .dictation-chip.correct { animation: none; } }
+.tv-dictation .dictation-card:focus { outline: none; }
+.tv-dictation .dictation-card[data-complete] { border-color: #5bb36a; }
+.tv-dictation .dictation-status { font-size: 0.86rem; font-weight: 650; color: var(--color-muted); }
+.tv-dictation .dictation-status.pending { color: var(--dict-accent-ink); }
+.tv-dictation .dictation-status.done { color: var(--dict-chip-ink); }
+.tv-dictation textarea.wrong { border-color: var(--dict-accent); background: color-mix(in srgb, var(--dict-accent) 7%, transparent); }
+.tv-dictation textarea.right { border-color: #5bb36a; }
+.tv-dictation .dictation-meter { height: 4px; border-radius: 9999px; overflow: hidden; background: color-mix(in srgb, var(--color-fg) 10%, transparent); }
+.tv-dictation .dictation-meter span { display: block; height: 100%; border-radius: inherit; background: #5bb36a; transition: width 160ms ease; }
 /* Hard: free typing plus hidden word tiles that can be opened one by one. */
 .tv-dictation textarea {
   width: 100%;
@@ -698,17 +704,6 @@
   border-color: var(--glass-border);
   background: transparent;
 }
-
-.tv-dictation .dictation-result {
-  padding: 8px 12px;
-  border-radius: 12px;
-  background: color-mix(in srgb, var(--color-fg) 5%, transparent);
-}
-.tv-dictation .dictation-result p { overflow-wrap: anywhere; margin-block: 4px; }
-.tv-dictation .dictation-comparison { display: flex; flex-wrap: wrap; gap: 2px; }
-.tv-dictation .dictation-comparison span { padding: 0 2px; }
-.tv-dictation .dictation-comparison ins { border-bottom: 2px solid currentColor; text-decoration: none; }
-.tv-dictation .dictation-comparison del { color: var(--color-muted); margin-inline-end: 2px; }
 
 .tv-dictation .dictation-actions > button {
   flex: 1 1 120px;
