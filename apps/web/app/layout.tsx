@@ -33,7 +33,8 @@ export default function Layout({ children }: { children: ReactNode }) {
         </noscript>
         <script dangerouslySetInnerHTML={{ __html: bootScript }} />
       </head>
-      <body>
+      {/* Browser extensions may add attributes to <body> before hydration; ignore those mismatches. */}
+      <body suppressHydrationWarning>
         {children}
       </body>
     </html>
