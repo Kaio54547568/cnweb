@@ -6,7 +6,7 @@
   const { esc, fmtTime, cueHTML, CSS } = window.CNWEB;
   const IS_YT = /(^|\.)youtube\.com$/.test(location.hostname);
 
-  const DEFAULTS = { server: "http://localhost:8000", subOn: true, jaOn: true, viOn: true, furigana: true, romaji: false,
+  const DEFAULTS = { autoKotobaLookup: false, subOn: true, jaOn: true, viOn: true, furigana: true, romaji: false,
                      fontScale: 100, panelOn: true, hoverLookup: true, autoPause: "off", subBottom: 14, offset: 0 };
   let S = { ...DEFAULTS };
 
@@ -17,6 +17,7 @@
   let status = "no-video";   // no-video | checking | missing | creating | ready | error
   let statusMsg = "", job = null, ytInfo = null;
   let activeIdx = -1, showIdx = -1, pausedFor = null, hint = "";
+  let generation = 0, settingsReady = false;
   let tab = "dialog", lastUserScroll = 0, programmatic = false;
   let words = [];
 
@@ -54,10 +55,16 @@
   }
 
   // ------------------------------------------------------------------ cài đặt
-  chrome.storage.sync.get("settings", ({ settings }) => { S = { ...DEFAULTS, ...(settings || {}) }; applySettings(); });
+  chrome.storage.sync.get("settings", ({ settings }) => { S = { ...DEFAULTS, ...(settings || {}) }; settingsReady = true; applySettings(); scan(); });
   chrome.storage.local.get("words", ({ words: w }) => { words = w || []; });
   chrome.storage.onChanged.addListener((ch) => {
-    if (ch.settings) { S = { ...DEFAULTS, ...(ch.settings.newValue || {}) }; applySettings(); }
+    if (ch.settings) {
+      const prev = S; S = { ...DEFAULTS, ...(ch.settings.newValue || {}) }; settingsReady = true;
+      if (["serverMode", "server", "kotobaOrigin", "autoKotobaLookup"].some(k => prev[k] !== S[k])) {
+        pageKey = null; reset(); scan();
+      }
+      applySettings();
+    }
     if (ch.words) words = ch.words.newValue || [];
   });
   const saveSettings = () => chrome.storage.sync.set({ settings: S });
@@ -104,13 +111,19 @@
 
   let checkTimer = null;
   function scan() {
+    if (!settingsReady) return;
     const v = findVideo();
     const key = v ? computeKey(v) : null;
     if (v !== video) attachVideo(v);
     if (key !== pageKey) {
       pageKey = key;
       reset();
-      if (key) { clearTimeout(checkTimer); checkTimer = setTimeout(check, 400); }
+      clearTimeout(checkTimer);
+      if (key) {
+        if (KOTOBA_CONNECTION.mode(S) === "kotoba" && !KOTOBA_CONNECTION.youtubeId(key)) setStatus("missing");
+        else if (KOTOBA_CONNECTION.mode(S) === "kotoba" && !S.autoKotobaLookup) setStatus("opt-in");
+        else checkTimer = setTimeout(check, 400);
+      }
     }
     layout();
   }
@@ -123,6 +136,7 @@
   const onSeek = () => { pausedFor = null; };
 
   function reset() {
+    generation++;
     doc = null; cues = []; speakerMap = {}; job = null; ytInfo = null; langChoice = "auto";
     activeIdx = showIdx = -1; pausedFor = null; hint = "";
     setStatus(pageKey ? "checking" : "no-video");
@@ -146,12 +160,16 @@
 
   // ------------------------------------------------------------------ server: kiểm tra / tạo transcript
   async function check() {
-    const key = pageKey;
+    const key = pageKey, run = generation;
     if (!key) return;
     setStatus("checking");
     const r = await api(`/api/resolve?url=${encodeURIComponent(key)}`);
-    if (key !== pageKey) return;
+    if (key !== pageKey || run !== generation) return;
     if (!r.ok) return setStatus("error", r.error);
+    if (KOTOBA_CONNECTION.mode(S) === "kotoba") {
+      if (r.data.exists && r.data.document) return useDoc(r.data.document);
+      return setStatus("missing");
+    }
     if (r.data.exists) return loadDoc(r.data.videoId);
     const { jobs: saved = {} } = await chrome.storage.local.get("jobs");
     if (saved[key]) { job = { id: saved[key] }; return poll(); }
@@ -160,9 +178,14 @@
   }
 
   async function loadDoc(videoId) {
+    const run = generation;
     const r = await api(`/api/videos/${encodeURIComponent(videoId)}`);
+    if (run !== generation) return;
     if (!r.ok) return setStatus("error", r.error);
-    doc = r.data;
+    useDoc(r.data);
+  }
+  function useDoc(data) {
+    doc = data;
     cues = doc.cues || [];
     speakerMap = Object.fromEntries((doc.speakers || []).map((s) => [s.name, s]));
     setStatus("ready");
@@ -301,10 +324,10 @@
   }
 
   async function poll() {
-    const key = pageKey;
-    while (job && key === pageKey) {
+    const key = pageKey, run = generation;
+    while (job && key === pageKey && run === generation) {
       const r = await api(`/api/jobs/${job.id}`);
-      if (key !== pageKey) return;
+      if (key !== pageKey || run !== generation) return;
       if (!r.ok) { await forgetJob(key); return setStatus("missing", r.error); }
       job = r.data;
       const j = job;              // forgetJob() đặt job = null
@@ -330,6 +353,12 @@
     const body = $("body");
     if (status === "ready") { renderList(); return; }
     if (status === "no-video") { body.innerHTML = `<div class="empty">Không thấy video trên trang này.</div>`; return; }
+    if (status === "opt-in") {
+      body.innerHTML = '<div class="empty"><b>Phụ đề từ Kotoba</b><p>Bấm để gửi mã video YouTube này và tìm hội thoại công khai đã duyệt.</p><button class="btn primary" data-act="retry">Tìm trên Kotoba</button></div>'; return;
+    }
+    if (status === "missing" && KOTOBA_CONNECTION.mode(S) === "kotoba") {
+      body.innerHTML = '<div class="empty"><b>Chưa có phụ đề Kotoba công khai cho video này.</b><p>Kho Kotoba chỉ tra video YouTube. Nếu cần tự tạo transcript, chọn máy Transcript riêng trong popup. Google Dịch vẫn hoạt động độc lập.</p></div>'; return;
+    }
     if (status === "checking") { body.innerHTML = `<div class="empty">Đang kiểm tra transcript trên server…</div>`; return; }
     if (status === "error") {
       body.innerHTML = `<div class="empty"><b>Không kết nối được server</b><div class="err">${esc(statusMsg)}</div>
