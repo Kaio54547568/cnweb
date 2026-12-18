@@ -4,7 +4,6 @@ import { clientKey } from '@/lib/login-rate';
 import { fetchPublicCatalog, publicCatalogUrl } from '@/lib/local-catalog';
 
 const uuid = '[a-f\\d]{8}-(?:[a-f\\d]{4}-){3}[a-f\\d]{12}';
-const publicExtension = /^\/extension\/(?:status|videos\/[A-Za-z0-9_-]{11})$/;
 const episode = new RegExp('^/episodes/' + uuid + '$', 'i');
 const seriesMetadata = new RegExp('^/editorial/series/' + uuid + '$', 'i');
 const transcriptImport = new RegExp('^/editorial/imports/' + uuid + '(?:/(discover|queue|retry|transcript-rights))?$', 'i');
@@ -43,7 +42,6 @@ function allowed(path: string, method: string): boolean {
   if (path.startsWith('/jlpt/')) {
     return method === 'GET' && /^\/jlpt\/(?:[\w.-]+\/)*[\w.-]+$/.test(path) && !path.includes('..');
   }
-  if (publicExtension.test(path)) return method === 'GET';
   if (path === '/puku') return method === 'POST';
   const study = allowedStudy(path, method);
   if (study !== undefined) return study;
@@ -128,7 +126,7 @@ async function proxy(request: Request, context: { params: Promise<{ path: string
       if (!body) return problem(413, 'PAYLOAD_TOO_LARGE', 'Payload too large');
     }
   }
-  const publicRoute = publicExtension.test(pathname) || jlpt || ['/episodes', '/episodes/filters', '/series', '/preview', '/preview/player.js'].includes(pathname) ||
+  const publicRoute = jlpt || ['/episodes', '/episodes/filters', '/series', '/preview', '/preview/player.js'].includes(pathname) ||
     seriesDetail.test(pathname);
   const preview = publicCatalogUrl(method, pathname, new URL(request.url).search);
   const accountId = publicRoute && !preview ? undefined : (await auth())?.accountId;

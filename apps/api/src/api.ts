@@ -14,7 +14,6 @@ import { ApiErrors, RequestContext } from './http';
 import { SmokeProducer } from './smoke';
 import { missingRuntimeColumns } from './runtime-schema';
 import { EditorialModule } from './subtitles/editorial-http';
-import { ExtensionModule } from './extension/module';
 import { CatalogModule } from './catalog/catalog';
 import { AccountClosureModule } from './identity/account-closure';
 import { DictionaryModule } from './dictionary/dictionary';
@@ -74,7 +73,7 @@ class SmokeController {
 }
 
 @Module({
-  imports: [DatabaseModule, EditorialModule, ExtensionModule, CatalogModule, DictionaryModule, AccountClosureModule, StudyModule, PukuModule],
+  imports: [DatabaseModule, EditorialModule, CatalogModule, DictionaryModule, AccountClosureModule, StudyModule, PukuModule],
   controllers: [HealthController, SmokeController, JlptAssetsController],
   providers: [SmokeProducer],
 })

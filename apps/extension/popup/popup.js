@@ -1,4 +1,4 @@
-const DEFAULTS = { autoKotobaLookup: false, subOn: true, jaOn: true, viOn: true, furigana: true, romaji: false,
+const DEFAULTS = { server: "http://localhost:8000", subOn: true, jaOn: true, viOn: true, furigana: true, romaji: false,
                    fontScale: 100, panelOn: true, hoverLookup: true, autoPause: "off", subBottom: 14, offset: 0,
                    selTranslate: true, selMode: "instant", selEngine: "auto", selTarget: "vi", selDisabledSites: [],
                    selFurigana: true, selCjkLang: "ja", pageHoverTranslate: "off", pdfViewer: true };
@@ -13,9 +13,8 @@ async function load() {
     if (el.type === "checkbox") el.checked = !!S[k]; else el.value = S[k];
   });
   $("#autoPause").checked = S.autoPause === "each";
-  $("#serverMode").value = KOTOBA_CONNECTION.mode(S);
-  showServerForm();
-  try { $("#openWeb").href = KOTOBA_CONNECTION.server(S); } catch { $("#openWeb").removeAttribute("href"); }
+  $("#server").value = S.server;
+  $("#openWeb").href = S.server;
   outputs();
   siteButton();
   health();
@@ -33,29 +32,25 @@ document.querySelectorAll("[data-k]").forEach((el) => el.addEventListener("input
 }));
 $("#autoPause").addEventListener("change", (e) => { S.autoPause = e.target.checked ? "each" : "off"; save(); });
 
-function showServerForm() {
-  const direct = $("#serverMode").value === "direct";
-  $("#server").value = direct ? S.server || KOTOBA_CONNECTION.DIRECT : S.kotobaOrigin || KOTOBA_CONNECTION.WEB;
-  $("#serverHelp").textContent = direct
-    ? "Dùng FastAPI của riêng bạn cho ASR/Claude. Không nhập API key vào extension."
-    : "Dùng phụ đề Kotoba công khai đã duyệt và từ điển. Không tạo transcript hay gọi AI. Nhấn Lưu để áp dụng.";
-}
-$("#serverMode").addEventListener("change", showServerForm);
 $("#saveServer").addEventListener("click", async () => {
-  const report = (msg) => { $("#health").textContent = msg; };
+  const input = $("#server");
+  const report = (msg) => { $("#health").innerHTML = `<span class="bad">${escapeHtml(msg)}</span>`; };
   let url;
-  try { url = KOTOBA_CONNECTION.origin($("#server").value.trim()); }
-  catch (e) { report(e.message); return; }
   try {
-    // Request during the button gesture, even if this is already a manifest-granted host.
-    if (!await chrome.permissions.request({ origins: [KOTOBA_CONNECTION.permission(url)] })) {
-      report("Chưa cấp quyền truy cập máy chủ này."); return;
-    }
-  } catch (e) { report("Không cấp được quyền truy cập: " + e.message); return; }
-  S.serverMode = $("#serverMode").value;
-  S[S.serverMode === "direct" ? "server" : "kotobaOrigin"] = url;
+    const parsed = new URL(input.value.trim());
+    if (!["http:", "https:"].includes(parsed.protocol) || parsed.username || parsed.password) throw new Error();
+    url = parsed.origin;
+  } catch { report("Địa chỉ không hợp lệ. Dùng http:// hoặc https://."); return; }
+  const local = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(url);
+  if (!local) {
+    try {
+      const granted = await chrome.permissions.request({ origins: [url + "/*"] });
+      if (!granted) { report("Chưa cấp quyền truy cập server này"); return; }
+    } catch (e) { report("Không cấp được quyền truy cập: " + e.message); return; }
+  }
+  input.value = url;
+  S.server = url;
   await save();
-  $("#server").value = url;
   $("#openWeb").href = url;
   health();
 });
@@ -70,10 +65,6 @@ async function health() {
   if (req !== healthRequest) return;
   if (!r?.ok || !r.data) { el.innerHTML = `<span class="bad">✗ ${escapeHtml(r?.error || "Không kết nối được")}</span>`; return; }
   const h = r.data;
-  if (h.service === "kotoba-extension") {
-    el.innerHTML = '<span class="ok">✓ Đã kết nối Kotoba</span> · phụ đề công khai và từ điển; không dùng khóa AI.';
-    return;
-  }
   el.innerHTML = `<span class="ok">✓ Đã kết nối</span> · ASR: ${h.asr ? escapeHtml(h.asrEngine) : "chưa có"} · người nói: ${escapeHtml(h.diarization)} · hàng đợi: ${escapeHtml(h.queue)}`;
   if (!h.ffmpeg) el.innerHTML += `<div class="bad">⚠ Máy chạy server chưa cài ffmpeg: nút “Nhận dạng giọng nói” sẽ không chạy. Windows: <code>winget install Gyan.FFmpeg</code> · macOS: <code>brew install ffmpeg</code> · Ubuntu: <code>sudo apt install ffmpeg</code>, rồi mở terminal mới và chạy lại server.</div>`;
 }
@@ -89,7 +80,7 @@ async function tabStatus() {
     btn.classList.remove("hidden");
     btn.onclick = async () => {
       try {
-        await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["shared/server.js", "content/render.js", "content/content.js"] });
+        await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["content/render.js", "content/content.js"] });
         text.textContent = "Đang kiểm tra video…";
         btn.classList.add("hidden");
         setTimeout(tabStatus, 1500);
@@ -100,9 +91,8 @@ async function tabStatus() {
   btn.classList.add("hidden");
   const msg = {
     "no-video": "Không thấy video trên trang.",
-    "opt-in": "Bấm Tìm trên Kotoba trong bảng phụ đề để tra video này.",
     checking: "Đang kiểm tra transcript…",
-    missing: "Không có transcript cho video này ở nguồn đã chọn.",
+    missing: "Video chưa có transcript. Bấm nút 字 trên video để tạo.",
     creating: `Đang tạo transcript… ${st.progress != null ? Math.round(st.progress) + "%" : ""}`,
     ready: `✓ ${st.title || "Transcript"} · ${st.cueCount} câu`,
     error: "Không kết nối được server.",

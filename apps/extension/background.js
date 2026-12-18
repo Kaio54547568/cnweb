@@ -1,8 +1,31 @@
-// Network logic stays outside of the pages the learner visits.
-importScripts("shared/server.js", "shared/server-client.js");
-async function settings() { return (await chrome.storage.sync.get("settings")).settings || {}; }
-async function serverUrl() { return KOTOBA_CONNECTION.server(await settings()); }
-async function callApi(msg) { return KOTOBA_API.call(msg, await settings()); }
+// Service worker: gọi API của server transcript thay cho content script
+// (origin của extension + host_permissions → không vướng CORS của trang đang xem).
+const DEFAULT_SERVER = "http://localhost:8000";
+
+async function serverUrl() {
+  const { settings = {} } = await chrome.storage.sync.get("settings");
+  return (settings.server || DEFAULT_SERVER).replace(/\/+$/, "");
+}
+
+async function callApi({ path, method = "GET", body }) {
+  const server = await serverUrl();
+  try {
+    const r = await fetch(server + path, {
+      method,
+      headers: body ? { "content-type": "application/json" } : {},
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    let data = null;
+    try { data = await r.json(); } catch {}
+    if (!r.ok) {
+      const detail = data && data.detail;
+      return { ok: false, status: r.status, error: typeof detail === "string" ? detail : (detail ? JSON.stringify(detail) : r.statusText) };
+    }
+    return { ok: true, status: r.status, data };
+  } catch (e) {
+    return { ok: false, status: 0, error: `Không kết nối được server ${server}. Kiểm tra server đã chạy và địa chỉ trong phần Cài đặt của extension.` };
+  }
+}
 
 // ---------------------------------------------------------------- dịch khi bôi đen
 const CJK = /[\u3040-\u30ff\u3400-\u9fff]/;
@@ -50,7 +73,7 @@ async function googleTranslate(text, source, target) {
 
 async function serverTranslate(text, source, target) {
   const r = await callApi({ path: "/api/translate", method: "POST", body: { text, source: source || "auto", target } });
-  if (!r.ok) throw new Error(r.error || "Máy chủ không thể dịch.");
+  if (!r.ok) throw new Error(r.status === 503 ? "server chưa có API key Claude" : r.error);
   return r.data;
 }
 

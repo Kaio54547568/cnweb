@@ -194,23 +194,5 @@
   // hiragana land 0x1690 higher, in rare CJK Extension A code points (の → 䛾, で → 䛷, る → 䜛).
   const fixPdfKana = (text) => String(text ?? "").replace(/[\u46D1-\u4726]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0x1690));
 
-  // Explicit dictionary click: segment on device, send only up to 5 distinct Japanese terms (never the paragraph).
-  async function kotobaVocabulary(text) {
-    const terms = new Set(), stop = new Set(["は","が","の","を","に","と","で","も","て","です","ます"]);
-    for (const { segment, isWordLike } of new Intl.Segmenter("ja", { granularity: "word" }).segment(text)) {
-      if (isWordLike && /[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}]/u.test(segment) && !stop.has(segment) && segment.length <= 60) terms.add(segment);
-      if (terms.size === 5) break;
-    }
-    const rows = [];
-    for (const term of terms) {
-      const reply = await msg({ type: "api", path: "/api/dictionary-term", term });
-      if (!reply?.ok) throw new Error(reply?.status === 429 ? "Đã chạm giới hạn tra từ. Thử lại sau." : reply?.error || "Không kết nối được từ điển Kotoba.");
-      const entry = reply.data?.entries?.[0];
-      const gloss = entry?.glosses?.find(g => g.lang === "vi" && g.text) || entry?.glosses?.find(g => g.lang === "en" && g.text);
-      if (gloss) rows.push({term, reading: entry.readings?.[0] || "", meaning: (gloss.lang === "en" ? "[EN] " : "") + gloss.text});
-    }
-    return {source: "dictionary", rows};
-  }
-
-  globalThis.CNWEB_TR = { kotobaVocabulary, fixPdfKana, translate, detect, guessLang, isShort, jaExtras, rubyHTML, localVocabulary, analyzeVocabulary, LANG_NAMES, ENGINE_NAMES };
+  globalThis.CNWEB_TR = { fixPdfKana, translate, detect, guessLang, isShort, jaExtras, rubyHTML, localVocabulary, analyzeVocabulary, LANG_NAMES, ENGINE_NAMES };
 })();

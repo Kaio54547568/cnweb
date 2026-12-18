@@ -1,21 +1,24 @@
 # Extension Chrome: Study with Puku
 
-Study with Puku (Chrome/Edge MV3) dùng được với **Kotoba** hoặc máy **FastAPI Transcript** riêng. Bôi đen/rê chuột để dịch và bảng từ vựng hoạt động độc lập với việc tạo script mới.
+> **Trong monorepo cnweb** (`apps/extension`): chuyển từ repo `transcript-video` ([ADR 0003](../../docs/adr/0003-gop-hackkanji-va-transcript-video.md)). JavaScript thuần, Manifest V3, không cần build. Server là [`apps/transcript`](../transcript/README.md), mặc định `http://localhost:8000`. Chưa đăng nhập/đồng bộ với tài khoản cnweb (`apps/api`); việc chuyển sang WXT/Plasmo và lưu từ về Sổ tay để sau.
+>
+> Nguyên tắc: chỉ đọc phụ đề có sẵn trên trang, không tải lại video, xin quyền tối thiểu.
 
-## Cài và thử kết nối
+Phụ đề song ngữ **Nhật – Việt** (có furigana) và **Anh – Việt**, tra từ, phân tích câu, ngay trên YouTube và các trang có video.
+Extension dùng chung server (backend) của tool transcript: server tạo transcript, extension hiển thị.
 
-1. Tại `chrome://extensions` → bật Developer mode → **Load unpacked** → chọn `apps/extension`. Sau khi cập nhật source, bấm Reload extension và tải lại tab video.
-2. Mở popup → **Kết nối máy chủ**. Bản cài mới chọn **Website Kotoba**, mặc định `https://kotoba-lilac.vercel.app`. Nếu bản này chưa được deploy, dùng URL của web đã cập nhật hoặc chạy web + API trong monorepo và chọn `http://localhost:3000`. Bấm **Lưu**. ✓ Đã kết nối xác nhận phiên bản API (không phải có đầy đủ dữ liệu cho mọi video). Nếu đã có địa chỉ Transcript cũ, cấu hình đó được giữ; có thể chuyển thủ công sang Website Kotoba.
-3. Mở video YouTube có phụ đề **SAMPLE, đã duyệt và đang xuất bản** trong kho. Bấm **Tìm trên Kotoba** ở bảng **字**: extension chỉ gửi mã video. Không có bản phù hợp → hiện trạng thái “chưa có”; không tải video, không gửi URL tùy ý và không tạo job ngầm. Tự tra khi mở YouTube **tắt mặc định**, có thể bật trong popup. Cue từ nhiều đoạn bài học được ghép theo thời gian toàn video.
-4. Bôi đen một câu tiếng Nhật → **Phân tích → Tra từ điển Kotoba**. Extension tách từ ngay trên máy và chỉ gửi tối đa 5 từ riêng biệt khi bấm; ưu tiên nghĩa Việt, ghi rõ nghĩa Anh nếu không có nghĩa Việt. Đây là nghĩa từ điển, không phải phân tích ngữ cảnh bằng LLM. Từ điển Kotoba phải có dữ liệu. **Google Dịch** vẫn gọi Google như trước; không dùng key hay máy chủ Kotoba.
-5. Cần **tạo script cho video mới / nhận dạng giọng nói / nghĩa ngữ cảnh Claude**? Chọn **Máy Transcript riêng**, ví dụ `http://localhost:8000`, bấm **Lưu**. Chạy [FastAPI và worker](../transcript/README.md) bằng `pnpm --filter @cnweb/transcript serve`. Không nhập API key trong popup. FFmpeg + model phục vụ ASR; `ANTHROPIC_API_KEY` chỉ đặt ở **server** khi dùng dịch/phân tích bằng Claude. ASR không mặc định cần key Claude. Không trỏ trực tiếp vào cổng Nest 3001. Không công khai máy Transcript cá nhân vì có job tải media/chi phí nhà cung cấp.
+## Cài đặt
 
-| Chế độ | Endpoint | Phạm vi |
-|---|---|---|
-| Website Kotoba | `GET /api/v1/extension/status`, `GET /api/v1/extension/videos/:youtubeId`, `GET /api/v1/dictionary?q=…` | Chỉ đọc từ website qua BFF → Nest → kho đã duyệt; không cookie, không chuyển session, không proxy Claude/ASR. Endpoint status không kiểm tra DB. |
-| Máy Transcript riêng | `/api/health`, `/api/resolve`, `/api/videos/:id`, `/api/jobs/…`, `/api/analyze-ja`, `/api/translate` | Các chức năng FastAPI gốc; model/key tùy thao tác. Website mặc định trên Vercel không triển khai service này. |
+1. Chạy server (xem [`apps/transcript/README.md`](../transcript/README.md)), từ thư mục gốc repo:
+   ```bash
+   pnpm --filter @cnweb/transcript serve
+   ```
+2. Mở Chrome (hoặc Edge, Brave), vào `chrome://extensions`, bật **Developer mode** (góc trên bên phải).
+3. Bấm **Load unpacked** rồi chọn thư mục `apps/extension/`. Hoặc giải nén file `transcript-extension.zip` rồi chọn thư mục vừa giải nén.
+4. Ghim extension lên thanh công cụ (biểu tượng mảnh ghép, rồi ghim "Study with Puku").
 
-Chỉ nhận origin HTTPS (HTTP cho localhost/127.0.0.1 hoặc loopback IPv6). Extension xin quyền đúng origin do người dùng chọn. Không cần mở CORS `*` hoặc chia sẻ cookie/API key. Dữ liệu dành cho thành viên, nháp hoặc chưa phê duyệt không xuất hiện ở Kotoba ngay cả khi đã đăng nhập web. Giới hạn một lần đọc: 64 đoạn / 2.000 cue, vượt thì mở từng bài trên web.
+Server không chạy ở `http://localhost:8000` thì mở popup của extension, sửa địa chỉ trong mục **Server** và bấm **Lưu**.
+Với server khác localhost, Chrome sẽ hỏi quyền truy cập địa chỉ đó.
 
 ## Dịch khi bôi đen (mọi trang web)
 
@@ -42,7 +45,7 @@ Bôi đen chữ trên bất kỳ trang nào, khung dịch tiếng Việt hiện 
 
 | Bộ dịch | Đặc điểm |
 |---|---|
-| **Tự động** (mặc định) | Thử lần lượt: Chrome → Google Dịch (Claude chỉ ở máy Transcript riêng). Lần đầu, Chrome tải gói ngôn ngữ ở nền; trong lúc tải dùng bộ khác. |
+| **Tự động** (mặc định) | Thử lần lượt: Chrome → Google Dịch → Claude. Lần đầu, Chrome tải gói ngôn ngữ ở nền; trong lúc tải dùng bộ khác. |
 | Chrome (trên máy) | Translator API có sẵn trong Chrome 138+: miễn phí, văn bản không rời máy, chạy được khi offline (sau khi tải gói ngôn ngữ). |
 | Google Dịch | Online, nhanh, có nghĩa theo loại từ. Dùng endpoint công khai không chính thức của Google; văn bản được gửi tới Google. |
 | Claude (server) | Cần server có `ANTHROPIC_API_KEY`. Dịch thuật ngữ chuyên ngành tốt hơn, có phiên âm IPA, câu ví dụ. Có tốn phí API. |
@@ -52,7 +55,7 @@ Bôi đen chữ trên bất kỳ trang nào, khung dịch tiếng Việt hiện 
   và từng kanji với **âm Hán Việt**, On/Kun, nghĩa.
 - **Câu/đoạn:** câu gốc có furigana phía trên, romaji, bản dịch, danh sách kanji (thu gọn).
 - **Không cần server:** âm Hán Việt, On/Kun (bảng KANJIDIC2 nhúng sẵn trong extension) và romaji (từ Google Dịch).
-- **Cần máy Transcript riêng đang chạy** (không cần API key): furigana, cách đọc hiragana, dạng từ điển. Server dùng bộ tách từ SudachiPy.
+- **Cần server của tool đang chạy** (không cần API key): furigana, cách đọc hiragana, dạng từ điển. Server dùng bộ tách từ SudachiPy.
 
 Không dịch được trên trang `chrome://`. Google Docs chỉ dịch khi sao chép (xem trên).
 
@@ -84,7 +87,7 @@ Dùng **Tắt trên trang này** trong popup để tắt cả hai cách dịch t
 
 ## Sử dụng
 
-**Trong chế độ máy Transcript riêng:** Extension tự chạy trên mọi trang video YouTube.
+**YouTube.** Extension tự chạy trên mọi trang video YouTube.
 - Video đã có transcript: phụ đề hiện trên video và bảng **Hội thoại / Phân tích** hiện cạnh video.
 - Video chưa có: bấm nút **字** ở góc video, chọn một trong hai cách:
   - **Tạo từ phụ đề YouTube**: dùng phụ đề tiếng Nhật có sẵn của video, nhanh và chính xác nhất. Server không cần tải video.
@@ -121,13 +124,13 @@ Dùng **Tắt trên trang này** trong popup để tắt cả hai cách dịch t
 | `translate/` | Cửa sổ dịch (menu chuột phải, trang PDF) |
 | `popup/` | Cài đặt (`chrome.storage.sync`), sổ từ (`chrome.storage.local`), bật extension trên trang khác (`chrome.scripting`) |
 
-Quyền xin: `storage`, `activeTab`, `scripting`, `contextMenus`, truy cập `localhost`, `kotoba-lilac.vercel.app` và `translate.googleapis.com`.
-Script dịch khi bôi đen chạy trên mọi trang, nên Chrome hiện cảnh báo "đọc và thay đổi dữ liệu trên mọi trang web". Tùy tính năng đã bật, script có thể đọc đoạn được bôi đen/rê chuột hoặc thông tin video trên trang. Truy cập server khác chỉ khi người dùng lưu địa chỉ đó.
-Nội dung gửi phụ thuộc tính năng: Google Dịch gửi chữ cho Google; từ điển Kotoba gửi tối đa 5 từ khi bấm; gửi đoạn cho Claude hoặc job phụ đề cần máy Transcript riêng.
+Quyền xin: `storage`, `activeTab`, `scripting`, `contextMenus`, truy cập `localhost` và `translate.googleapis.com`.
+Script dịch khi bôi đen chạy trên mọi trang, nên Chrome hiện cảnh báo "đọc và thay đổi dữ liệu trên mọi trang web". Script chỉ đọc đoạn bạn bôi đen. Truy cập server khác chỉ khi người dùng lưu địa chỉ đó.
+Extension không đọc dữ liệu trang ngoài video và phụ đề, và không gửi gì ngoài địa chỉ video tới server bạn cấu hình.
 
 ## Giới hạn
 
 - Chưa thử trên youtube.com thật: môi trường phát triển chặn YouTube. Luồng YouTube được kiểm tra trên trang giả lập
   có cùng cấu trúc player và phụ đề. YouTube có thể chặn tải phụ đề từ extension (yêu cầu token). Khi đó extension báo
   lỗi và gợi ý dùng **Nhận dạng giọng nói trên server**.
-- Ở máy Transcript riêng, các bước dùng Claude cần `ANTHROPIC_API_KEY` phía server. Google Dịch, nghĩa từ điển Kotoba và bản dịch của phụ đề đã xuất bản không cần khóa này.
+- Chưa có bản dịch nếu server chưa đặt `ANTHROPIC_API_KEY`. Phụ đề tiếng Nhật, furigana và kanji vẫn có.

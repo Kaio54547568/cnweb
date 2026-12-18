@@ -72,12 +72,3 @@ test("missing Claude explicitly reports unavailability", async () => {
   const { api } = engines({ reply: { ok: false, status: 503 } });
   await assert.rejects(api.analyzeVocabulary("dictionary"), /chưa bật Claude/);
 });
-
-test("Kotoba dictionary sends up to five unique terms only, skipping particles and preferring Vietnamese", async () => {
-  const { api, sent } = engines({ reply: { ok: true, data: { entries: [{readings:["ねこ"],glosses:[
-    {lang:"en",text:"cat"},{lang:"vi",text:"mèo"}]}] } } });
-  const result = await api.kotobaVocabulary("猫 と 猫 は 本 山 魚 雪 車");
-  assert.deepEqual(sent.map(x=>x.term), ["猫","本","山","魚","雪"]);
-  assert.ok(sent.every(x=>x.path === "/api/dictionary-term" && !x.body));
-  assert.equal(result.rows[0].meaning,"mèo");
-});

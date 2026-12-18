@@ -329,16 +329,14 @@
     const short = TR.isShort(info.text) && res && res.kind !== "same" && res.translation;
     const initial = short ? { term: info.text, reading: res.ipa, meaning: res.translation } : null;
     const contextAllowed = [...info.text].length <= 900;
-    const direct = KOTOBA_CONNECTION.mode(S) === "direct";
-    const showDictionary = !direct && (res?.detectedLang || TR.guessLang(info.text)) === "ja";
     return `<details class="analysis" id="hover-analysis">
       <summary id="hover-summary" aria-keyshortcuts="Alt+Shift+T">Phân tích <kbd class="analysis-key" aria-hidden="true">Alt⇧T</kbd></summary>
       <div class="analysis-body">
         <div class="analysis-options">
           <button type="button" data-a="analysis-local">Tra trên máy</button>
-          ${direct ? `<button type="button" data-a="analysis-context" aria-describedby="analysis-disclosure" ${contextAllowed ? "" : "disabled"}>Phân tích bằng Claude</button>` : showDictionary ? '<button type="button" data-a="analysis-kotoba" aria-describedby="analysis-disclosure">Tra từ điển Kotoba</button>' : ""}
+          <button type="button" data-a="analysis-context" aria-describedby="analysis-disclosure" ${contextAllowed ? "" : "disabled"}>Phân tích bằng Claude</button>
         </div>
-        <p class="analysis-disclosure" id="analysis-disclosure">${!direct ? (showDictionary ? "Bấm tra để gửi tối đa 5 từ tiếng Nhật tới Kotoba; không gửi nguyên câu. Nghĩa từ điển, chưa xét ngữ cảnh." : "Tra trên máy không gửi chữ đến máy chủ.") : contextAllowed ? "Nút Claude gửi đoạn gốc đến máy chủ đã cài đặt và Claude; có thể tốn hạn mức." : "Để phân tích bằng Claude, bôi đen không quá 900 ký tự. Vẫn có thể tra từ trên máy."}</p>
+        <p class="analysis-disclosure" id="analysis-disclosure">${contextAllowed ? "Nút Claude gửi đoạn gốc đến máy chủ đã cài đặt và Claude; có thể tốn hạn mức." : "Để phân tích bằng Claude, bôi đen không quá 900 ký tự. Vẫn có thể tra từ trên máy."}</p>
         <p class="analysis-status" id="analysis-status" role="status">${initial ? "Bản dịch cụm gốc, chưa phân tích từng từ." : "Chọn cách tra để xem từ và nghĩa."}</p>
         <div id="analysis-rows">${initial ? vocabularyTable([initial]) : ""}</div>
       </div>
@@ -365,12 +363,12 @@
     status.textContent = mode === "local" ? "Đang tra trên máy…" : "Đang phân tích ngữ cảnh…";
     try {
       const options = { source: state.result?.detectedLang || "auto", target: S.selTarget };
-      const result = mode === "kotoba" ? await TR.kotobaVocabulary(state.text) : mode === "local" ? await TR.localVocabulary(state.text, options) : await TR.analyzeVocabulary(state.text, options);
+      const result = mode === "local" ? await TR.localVocabulary(state.text, options) : await TR.analyzeVocabulary(state.text, options);
       if (state !== current) return;
       const rows = Array.isArray(result?.rows) ? result.rows.filter((row) => row && typeof row.term === "string" &&
         row.term.trim() && state.text.includes(row.term) && typeof row.meaning === "string" && row.meaning.trim()).slice(0, 8) : [];
       holder.innerHTML = rows.length ? vocabularyTable(rows) : "";
-      status.textContent = rows.length ? (mode === "kotoba" ? "Kotoba · Nghĩa từ điển, chưa xét ngữ cảnh." : mode === "local" ? "Nghĩa gợi ý của từng từ riêng lẻ, chưa xét ngữ cảnh." : "Nghĩa theo ngữ cảnh · Claude")
+      status.textContent = rows.length ? (mode === "local" ? "Nghĩa gợi ý của từng từ riêng lẻ, chưa xét ngữ cảnh." : "Nghĩa theo ngữ cảnh · Claude")
         : "Không tìm được nghĩa phù hợp cho đoạn này.";
     } catch (e) {
       if (state === current) {
@@ -437,7 +435,6 @@
     const res = current?.result;
     if (a === "close") return close();
     if (a === "analysis-local") return loadVocabulary("local");
-    if (a === "analysis-kotoba") return loadVocabulary("kotoba");
     if (a === "analysis-context") return loadVocabulary("context");
     if (a === "retry-local" && current?.hover && S.pageHoverTranslate === "chrome") return run(current);
     if (a === "window") { chrome.runtime.sendMessage({ type: "openTranslator", text: current?.text || "" }); return close(); }
