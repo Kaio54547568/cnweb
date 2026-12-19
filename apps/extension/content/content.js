@@ -7,7 +7,7 @@
   const IS_YT = /(^|\.)youtube\.com$/.test(location.hostname);
 
   const DEFAULTS = { server: "http://localhost:8000", subOn: true, jaOn: true, viOn: true, furigana: true, romaji: false,
-                     fontScale: 100, panelOn: true, hoverLookup: true, autoPause: "off", subBottom: 14, offset: 0 };
+                     fontScale: 100, panelOn: true, hoverLookup: true, autoPause: "off", pauseLeadMs: 150, subBottom: 14, offset: 0 };
   let S = { ...DEFAULTS };
 
   // ------------------------------------------------------------------ trạng thái
@@ -17,7 +17,8 @@
   let status = "no-video";   // no-video | checking | missing | creating | ready | error
   let statusMsg = "", job = null, ytInfo = null;
   let activeIdx = -1, showIdx = -1, pausedFor = null, hint = "";
-  let tab = "dialog", lastUserScroll = 0, programmatic = false;
+  let lastPlaybackTime = null;
+  let tab = "dialog", resumeFollowTimer;
   let words = [];
 
   const api = (path, method = "GET", body) => new Promise((res) =>
@@ -26,19 +27,33 @@
   // ------------------------------------------------------------------ giao diện (Shadow DOM)
   const host = document.createElement("div");
   host.id = "cnweb-transcript-host";
+  host.setAttribute("data-cnweb-no-translate", "");
   host.style.cssText = "position:fixed;inset:0;pointer-events:none;z-index:2147483000;";
   const shadow = host.attachShadow({ mode: "open" });
   shadow.innerHTML = `<style>${CSS}</style>
     <div class="root">
-      <div class="sub hidden" id="sub"><div class="sub-box" id="subBox"></div></div>
+      <div class="sub hidden" id="sub">
+        <div class="sub-box" id="subBox">
+          <button class="hide-sub" data-k="subOn" title="Ẩn phụ đề Puku (Alt+S)" aria-label="Ẩn phụ đề Puku">×</button>
+          <div id="subText"></div>
+        </div>
+      </div>
       <button class="fab hidden" id="fab" title="Bảng transcript (Study with Puku)">字</button>
       <div class="panel hidden" id="panel">
         <div class="head" id="head"><span class="dot" id="dot"></span>
           <span class="title" id="title">Transcript<span class="sub2" id="sub2"></span></span>
-          <button class="iconbtn" id="close" title="Ẩn bảng">✕</button></div>
+          <button class="iconbtn" id="theme" data-k="theme" aria-label="Đổi giao diện"></button>
+          <button class="iconbtn" id="resetPanel" title="Khôi phục kích thước và vị trí" aria-label="Khôi phục kích thước và vị trí">↺</button>
+          <button class="iconbtn" id="close" aria-label="Ẩn bảng" title="Ẩn bảng">✕</button></div>
         <div class="tabs" id="tabs"><button class="tab on" data-tab="dialog">Hội thoại</button><button class="tab" data-tab="analysis">Phân tích</button></div>
         <div class="toggles" id="toggles"></div>
         <div class="body" id="body"></div>
+        <div class="foot hidden" id="foot">
+          <span id="position"></span>
+          <div class="zoom"><button data-k="fontDown" title="Thu nhỏ chữ">A−</button><span id="scale"></span><button data-k="fontUp" title="Phóng to chữ">A+</button></div>
+        </div>
+        ${["n","s","e","w","nw","ne","sw","se"].map((edge) =>
+          `<div class="edge ${edge}" data-edge="${edge}" style="cursor:${edge}-resize" title="Kéo để đổi kích thước"></div>`).join("")}
       </div>
       <div class="pop hidden" id="pop"></div>
     </div>`;
@@ -57,7 +72,12 @@
   chrome.storage.sync.get("settings", ({ settings }) => { S = { ...DEFAULTS, ...(settings || {}) }; applySettings(); });
   chrome.storage.local.get("words", ({ words: w }) => { words = w || []; });
   chrome.storage.onChanged.addListener((ch) => {
-    if (ch.settings) { S = { ...DEFAULTS, ...(ch.settings.newValue || {}) }; applySettings(); }
+    if (ch.settings) {
+      const next = { ...DEFAULTS, ...(ch.settings.newValue || {}) };
+      if (next.autoPause !== S.autoPause || next.offset !== S.offset) onSeek();
+      S = next;
+      applySettings();
+    }
     if (ch.words) words = ch.words.newValue || [];
   });
   const saveSettings = () => chrome.storage.sync.set({ settings: S });
@@ -74,10 +94,21 @@
   function renderToggles() {
     const isJa = !doc || doc.lang === "ja";
     const chips = [["subOn", "Phụ đề"], ["jaOn", isJa ? "Nhật" : (doc.lang === "en" ? "Anh" : "Gốc")], ["viOn", "Việt"],
-                   ...(isJa ? [["furigana", "Furigana"], ["romaji", "Romaji"]] : [])];
-    $("toggles").innerHTML = chips.map(([k, l]) => `<button class="chip ${S[k] ? "on" : ""}" data-k="${k}">${l}</button>`).join("") +
-      `<button class="chip ${S.autoPause === "each" ? "on" : ""}" data-k="autoPause" title="Tự dừng cuối mỗi câu">Dừng mỗi câu</button>
-       <button class="chip" data-k="fontDown" title="Chữ nhỏ hơn">A−</button><button class="chip" data-k="fontUp" title="Chữ lớn hơn">A+</button>`;
+                   ...(isJa && !doc?.local ? [["furigana", "Furigana"], ["romaji", "Romaji"]] : [])];
+    chips.push(["autoPause", "Dừng mỗi câu"]);
+    $("toggles").innerHTML = chips.map(([k, label]) => {
+      const on = k === "autoPause" ? S[k] === "each" : S[k];
+      return `<button class="chip" aria-pressed="${!!on}" data-k="${k}">${label}</button>`;
+    }).join("");
+    $("scale").textContent = S.fontScale + "%";
+    $("panel").style.colorScheme = $("pop").style.colorScheme = S.theme || "light dark";
+    $("theme").textContent = S.theme === "dark" ? "☾" : S.theme === "light" ? "☀" : "◐";
+    $("theme").title = "Giao diện " + (S.theme === "dark" ? "tối" : S.theme === "light" ? "sáng" : "theo hệ thống") + " · Bấm để đổi";
+    updatePosition();
+  }
+
+  function updatePosition() {
+    $("position").textContent = hint ? "R · Nghe lại" : `Câu ${activeIdx + 1} / ${cues.length}`;
   }
 
   // ------------------------------------------------------------------ tìm video + khoá trang
@@ -117,14 +148,22 @@
   function attachVideo(v) {
     if (video) { video.removeEventListener("play", onPlay); video.removeEventListener("seeking", onSeek); }
     video = v;
+    onSeek();
     if (video) { video.addEventListener("play", onPlay); video.addEventListener("seeking", onSeek); }
   }
-  const onPlay = () => { hint = ""; renderSub(); };
-  const onSeek = () => { pausedFor = null; };
+  const onPlay = () => { hidePop(); hint = ""; updatePosition(); renderSub(); };
+  function onSeek() {
+    clearTimeout(resumeFollowTimer);
+    resumeFollowTimer = null;
+    lastPlaybackTime = null;
+    pausedFor = null;
+    if (hint) { hint = ""; updatePosition(); renderSub(); }
+  }
 
   function reset() {
+    hidePop();
     doc = null; cues = []; speakerMap = {}; job = null; ytInfo = null; langChoice = "auto";
-    activeIdx = showIdx = -1; pausedFor = null; hint = "";
+    activeIdx = showIdx = -1; onSeek();
     setStatus(pageKey ? "checking" : "no-video");
   }
 
@@ -132,6 +171,7 @@
     status = s; statusMsg = msg;
     $("fab").classList.toggle("hidden", !video);
     $("dot").style.background = { ready: "#2fb170", creating: "#e3a21a", error: "#e53945", missing: "#9a9aa8" }[s] || "#9a9aa8";
+    $("foot").classList.toggle("hidden", s !== "ready");
     $("tabs").classList.toggle("hidden", s !== "ready");
     $("toggles").classList.toggle("hidden", s !== "ready");
     $("sub2").textContent = s === "ready" ? (doc.credit || "") : "";
@@ -148,37 +188,60 @@
   async function check() {
     const key = pageKey;
     if (!key) return;
+    if (doc?.local) reset();
     setStatus("checking");
-    const r = await api(`/api/resolve?url=${encodeURIComponent(key)}`);
+    const request = api(`/api/resolve?url=${encodeURIComponent(key)}`);
+    const r = IS_YT ? await Promise.race([request, new Promise((done) => setTimeout(() => done({ ok: false }), 1500))]) : await request;
     if (key !== pageKey) return;
-    if (!r.ok) return setStatus("error", r.error);
+    if (!r.ok || !r.data) {
+      if (IS_YT) return fetchYtTracks(true);
+      return setStatus("error", r.error);
+    }
     if (r.data.exists) return loadDoc(r.data.videoId);
     const { jobs: saved = {} } = await chrome.storage.local.get("jobs");
+    if (key !== pageKey) return;
     if (saved[key]) { job = { id: saved[key] }; return poll(); }
     setStatus("missing");
     if (IS_YT) fetchYtTracks();
   }
 
   async function loadDoc(videoId) {
+    const key = pageKey;
     const r = await api(`/api/videos/${encodeURIComponent(videoId)}`);
-    if (!r.ok) return setStatus("error", r.error);
+    if (key !== pageKey) return;
+    if (!r.ok || !r.data) return IS_YT ? fetchYtTracks(true) : setStatus("error", r.error);
     doc = r.data;
     cues = doc.cues || [];
     speakerMap = Object.fromEntries((doc.speakers || []).map((s) => [s.name, s]));
     setStatus("ready");
   }
 
-  function fetchYtTracks() {
+  function fetchYtTracks(auto = false, attempt = 0) {
+    const key = pageKey;
+    if (auto) setStatus("checking", "Đang tìm phụ đề YouTube…");
     const reqId = Math.random().toString(36).slice(2);
     const onMsg = (ev) => {
       if (ev.source !== window || ev.data?.__cnweb !== "tracks" || ev.data.reqId !== reqId) return;
       window.removeEventListener("message", onMsg);
+      clearTimeout(timer);
+      if (key !== pageKey) return;
+      if (ev.data.videoId !== ytId() || !ev.data.tracks?.length) {
+        if (attempt < 5) {
+          setTimeout(() => { if (key === pageKey) fetchYtTracks(auto, attempt + 1); }, 500);
+          return;
+        }
+        return setStatus("missing", "Chưa tìm thấy phụ đề YouTube. Thử bật CC rồi kiểm tra lại.");
+      }
       ytInfo = ev.data;
+      if (auto) return showYoutube(jaTrack() || spokenTrack() || ytInfo.tracks[0]);
       if (status === "missing") renderBody();
     };
     window.addEventListener("message", onMsg);
     window.postMessage({ __cnweb: "get-tracks", reqId }, "*");
-    setTimeout(() => window.removeEventListener("message", onMsg), 5000);
+    const timer = setTimeout(() => {
+      window.removeEventListener("message", onMsg);
+      if (key === pageKey) setStatus("missing", "Không đọc được phụ đề. Hãy tải lại trang YouTube.");
+    }, 5000);
   }
 
   // ---- ngôn ngữ video: ja | en
@@ -243,39 +306,104 @@
     return "WEBVTT\n\n" + items.map((x) => `${vttTime(x.s)} --> ${vttTime(x.e)}\n${x.text}\n`).join("\n");
   }
 
-  function captureFromPlayer(t) {
+  function captureFromPlayer(t, target) {
     return new Promise((resolve) => {
       const reqId = Math.random().toString(36).slice(2);
       const onMsg = (ev) => {
         if (ev.source !== window || ev.data?.__cnweb !== "subs" || ev.data.reqId !== reqId) return;
         window.removeEventListener("message", onMsg);
+        clearTimeout(timer);
         resolve(ev.data.body || "");
       };
       window.addEventListener("message", onMsg);
-      window.postMessage({ __cnweb: "capture-subs", reqId, lang: t.lang, kind: t.kind }, "*");
-      setTimeout(() => { window.removeEventListener("message", onMsg); resolve(""); }, 15000);
+      window.postMessage({ __cnweb: "capture-subs", reqId, target, videoId: ytId(), lang: t.lang, kind: t.kind }, "*");
+      const timer = setTimeout(() => { window.removeEventListener("message", onMsg); resolve(""); }, 15000);
     });
+  }
+
+  function parseVtt(vtt) {
+    const rows = [];
+    const seconds = (time) => time.split(":").reduce((sum, part) => sum * 60 + Number(part), 0);
+    for (const block of vtt.replace(/\r/g, "").split(/\n[ \t]*\n+/)) {
+      const match = block.match(/^(\d+(?::\d+){1,2}\.\d+)\s+-->\s+(\d+(?::\d+){1,2}\.\d+)[^\n]*\n([\s\S]+)/m);
+      if (!match) continue;
+      const start = seconds(match[1]), end = seconds(match[2]);
+      const text = decodeEntities(match[3].replace(/<[^>]+>/g, "")).replace(/\s+/g, " ").trim();
+      if (text && end > start) rows.push({ id: rows.length + 1, start, end, text, type: "speech" });
+    }
+    return rows;
+  }
+
+  // Hai bản phụ đề có thể chia câu khác nhau. Ghép theo khoảng thời gian trùng nhau.
+  function alignVietnamese(source, vi) {
+    let j = 0;
+    for (const cue of source) {
+      while (j < vi.length && vi[j].end <= cue.start) j++;
+      const parts = [];
+      for (let k = j; k < vi.length && vi[k].start < cue.end; k++) {
+        const overlap = Math.min(cue.end, vi[k].end) - Math.max(cue.start, vi[k].start);
+        if (overlap >= Math.min(cue.end - cue.start, vi[k].end - vi[k].start) / 2) parts.push(vi[k].text);
+      }
+      cue.translation = parts.join(" ");
+    }
+  }
+
+  async function readTrack(t, target = "") {
+    const id = ytInfo.videoId;
+    try {
+      const u = new URL(t.baseUrl, location.origin);
+      if (u.origin === location.origin && u.pathname === "/api/timedtext") {
+        u.searchParams.set("fmt", "json3");
+        if (target) u.searchParams.set("tlang", target);
+        const response = await fetch(u, { credentials: "include", signal: AbortSignal.timeout(4000) });
+        const vtt = response.ok && toVtt(await response.text());
+        if (vtt) return vtt;
+      }
+    } catch { /* Thử lại qua trình phát. */ }
+    if (ytId() !== id) return "";
+    return toVtt(await captureFromPlayer(t, target));
+  }
+
+  async function showYoutube(t) {
+    const info = ytInfo;
+    setStatus("checking", "Đang đọc phụ đề YouTube…");
+    const rows = parseVtt(await readTrack(t));
+    if (info !== ytInfo) return;
+    if (!rows.length) return setStatus("missing", "Bật CC trên YouTube vài giây rồi thử lại.");
+    const lang = t.lang.split("-")[0];
+    if (lang === "ja") {
+      const segmenter = new Intl.Segmenter("ja", { granularity: "word" });
+      for (const cue of rows) {
+        cue.tokens = Array.from(segmenter.segment(cue.text), ({ segment, isWordLike }) =>
+          ({ surface: segment, lemma: segment, isWord: isWordLike }));
+      }
+    }
+    const local = { local: true, lang, title: info.title || document.title, cues: rows,
+      credit: lang === "vi" ? "YouTube" : "YouTube · Đang tìm bản tiếng Việt…" };
+    doc = local;
+    cues = rows;
+    speakerMap = {};
+    activeIdx = showIdx = -1;
+    setStatus("ready");
+    if (lang === "vi") return;
+    const viTrack = trackFor("vi");
+    let vi = viTrack ? parseVtt(await readTrack(viTrack)) : [];
+    if (doc !== local || info !== ytInfo) return;
+    if (!vi.length) vi = parseVtt(await readTrack(t, "vi"));
+    if (doc !== local || info !== ytInfo) return;
+    alignVietnamese(rows, vi);
+    local.credit = rows.some((c) => c.translation) ? "YouTube · Song ngữ" : "YouTube · Chỉ có phụ đề gốc";
+    setStatus("ready");
   }
 
   async function createFromYtSubs() {
     const t = jaTrack();
     if (!t) return;
-    setStatus("creating", "Đang đọc phụ đề tiếng Nhật trên trang…");
-    let vtt = "";
-    // 1) tải trực tiếp link phụ đề (chạy được với video/tài khoản chưa bị YouTube đòi PO token)
-    try {
-      const u = new URL(t.baseUrl, location.origin);
-      u.searchParams.set("fmt", "vtt");
-      vtt = toVtt(await (await fetch(u.toString(), { credentials: "include" })).text());
-    } catch (e) { /* thử cách 2 */ }
-    // 2) nhờ player YouTube tự tải (có PO token) rồi bắt lại nội dung
-    if (!vtt) {
-      setStatus("creating", "Đang lấy phụ đề qua trình phát YouTube…");
-      vtt = toVtt(await captureFromPlayer(t));
-    }
-    if (!vtt) {
-      return setStatus("missing", "Không lấy được phụ đề từ YouTube. Thử bật phụ đề tiếng Nhật (nút CC) trên video vài giây rồi bấm lại, hoặc dùng “Nhận dạng giọng nói trên server”.");
-    }
+    const info = ytInfo;
+    setStatus("creating", "Đang đọc phụ đề YouTube…");
+    const vtt = await readTrack(t);
+    if (info !== ytInfo) return;
+    if (!vtt) return setStatus("missing", "Bật CC trên YouTube vài giây rồi thử lại.");
     const r = await api("/api/jobs/subtitle", "POST", {
       url: pageKey, subtitle: vtt, format: "vtt", subtitle_kind: t.kind === "asr" ? "youtube_auto" : "youtube_manual", lang: videoLang(),
       title: ytInfo?.title || document.title.replace(/ - YouTube$/, ""), duration: ytInfo?.duration || video?.duration || null,
@@ -330,7 +458,7 @@
     const body = $("body");
     if (status === "ready") { renderList(); return; }
     if (status === "no-video") { body.innerHTML = `<div class="empty">Không thấy video trên trang này.</div>`; return; }
-    if (status === "checking") { body.innerHTML = `<div class="empty">Đang kiểm tra transcript trên server…</div>`; return; }
+    if (status === "checking") { body.innerHTML = `<div class="empty">${esc(statusMsg || "Đang kiểm tra transcript…")}</div>`; return; }
     if (status === "error") {
       body.innerHTML = `<div class="empty"><b>Không kết nối được server</b><div class="err">${esc(statusMsg)}</div>
         <button class="btn" data-act="retry">Thử lại</button></div>`;
@@ -352,12 +480,14 @@
     if (sp && !["ja", "en"].includes(spLang)) warn = `Video này có vẻ nói ${esc(sp.name.replace(/\s*\(.*\)$/, ""))}. Tool hiện hỗ trợ video tiếng Nhật và tiếng Anh.`;
     else if (sp && spLang !== lang) warn = `Video có vẻ nói ${LANG_NAME[spLang]}, nhưng đang chọn ${LANG_NAME[lang]}: phụ đề ${LANG_NAME[lang]} (nếu có) có thể chỉ là bản dịch tự động.`;
     body.innerHTML = `<div class="empty"><b>Video này chưa có transcript</b>
-      <p class="muted">Tạo một lần, lần sau mở lại sẽ có ngay.</p>
+      <p class="muted">Chọn cách xem phụ đề hoặc tạo transcript trên server.</p>
       <div style="font-size:12px;margin:-4px 0 8px" class="muted">Ngôn ngữ video:
         <select id="lang">${[["auto", `Tự nhận (${LANG_NAME[lang]})`], ["ja", "Tiếng Nhật"], ["en", "Tiếng Anh"]].map(([v, l]) =>
           `<option value="${v}" ${langChoice === v ? "selected" : ""}>${l}</option>`).join("")}</select></div>
+      ${IS_YT ? '<button class="btn" data-act="retry">Kiểm tra lại</button>' : ""}
       ${warn ? `<p class="err" style="margin-top:0">${warn}</p>` : ""}
-      ${IS_YT ? (t ? `<button class="btn primary" data-act="subs">Tạo từ phụ đề YouTube<br><span style="font-weight:500;font-size:12px">${esc(t.name)}${t.kind === "asr" ? " (tự động)" : ""}</span></button>`
+      ${IS_YT ? (t ? `<button class="btn primary" data-act="local">Xem ngay không cần server</button>
+        <button class="btn" data-act="subs">Phân tích trên server<br><span style="font-weight:500;font-size:12px">${esc(t.name)}${t.kind === "asr" ? " (tự động)" : ""}</span></button>`
                    : `<p class="muted" style="font-size:12px">${ytInfo ? `Video không có phụ đề ${LANG_NAME[lang]}.` : "Đang đọc danh sách phụ đề…"}</p>`) : ""}
       <button class="btn ${IS_YT && t ? "" : "primary"}" data-act="asr">Nhận dạng giọng nói trên server</button>
       <div style="font-size:12px;margin-top:6px" class="muted">Số người nói (nếu biết):
@@ -367,10 +497,10 @@
   }
 
   function rowHTML(c, i) {
-    const color = c.type === "speech" ? (speakerMap[c.speaker]?.color || "#9aa0b4") : "#c3c3cc";
+    const color = speakerMap[c.speaker]?.color;
     return `<div class="cue${i === activeIdx ? " on" : ""}" data-idx="${i}">
-      <button class="play" style="background:${esc(color)}" data-seek="${i}" title="Phát từ ${fmtTime(c.start)}">▶</button>
-      <div>${S.jaOn ? `<div class="ja">${cueHTML(c, i, speakerMap, doc?.lang !== "ja")}</div>` : ""}
+      <button class="play" style="${color ? `background:${esc(color)};color:white` : ""}" data-seek="${i}" aria-label="Phát từ ${fmtTime(c.start)}" title="Phát từ ${fmtTime(c.start)}">▶<span>${fmtTime(c.start)}</span></button>
+      <div>${S.jaOn ? `<div class="ja" lang="${esc(doc.lang)}">${cueHTML(c, i, speakerMap, doc?.lang !== "ja")}</div>` : ""}
         ${S.romaji && c.romaji ? `<div class="romaji">${esc(c.romaji)}</div>` : ""}
         ${S.viOn && c.translation ? `<div class="tr">${esc(c.translation)}</div>` : ""}</div></div>`;
   }
@@ -385,9 +515,14 @@
   function renderAnalysis() {
     const c = cues[activeIdx];
     const body = $("body");
+    if (doc?.local) {
+      body.innerHTML = `<div class="empty">Đang xem phụ đề trực tiếp từ YouTube. Để phân tích từ vựng và ngữ pháp, hãy mở server.
+        <button class="btn" data-act="retry">Kiểm tra lại</button></div>`;
+      return;
+    }
     if (!c) { body.innerHTML = `<div class="empty">Phát video hoặc bấm ▶ ở một câu để xem phân tích.</div>`; return; }
     let h = `<div class="now"><div class="meta">${fmtTime(c.start)} – ${fmtTime(c.end)} · #${c.id}/${cues.length}</div>
-      <div class="ja">${cueHTML(c, activeIdx, speakerMap, doc?.lang !== "ja")}</div>${c.translation ? `<div class="muted">${esc(c.translation)}</div>` : ""}</div>`;
+      <div class="ja" lang="${esc(doc.lang)}">${cueHTML(c, activeIdx, speakerMap, doc?.lang !== "ja")}</div>${c.translation ? `<div class="muted">${esc(c.translation)}</div>` : ""}</div>`;
     if (c.type !== "speech") { body.innerHTML = h + `<div class="empty">Cue này không có từ.</div>`; return; }
     const v = c.vocab || [], k = c.kanji || [], g = c.grammar || [];
     h += `<div class="sec">Từ vựng (${v.length})</div>` + (v.map((x) => `<div class="item"><span class="big">${esc(x.lemma)}</span><span class="rd">${esc(x.reading)}</span>${x.jlpt ? `<span class="jlpt">${esc(x.jlpt)}</span>` : ""}
@@ -401,24 +536,42 @@
   }
 
   function scrollToActive(force) {
-    if (tab !== "dialog" || activeIdx < 0) return;
+    if (tab !== "dialog" || activeIdx < 0 || (!force && resumeFollowTimer)) return;
     const body = $("body");
-    const row = body.querySelector(`.cue[data-idx="${activeIdx}"]`);
-    if (!row || (!force && Date.now() - lastUserScroll < 3000)) return;
-    programmatic = true;
-    body.scrollTo({ top: row.offsetTop - body.clientHeight / 2 + row.offsetHeight / 2, behavior: force ? "auto" : "smooth" });
-    setTimeout(() => (programmatic = false), 500);
+    const row = body.querySelector(".cue.on");
+    if (!row || !body.clientHeight) return;
+    // Both rectangles use viewport coordinates, independent of the header and wrapped controls.
+    const line = row.getBoundingClientRect();
+    const viewport = body.getBoundingClientRect();
+    const inset = Math.max(0, (body.clientHeight - line.height) / 2);
+    const top = body.scrollTop + line.top - viewport.top - inset;
+    body.scrollTo({ top, behavior: force || line.height >= body.clientHeight ? "instant" : "smooth" });
   }
-  $("body").addEventListener("scroll", () => { if (!programmatic) lastUserScroll = Date.now(); });
+
+  // Changes in layout and automatic scrolling should not suspend following the speaker.
+  function browseTranscript() {
+    clearTimeout(resumeFollowTimer);
+    resumeFollowTimer = setTimeout(() => {
+      resumeFollowTimer = null;
+      scrollToActive(false);
+    }, 3000);
+  }
+  const transcript = $("body");
+  transcript.addEventListener("wheel", browseTranscript, { passive: true });
+  transcript.addEventListener("touchmove", browseTranscript, { passive: true });
+  transcript.addEventListener("pointerdown", (e) => {
+    if (e.offsetX >= transcript.clientWidth) browseTranscript();
+  });
+  new ResizeObserver(() => scrollToActive(true)).observe(transcript);
 
   // ------------------------------------------------------------------ phụ đề trên video
   function renderSub() {
-    const box = $("subBox");
+    const box = $("subText");
     const on = status === "ready" && S.subOn && video;
     let html = "";
     if (on && showIdx >= 0) {
       const c = cues[showIdx];
-      if (S.jaOn) html += `<div class="ja">${cueHTML(c, showIdx, speakerMap, doc?.lang !== "ja")}</div>`;
+      if (S.jaOn) html += `<div class="ja" lang="${esc(doc.lang)}">${cueHTML(c, showIdx, speakerMap, doc?.lang !== "ja")}</div>`;
       if (S.romaji && c.romaji) html += `<div class="romaji">${esc(c.romaji)}</div>`;
       if (S.viOn && c.translation) html += `<div class="vi">${esc(c.translation)}</div>`;
     }
@@ -448,25 +601,53 @@
     while (lo <= hi) { const m = (lo + hi) >> 1; if (cues[m].start <= t) { ans = m; lo = m + 1; } else hi = m - 1; }
     return ans;
   }
+  // Keep the normal UI refresh interval. Near the boundary, wake up at the
+  // predicted playback time and verify currentTime again in case of buffering.
+  let pauseTimer;
   function tick() {
+    clearTimeout(pauseTimer);
     if (status !== "ready" || !video || !cues.length) return;
     const t = video.currentTime + (S.offset || 0);
-    const idx = findIdx(t);
+    let idx = findIdx(t);
+    const oldHint = hint;
+    // Check the interval traversed since the last tick, even if the next cue has started.
+    if (S.autoPause === "each" && !video.paused && !video.seeking) {
+      const from = lastPlaybackTime ?? t;
+      lastPlaybackTime = t;
+      for (let i = Math.max(0, findIdx(from)); i <= idx; i++) {
+        const cue = cues[i];
+        if (cue.type !== "speech" || pausedFor === i) continue;
+        const nextStart = cues[i + 1]?.start ?? Infinity;
+        const end = Math.min(cue.end, nextStart);
+        if (end <= from) continue;
+        // Use any natural gap first and protect short phrases from excessive clipping.
+        const lead = Math.min(S.pauseLeadMs / 1000, (end - cue.start) / 4);
+        const target = Math.min(end, nextStart - lead);
+        if (t < target) {
+          const delay = (target - t) * 1000 / (video.playbackRate || 1);
+          if (delay <= 100) pauseTimer = setTimeout(tick, Math.max(4, delay));
+          break;
+        }
+        pausedFor = i;
+        video.pause();
+        hint = "Đã dừng · R để nghe lại · Space để tiếp tục";
+        updatePosition();
+        break;
+      }
+    }
+    if (hint && pausedFor !== null) idx = pausedFor;
     const until = idx >= 0 ? Math.max(cues[idx].end + 0.25, cues[idx].start + 1) : 0;
-    const inside = idx >= 0 && t < until ? idx : -1;
+    const inside = idx >= 0 && (hint || t < until) ? idx : -1;
     if (idx !== activeIdx) {
       activeIdx = idx;
+      updatePosition();
       const body = $("body");
       body.querySelector(".cue.on")?.classList.remove("on");
       body.querySelector(`.cue[data-idx="${idx}"]`)?.classList.add("on");
       if (tab === "analysis") renderAnalysis(); else scrollToActive(false);
     }
-    if (inside !== showIdx) { showIdx = inside; renderSub(); }
-    const c = cues[idx];
-    if (S.autoPause === "each" && c && c.type === "speech" && !video.paused && t >= c.end - 0.08 && t < c.end + 0.5 && pausedFor !== c.id) {
-      pausedFor = c.id;
-      video.pause();
-      hint = "Đã dừng cuối câu – nhấn Space hoặc ] để tiếp";
+    if (inside !== showIdx || oldHint !== hint) {
+      showIdx = inside;
       renderSub();
     }
   }
@@ -484,59 +665,142 @@
 
   function seekTo(i) {
     if (!video || !cues[i]) return;
-    pausedFor = null; hint = "";
+    onSeek();
     video.currentTime = Math.max(0, cues[i].start - (S.offset || 0) + 0.01);
     video.play().catch(() => {});
   }
 
   // ------------------------------------------------------------------ tra từ
-  let popTimer = null, hideTimer = null;
-  function showPop(el) {
-    const c = cues[Number(el.dataset.c)];
-    const t = c?.tokens?.[Number(el.dataset.i)];
-    if (!t) return;
-    shadow.querySelectorAll(".w.hl").forEach((x) => x.classList.remove("hl"));
-    el.classList.add("hl");
-    let v = (c.vocab || []).find((x) => x.lemma === t.lemma && x.meaning);
-    if (!v) for (const o of cues) { v = (o.vocab || []).find((x) => x.lemma === t.lemma && x.meaning); if (v) break; }
-    const saved = words.some((w) => w.lemma === t.lemma);
+  let popTimer, hideTimer;
+  function positionPop(rect) {
     const pop = $("pop");
-    pop.innerHTML = `<div class="s">${esc(t.surface)}</div><div class="r">${esc(t.reading)} <span class="muted" style="font-weight:400">${esc(t.romaji || "")}</span></div>
-      ${t.lemma !== t.surface ? `<div class="row">Dạng từ điển: <b style="color:var(--fg)">${esc(t.lemma)}</b> ${esc(t.lemmaReading || "")}</div>` : ""}
-      <div class="m">${v ? esc(v.meaning) : '<span class="muted">Chưa có nghĩa cho từ này</span>'}</div>
-      <div class="row"><span>${esc(t.pos)}</span>${v?.jlpt ? `<span class="jlpt">${esc(v.jlpt)}</span>` : ""}
-        <button class="btn ${saved ? "" : "primary"}" data-save="1">${saved ? "✓ Đã lưu" : "Lưu vào sổ từ"}</button></div>`;
-    pop.classList.remove("hidden");
-    pop._data = { c, t, v };
-    const r = el.getBoundingClientRect();
-    const w = 260;
-    pop.style.left = Math.max(8, Math.min(r.left + r.width / 2 - w / 2, innerWidth - w - 8)) + "px";
-    const h = pop.offsetHeight;
-    pop.style.top = (r.top - h - 8 > 8 ? r.top - h - 8 : r.bottom + 8) + "px";
+    const x = rect.left + (rect.width - pop.offsetWidth) / 2;
+    const y = rect.top - pop.offsetHeight - 8;
+    pop.style.left = Math.max(8, Math.min(x, innerWidth - pop.offsetWidth - 8)) + "px";
+    pop.style.top = Math.max(8, y >= 8 ? y : Math.min(rect.bottom + 8, innerHeight - pop.offsetHeight - 8)) + "px";
   }
-  function hidePop() { $("pop").classList.add("hidden"); shadow.querySelectorAll(".w.hl").forEach((x) => x.classList.remove("hl")); }
+
+  function hidePop() {
+    clearTimeout(popTimer);
+    clearTimeout(hideTimer);
+    $("pop").classList.add("hidden");
+    $("pop")._data = null;
+    shadow.querySelectorAll(".w.hl").forEach((x) => x.classList.remove("hl"));
+  }
+
+  function showPop(el, pinned = false, phrase = "") {
+    const c = cues[Number(el.dataset.c ?? el.closest(".cue")?.dataset.idx ?? (el.closest(".now") ? activeIdx : showIdx))];
+    const t = phrase ? { surface: phrase, lemma: phrase } : c?.tokens?.[Number(el.dataset.i)];
+    if (!c || !t || !el.isConnected) return;
+    hidePop();
+    if (pinned && video && !video.paused) video.pause();
+    if (!phrase) el.classList.add("hl");
+    const ja = doc.lang === "ja";
+    const term = t.lemma || t.surface;
+    const saved = words.find((w) => w.lemma === term);
+    let v = c.vocab?.find((x) => x.lemma === term && x.meaning);
+    if (!v && !doc.local) for (const other of cues) {
+      v = other.vocab?.find((x) => x.lemma === term && x.meaning);
+      if (v) break;
+    }
+    if (!v && saved?.meaning) v = saved;
+    const rect = phrase ? shadow.getSelection().getRangeAt(0).getBoundingClientRect() : el.getBoundingClientRect();
+    const pop = $("pop");
+    const entry = { c, t, v, pinned, term };
+    pop._data = entry;
+    const lookup = ja && !v && pinned;
+    pop.innerHTML = `<div class="row"><strong class="s">${esc(t.surface)}</strong>
+      ${ja ? '<button class="iconbtn" data-speak title="Nghe phát âm" aria-label="Nghe phát âm">🔊</button>' : ""}
+      <button class="iconbtn" data-dismiss aria-label="Đóng" title="Đóng (Esc)">×</button></div>
+      <div class="r">${esc(t.reading)} ${esc(t.romaji)}</div>
+      ${term !== t.surface ? `<div class="row">Dạng từ điển: <b>${esc(term)}</b> ${esc(t.lemmaReading)}</div>` : ""}
+      <div class="hv"></div>
+      <div class="m" aria-live="polite">${v ? esc(v.meaning) : lookup ? "Đang tra…" : ja ? "Bấm vào từ để tra nghĩa" : "Chưa có nghĩa cho từ này"}</div>
+      <div class="row">${esc(t.pos)}${v?.jlpt ? `<span class="jlpt">${esc(v.jlpt)}</span>` : ""}
+        ${ja ? `<a href="https://mazii.net/vi-VN/search/word/javi/${encodeURIComponent(term)}" target="_blank" rel="noopener noreferrer">Tra Mazii ↗</a>` : ""}
+        <button class="btn ${saved ? "" : "primary"}" data-save ${saved || lookup ? "disabled" : ""}>${saved ? "✓ Đã lưu" : "Lưu vào sổ từ"}</button></div>`;
+    pop.classList.remove("hidden");
+    positionPop(rect);
+    if (!ja) return;
+    const chars = [...new Set(term.match(/\p{Script=Han}/gu))].slice(0, 12);
+    if (chars.length) chrome.runtime.sendMessage({ type: "kanji", chars }, (res) => {
+      if (chrome.runtime.lastError || pop._data !== entry || !res?.ok) return;
+      const hv = res.data.map(k => k.hanViet).filter(Boolean).join(" ");
+      if (hv) {
+        pop.querySelector(".hv").textContent = "Hán Việt · " + hv;
+        pop.querySelector(".hv").insertAdjacentHTML("beforeend", ' <small>· KANJIDIC2 © EDRDG</small>');
+      }
+      positionPop(rect);
+    });
+    if (v || !globalThis.CNWEB_TR) return;
+    const engine = pinned ? S.selEngine || "auto" : "preview";
+    globalThis.CNWEB_TR.transcriptGloss(term, engine).then((result) => {
+      if (!result || pop._data !== entry) return;
+      entry.v = { meaning: result.translation };
+      pop.querySelector(".m").textContent = result.translation;
+      if (!t.reading && result.translit) {
+        entry.translit = result.translit;
+        pop.querySelector(".r").textContent = result.translit;
+      }
+    }).catch(() => {
+      if (pinned && pop._data === entry) pop.querySelector(".m").textContent = "Chưa tra được nghĩa. Thử mở Mazii.";
+    }).finally(() => {
+      if (pop._data !== entry) return;
+      pop.querySelector("[data-save]").disabled = !!saved;
+      positionPop(rect);
+    });
+  }
 
   shadow.addEventListener("mouseover", (e) => {
+    if ($("pop")._data?.pinned || e.buttons) return;
     const w = e.target.closest?.(".w.word");
-    if (w && S.hoverLookup) { clearTimeout(popTimer); clearTimeout(hideTimer); popTimer = setTimeout(() => showPop(w), 180); }
+    if (w && S.hoverLookup) { clearTimeout(popTimer); clearTimeout(hideTimer); popTimer = setTimeout(() => showPop(w), 350); }
     if (e.target.closest?.("#pop")) clearTimeout(hideTimer);
   });
   shadow.addEventListener("mouseout", (e) => {
+    if ($("pop")._data?.pinned) return;
     if (e.target.closest?.(".w.word") || e.target.closest?.("#pop")) { clearTimeout(popTimer); hideTimer = setTimeout(hidePop, 300); }
+  });
+  document.addEventListener("pointerdown", (e) => {
+    clearTimeout(popTimer);
+    if ($("pop")._data && !e.composedPath().includes($("pop"))) hidePop();
+  }, true);
+  shadow.addEventListener("mouseup", (e) => {
+    if (doc?.lang !== "ja" || e.button !== 0 || !e.target.closest(".ja")) return;
+    const sel = shadow.getSelection();
+    if (!sel?.rangeCount || sel.isCollapsed) return;
+    const line = sel.anchorNode.parentElement?.closest(".ja");
+    if (!line || !line.contains(sel.focusNode) || !line.contains(e.target)) return;
+    const fragment = sel.getRangeAt(0).cloneContents();
+    fragment.querySelectorAll("rt").forEach(rt => rt.remove());
+    const phrase = fragment.textContent.trim();
+    if (phrase && phrase.length <= 200) showPop(line, true, phrase);
   });
 
   // ------------------------------------------------------------------ sự kiện
   shadow.addEventListener("click", async (e) => {
     const el = e.target;
+    if (el.closest("[data-dismiss]")) { hidePop(); return; }
+    if (el.closest("[data-speak]")) {
+      if (video && !video.paused) video.pause();
+      const utterance = new SpeechSynthesisUtterance($("pop")._data.t.surface);
+      utterance.lang = "ja-JP";
+      speechSynthesis.speak(utterance);
+      return;
+    }
+    if (el.closest(".ja") && shadow.getSelection()?.isCollapsed === false) return;
     const w = el.closest(".w.word");
-    if (w) { e.stopPropagation(); if (video && !video.paused) video.pause(); showPop(w); return; }
+    if (w) { e.stopPropagation(); showPop(w, true); return; }
     if (el.closest("[data-save]")) {
-      const { c, t, v } = $("pop")._data || {};
-      if (t && !words.some((x) => x.lemma === t.lemma)) {
-        words.push({ lemma: t.lemma, reading: t.lemmaReading || t.reading, meaning: v?.meaning || "", jlpt: v?.jlpt || null,
-                     example: c.text, exampleVi: c.translation || "", page: pageKey, addedAt: new Date().toISOString() });
+      const { c, t, v, term, translit } = $("pop")._data || {};
+      if (t && !words.some((x) => x.lemma === term)) {
+        const start = Math.max(0, c.start - (S.offset || 0));
+        const url = new URL(pageKey);
+        if (IS_YT) url.searchParams.set("t", Math.floor(start) + "s");
+        words.push({ lemma: term, reading: t.lemmaReading || t.reading || translit || "", meaning: v?.meaning || "", jlpt: v?.jlpt || null,
+                     example: c.text, exampleVi: c.translation || "", page: url.href, start, addedAt: new Date().toISOString() });
         await chrome.storage.local.set({ words });
-        toast(`Đã lưu “${t.lemma}” vào sổ từ`);
+        toast(`Đã lưu “${term}” vào sổ từ`);
         hidePop();
       }
       return;
@@ -554,7 +818,8 @@
     const chip = el.closest("[data-k]");
     if (chip) {
       const k = chip.dataset.k;
-      if (k === "autoPause") S.autoPause = S.autoPause === "each" ? "off" : "each";
+      if (k === "theme") S.theme = S.theme === "light" ? "dark" : S.theme === "dark" ? "" : "light";
+      else if (k === "autoPause") S.autoPause = S.autoPause === "each" ? "off" : "each";
       else if (k === "fontUp") S.fontScale = Math.min(200, S.fontScale + 10);
       else if (k === "fontDown") S.fontScale = Math.max(60, S.fontScale - 10);
       else S[k] = !S[k];
@@ -562,7 +827,8 @@
       return;
     }
     const act = el.closest("[data-act]")?.dataset.act;
-    if (act === "subs") createFromYtSubs();
+    if (act === "local" && jaTrack()) showYoutube(jaTrack());
+    else if (act === "subs") createFromYtSubs();
     else if (act === "asr") createByAsr();
     else if (act === "retry") check();
     if (el.closest("#close")) { S.panelOn = false; saveSettings(); }
@@ -573,33 +839,94 @@
     if (e.target.id === "lang") { langChoice = e.target.value; renderBody(); }
   });
 
-  // kéo bảng transcript bằng thanh tiêu đề
+  // Keep the preferred rectangle when fullscreen or a smaller window temporarily constrains it.
   (() => {
-    let drag = null;
-    $("head").addEventListener("mousedown", (e) => {
-      if (e.target.closest("button")) return;
-      const r = $("panel").getBoundingClientRect();
-      drag = { dx: e.clientX - r.left, dy: e.clientY - r.top };
+    const panel = $("panel");
+    const clamp = (value, min, max) => Math.max(min, Math.min(value, max));
+    let preferred = null, drag = null, edited = false;
+    function fit() {
+      const width = clamp(preferred?.width ?? 416, Math.min(300, innerWidth), innerWidth);
+      const height = clamp(preferred?.height ?? Math.min(720, innerHeight * .78), Math.min(320, innerHeight), innerHeight);
+      const left = clamp(preferred?.left ?? innerWidth - width - 16, 0, innerWidth - width);
+      const top = clamp(preferred?.top ?? 72, 0, innerHeight - height);
+      Object.assign(panel.style, { left: left + "px", top: top + "px", width: width + "px", height: height + "px" });
+    }
+    chrome.storage.local.get("panelBounds", ({ panelBounds }) => {
+      if (edited) return;
+      preferred = panelBounds;
+      fit();
+    });
+    fit();
+    window.addEventListener("resize", fit);
+    document.addEventListener("fullscreenchange", fit);
+    $("resetPanel").addEventListener("click", () => {
+      edited = true;
+      preferred = null;
+      fit();
+      chrome.storage.local.remove("panelBounds");
+    });
+    panel.addEventListener("pointerdown", (e) => {
+      if (!e.isPrimary || e.button !== 0 || e.target.closest("button")) return;
+      const edge = e.target.closest("[data-edge]")?.dataset.edge;
+      if (!edge && !e.target.closest("#head")) return;
+      edited = true;
+      drag = { id: e.pointerId, x: e.clientX, y: e.clientY, rect: panel.getBoundingClientRect(), edge };
+      panel.setPointerCapture(e.pointerId);
+      panel.style.cursor = edge ? edge + "-resize" : "grabbing";
       e.preventDefault();
     });
-    window.addEventListener("mousemove", (e) => {
-      if (!drag) return;
-      const p = $("panel");
-      p.style.left = Math.max(0, Math.min(innerWidth - 120, e.clientX - drag.dx)) + "px";
-      p.style.top = Math.max(0, Math.min(innerHeight - 60, e.clientY - drag.dy)) + "px";
-      p.style.right = "auto";
+    panel.addEventListener("pointermove", (e) => {
+      if (drag?.id !== e.pointerId) return;
+      const { rect: r, edge } = drag;
+      const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+      let { left, top, right, bottom } = r;
+      if (edge) {
+        if (edge.includes("w")) left = clamp(left + dx, 0, right - 300);
+        if (edge.includes("e")) right = Math.min(innerWidth, Math.max(left + 300, right + dx));
+        if (edge.includes("n")) top = clamp(top + dy, 0, bottom - 320);
+        if (edge.includes("s")) bottom = Math.min(innerHeight, Math.max(top + 320, bottom + dy));
+      } else {
+        left += dx;
+        top += dy;
+        right += dx;
+        bottom += dy;
+      }
+      preferred = { left, top, width: right - left, height: bottom - top };
+      fit();
     });
-    window.addEventListener("mouseup", () => (drag = null));
+    panel.addEventListener("lostpointercapture", (e) => {
+      if (drag?.id !== e.pointerId) return;
+      drag = null;
+      panel.style.cursor = "";
+      const { left, top, width, height } = panel.getBoundingClientRect();
+      preferred = { left, top, width, height };
+      chrome.storage.local.set({ panelBounds: preferred });
+    });
   })();
 
-  // phím tắt: [ câu trước · ] câu sau · \ nghe lại câu (không trùng phím của YouTube)
+  // Phím tắt điều khiển câu đang học
   window.addEventListener("keydown", (e) => {
-    if (status !== "ready" || e.ctrlKey || e.metaKey || e.altKey) return;
-    const tag = (document.activeElement?.tagName || "").toLowerCase();
-    if (tag === "input" || tag === "textarea" || document.activeElement?.isContentEditable) return;
+    if (e.key === "Escape" && $("pop")._data) { hidePop(); e.stopPropagation(); return; }
+    if (status !== "ready" || e.ctrlKey || e.metaKey) return;
+    const focused = e.composedPath?.()[0] || document.activeElement;
+    if (focused?.matches?.("input,textarea,select") || focused?.isContentEditable || e.isComposing) return;
+    if (e.altKey) {
+      if (e.code === "KeyS" && !e.shiftKey && !e.repeat) {
+        e.preventDefault();
+        e.stopPropagation();
+        S.subOn = !S.subOn;
+        saveSettings();
+      }
+      return;
+    }
     if (e.key === "[") { seekTo(Math.max(0, activeIdx - 1)); e.stopPropagation(); }
     else if (e.key === "]") { seekTo(Math.min(cues.length - 1, activeIdx + 1)); e.stopPropagation(); }
-    else if (e.key === "\\") { seekTo(Math.max(0, activeIdx)); e.stopPropagation(); }
+    else if (e.key === "\\" || (!e.shiftKey && e.key?.toLowerCase() === "r")) {
+      if (e.repeat || (activeIdx < 0 && e.key !== "\\")) return;
+      e.preventDefault();
+      e.stopPropagation();
+      seekTo(Math.max(0, activeIdx));
+    }
   }, true);
 
   // ------------------------------------------------------------------ popup hỏi trạng thái

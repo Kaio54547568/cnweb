@@ -620,6 +620,8 @@
   // ------------------------------------------------------------------ sự kiện
   document.addEventListener("mouseup", (e) => {
     if (!enabled() || e.button !== 0) return;
+    // The transcript handles Japanese selections inside its own shadow tree.
+    if (e.target.id === "cnweb-transcript-host" && e.composedPath().some(el => el.matches?.(".ja[lang=ja]"))) return;
     if (host && e.composedPath().includes(host)) return;         // bấm trong khung dịch
     setTimeout(() => {                                           // chờ trình duyệt cập nhật vùng chọn
       const info = selectionInfo();

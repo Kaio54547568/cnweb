@@ -11,7 +11,7 @@
   function keyFromUrl(u) {
     try {
       const x = new URL(u, location.origin);
-      return `${x.searchParams.get("v") || ""}|${x.searchParams.get("lang") || ""}|${x.searchParams.get("kind") || ""}`;
+      return `${x.searchParams.get("v") || ""}|${x.searchParams.get("lang") || ""}|${x.searchParams.get("kind") || ""}|${x.searchParams.get("tlang") || ""}`;
     } catch { return null; }
   }
   function remember(url, body) {
@@ -65,33 +65,33 @@
     return { videoId: vd.videoId || null, title: vd.title || null, duration: Number(vd.lengthSeconds) || null, tracks: list };
   }
 
-  function findCaptured(videoId, lang, kind) {
+  function findCaptured(videoId, lang, kind, target) {
     const k = kind === "asr" ? "asr" : "";
-    return captured.get(`${videoId}|${lang}|${k}`) || [...captured.entries()].find(([key]) =>
-      key.startsWith(`${videoId}|${lang}|`))?.[1] || null;
+    return captured.get(`${videoId}|${lang}|${k}|${target}`) || null;
   }
 
   /** Dùng lại PO token từ một lần player đã tải phụ đề của video này → tự tải ngôn ngữ cần, không đụng player. */
-  async function fetchWithCapturedToken(videoId, lang, kind) {
+  async function fetchWithCapturedToken(videoId, lang, kind, target) {
     const any = [...captured.values()].find((v) => keyFromUrl(v.url)?.startsWith(videoId + "|") && v.url.includes("pot="));
     if (!any) return null;
     try {
       const u = new URL(any.url, location.origin);
       u.searchParams.set("lang", lang);
       if (kind === "asr") u.searchParams.set("kind", "asr"); else u.searchParams.delete("kind");
-      u.searchParams.delete("tlang");                 // bỏ dịch tự động
+      if (target) u.searchParams.set("tlang", target); else u.searchParams.delete("tlang");
       const t = await (await _fetch(u.toString(), { credentials: "include" })).text();
       return t && t.trim() ? { body: t, url: u.toString() } : null;
     } catch { return null; }
   }
 
   /** Lấy phụ đề `lang`: (1) đã bắt được, (2) dùng lại token, (3) tạm bật phụ đề trong player rồi trả lại đúng trạng thái cũ. */
-  async function captureViaPlayer(lang, kind, timeoutMs = 10000) {
+  async function captureViaPlayer(lang, kind, target, videoId) {
     const p = player();
     const info = tracksInfo();
-    const have = findCaptured(info.videoId, lang, kind) || await fetchWithCapturedToken(info.videoId, lang, kind);
+    if (info.videoId !== videoId) return null;
+    const have = findCaptured(info.videoId, lang, kind, target) || await fetchWithCapturedToken(info.videoId, lang, kind, target);
     if (have) return have;
-    if (!p || typeof p.setOption !== "function") return null;
+    if (tracksInfo().videoId !== videoId || !p || typeof p.setOption !== "function") return null;
     let prev = null;
     try { prev = p.getOption && p.getOption("captions", "track"); } catch {}
     const wasOn = !!(prev && prev.languageCode);
@@ -99,15 +99,18 @@
       if (typeof p.loadModule === "function") p.loadModule("captions");
       const track = { languageCode: lang };
       if (kind === "asr") track.kind = "asr";
+      if (target) track.translationLanguage = { languageCode: target };
       p.setOption("captions", "track", track);
     } catch {}
     const t0 = Date.now();
     let got = null;
-    while (Date.now() - t0 < timeoutMs) {
-      got = findCaptured(info.videoId, lang, kind);
+    while (Date.now() - t0 < (target ? 4000 : 10000)) {
+      if (tracksInfo().videoId !== videoId) return null;
+      got = findCaptured(info.videoId, lang, kind, target);
       if (got) break;
       await new Promise((r) => setTimeout(r, 250));
     }
+    if (tracksInfo().videoId !== videoId) return null;
     // trả phụ đề của người dùng về đúng như trước; KHÔNG unloadModule (làm nút CC hết hiện chữ tới khi tải lại trang)
     try { p.setOption("captions", "track", wasOn ? prev : {}); } catch {}
     return got;
@@ -120,7 +123,7 @@
       window.postMessage({ __cnweb: "tracks", reqId: d.reqId, ...tracksInfo() }, "*");
     } else if (d.__cnweb === "capture-subs") {
       let res = null;
-      try { res = await captureViaPlayer(d.lang, d.kind); } catch {}
+      try { res = await captureViaPlayer(d.lang, d.kind, d.target === "vi" ? "vi" : "", d.videoId); } catch {}
       window.postMessage({ __cnweb: "subs", reqId: d.reqId, body: res ? res.body : null, url: res ? res.url : null }, "*");
     }
   });

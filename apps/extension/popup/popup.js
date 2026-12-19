@@ -1,5 +1,5 @@
 const DEFAULTS = { server: "http://localhost:8000", subOn: true, jaOn: true, viOn: true, furigana: true, romaji: false,
-                   fontScale: 100, panelOn: true, hoverLookup: true, autoPause: "off", subBottom: 14, offset: 0,
+                   fontScale: 100, panelOn: true, hoverLookup: true, autoPause: "off", pauseLeadMs: 150, subBottom: 14, offset: 0,
                    selTranslate: true, selMode: "instant", selEngine: "auto", selTarget: "vi", selDisabledSites: [],
                    selFurigana: true, selCjkLang: "ja", pageHoverTranslate: "off", pdfViewer: true };
 const $ = (s) => document.querySelector(s);
@@ -21,7 +21,11 @@ async function load() {
   tabStatus();
   words();
 }
-function outputs() { $("#fontOut").textContent = S.fontScale + "%"; $("#botOut").textContent = S.subBottom + "%"; }
+function outputs() {
+  $("#fontOut").textContent = S.fontScale + "%";
+  $("#botOut").textContent = S.subBottom + "%";
+  $("#leadOut").textContent = S.pauseLeadMs + " ms";
+}
 const save = () => chrome.storage.sync.set({ settings: S });
 
 document.querySelectorAll("[data-k]").forEach((el) => el.addEventListener("input", () => {
@@ -63,7 +67,7 @@ async function health() {
   const r = await chrome.runtime.sendMessage({ type: "api", path: "/api/health" })
     .catch((e) => ({ ok: false, error: e.message }));
   if (req !== healthRequest) return;
-  if (!r?.ok || !r.data) { el.innerHTML = `<span class="bad">✗ ${escapeHtml(r?.error || "Không kết nối được")}</span>`; return; }
+  if (!r?.ok || !r.data) { el.innerHTML = `<span class="bad">✗ ${escapeHtml(r?.error || "Không kết nối được")}</span> Vẫn xem được phụ đề có sẵn trên YouTube.`; return; }
   const h = r.data;
   el.innerHTML = `<span class="ok">✓ Đã kết nối</span> · ASR: ${h.asr ? escapeHtml(h.asrEngine) : "chưa có"} · người nói: ${escapeHtml(h.diarization)} · hàng đợi: ${escapeHtml(h.queue)}`;
   if (!h.ffmpeg) el.innerHTML += `<div class="bad">⚠ Máy chạy server chưa cài ffmpeg: nút “Nhận dạng giọng nói” sẽ không chạy. Windows: <code>winget install Gyan.FFmpeg</code> · macOS: <code>brew install ffmpeg</code> · Ubuntu: <code>sudo apt install ffmpeg</code>, rồi mở terminal mới và chạy lại server.</div>`;
@@ -103,8 +107,13 @@ async function tabStatus() {
 async function words() {
   const { words: list = [] } = await chrome.storage.local.get("words");
   $("#wordCount").textContent = `(${list.length})`;
+  const replayLink = (word) => {
+    if (!Number.isFinite(word.start) || !/^https:\/\/www\.youtube\.com\/watch\?/.test(word.page)) return "";
+    const time = Math.floor(word.start);
+    return ` <a href="${escapeHtml(word.page)}" target="_blank" rel="noopener noreferrer">▶ ${Math.floor(time / 60)}:${String(time % 60).padStart(2, "0")}</a>`;
+  };
   $("#words").innerHTML = list.slice().reverse().slice(0, 30).map((w) =>
-    `<li><b>${escapeHtml(w.lemma)}</b><span class="rd">${escapeHtml(w.reading)}</span> – ${escapeHtml(w.meaning || "")}</li>`).join("") ||
+    `<li><b>${escapeHtml(w.lemma)}</b><span class="rd">${escapeHtml(w.reading)}</span> – ${escapeHtml(w.meaning || "")}${replayLink(w)}</li>`).join("") ||
     '<li class="muted">Chưa có từ nào. Rê chuột vào một từ trong phụ đề và bấm "Lưu vào sổ từ".</li>';
   $("#exportBtn").disabled = !list.length;
   $("#clearBtn").disabled = !list.length;
