@@ -23,7 +23,7 @@
     <label class="row"><span>Chữ Hán không có kana là</span><select data-k="selCjkLang"><option value="ja">Tiếng Nhật</option><option value="zh">Tiếng Trung</option></select></label>
     <div class="actions"><button id="siteBtn" class="btn">Tắt trên trang này</button><button id="openTr" class="btn">Mở khung dịch</button></div>
     <div id="translatorStatus" class="bad small" role="status"></div>
-    <p class="muted small" style="margin:6px 0 0">Tự động: bộ dịch của Chrome (chạy trên máy) → Google Dịch → Claude. PDF trên web tự mở bằng trình đọc Puku để bôi đen là dịch; tắt mục trên thì dùng chuột phải → “Dịch … sang tiếng Việt”.</p>
+    <p class="muted small" style="margin:6px 0 0">Tự động: bộ dịch của Chrome (chạy trên máy) → Google Dịch → Claude. Claude chỉ có ở chế độ máy Transcript riêng. PDF trên web tự mở bằng trình đọc Puku để bôi đen là dịch; tắt mục trên thì dùng chuột phải → “Dịch … sang tiếng Việt”.</p>
   </section>
 
   <section class="card">
@@ -58,13 +58,17 @@
   </section>
 
   <section class="card">
-    <h2>Server</h2>
-    <div class="row"><input id="server" type="url" placeholder="http://localhost:8000"><button id="saveServer" class="btn">Lưu</button></div>
+    <h2>Kết nối máy chủ</h2>
+    <label class="row"><span>Nguồn phụ đề</span><select id="serverMode"><option value="kotoba">Website Kotoba</option><option value="direct">Máy Transcript riêng</option></select></label>
+    <label class="row"><span>Tự tìm phụ đề khi mở YouTube (gửi ID video tới Kotoba)</span><input type="checkbox" data-k="autoKotobaLookup"></label>
+    <p id="serverHelp" class="small muted"></p>
+    <div class="row"><input id="server" type="url" aria-label="Địa chỉ máy chủ"><button id="saveServer" class="btn">Lưu</button></div>
     <div id="health" class="muted small"></div>
     <a id="openWeb" href="#" target="_blank" class="small">Mở web app ↗</a>
   </section>
 
   <p class="muted small">Phím tắt trên trang: <kbd>[</kbd> câu trước · <kbd>]</kbd> câu sau · <kbd>\</kbd> nghe lại câu.</p>
+  <script src="../shared/server.js"></script>
   <script src="popup.js"></script>
 </body>
 </html>
