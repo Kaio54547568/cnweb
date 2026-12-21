@@ -87,9 +87,6 @@
   .iconbtn { border: 0; background: transparent; width: 30px; height: 30px; border-radius: 8px; color: var(--muted); font-size: 18px; padding: 0; }
   .iconbtn:hover, .zoom button:hover { background: var(--bg2); color: var(--fg); }
   .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
-  .tabs { display: flex; background: var(--bg2); padding: 3px; border-radius: 11px; margin: 0 12px; }
-  .tab { flex: 1; border: 0; background: transparent; padding: 6px 4px; border-radius: 8px; color: var(--muted); font-size: 13px; font-weight: 600; }
-  .tab.on { color: var(--fg); background: var(--bg); box-shadow: 0 1px 4px #0002; }
   .toggles { display: flex; gap: 6px; padding: 10px 12px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
   .chip { border: 1px solid var(--border); background: transparent; border-radius: 8px; padding: 5px 9px; font-size: 12px; font-weight: 600; color: var(--muted); }
   .chip[aria-pressed=true] { background: var(--active); color: var(--accent); border-color: transparent; }
@@ -138,15 +135,7 @@
   .muted { color: var(--muted); }
   .bar { height: 6px; border-radius: 6px; background: var(--bg2); overflow: hidden; margin: 10px 0 6px; }
   .bar > div { height: 100%; background: var(--accent); transition: width .4s; }
-  .now { background: var(--bg2); border-radius: 12px; padding: 10px; margin-bottom: 10px; }
-  .now .meta { font-size: 11px; color: var(--muted); font-weight: 700; }
-  .now .ja { font-size: 16px; line-height: 2; }
-  .sec { font-size: 12px; font-weight: 800; color: var(--muted); margin: 12px 4px 6px; text-transform: uppercase; letter-spacing: .04em; }
-  .item { border: 1px solid var(--border); border-radius: 10px; padding: 8px 10px; margin-bottom: 6px; }
-  .item .big { font-size: 17px; font-weight: 700; }
-  .item .rd { color: var(--accent); margin-left: 6px; }
   .jlpt { font-size: 10px; font-weight: 800; color: #fff; background: #6c8ebf; border-radius: 5px; padding: 1px 5px; margin-left: 6px; }
-  .src { font-size: 10.5px; color: var(--muted); margin: 8px 4px; }
   select, input[type=number] { font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--border); border-radius: 8px; padding: 4px 6px; }
   /* popup tra từ */
   .pop { position: fixed; z-index: 6; pointer-events: auto; width: min(320px, calc(100vw - 16px)); overflow-wrap: anywhere; max-height: calc(100vh - 16px); overflow: auto; background: var(--bg); color: var(--fg); border: 1px solid var(--border);
