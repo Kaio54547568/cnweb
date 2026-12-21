@@ -7,8 +7,8 @@ const path = require("node:path");
 const flush = () => new Promise((resolve) => setImmediate(resolve));
 const vtt = "WEBVTT\n\n00:00.000 --> 00:02.000\nXin chào\n";
 
-function player(translate, online = false) {
-  let keydown, settingsChanged;
+function player(translate, online = false, settings = { serverMode: "direct" }) {
+  let keydown, settingsChanged, shadow;
   const alarms = [];
   const nodes = {}, listeners = new Set(), intervals = {}, calls = [];
   const element = () => ({
@@ -20,7 +20,7 @@ function player(translate, online = false) {
       return { left, top, width, height, right: left + width, bottom: top + height };
     },
     querySelector(selector) { if (selector === ".root") return this; },
-    attachShadow() { return this; },
+    attachShadow() { shadow = this; return this; },
     getElementById(id) { return nodes[id] ||= element(); },
     get value() { return this.innerHTML; },
   });
@@ -32,7 +32,7 @@ function player(translate, online = false) {
     async play() { this.paused = false; events.play(); },
     seek(time) { this.currentTime = time; events.seeking(); },
   };
-  const location = new URL("https://www.youtube.com/watch?v=first");
+  const location = new URL("https://www.youtube.com/watch?v=abcdefghijk");
   const window = {
     addEventListener(type, fn) { if (type === "message") listeners.add(fn); if (type === "keydown") keydown = fn; },
     removeEventListener(type, fn) { listeners.delete(fn); },
@@ -53,7 +53,7 @@ function player(translate, online = false) {
     document: { createElement: element, documentElement: { appendChild() {} },
       querySelector: () => video, addEventListener() {} },
     chrome: {
-      storage: { sync: { get() {}, set({ settings }) { settingsChanged({ settings: { newValue: settings } }); } },
+      storage: { sync: { get(key, cb) { queueMicrotask(() => cb({ settings })); }, set({ settings }) { settingsChanged({ settings: { newValue: settings } }); } },
         local: { get() {}, set() {}, remove() {} }, onChanged: { addListener(fn) { settingsChanged = fn; } } },
       runtime: { getURL: path => "chrome-extension://test/" + path, onMessage: { addListener() {} }, sendMessage({ path }, reply) {
         calls.push(path);
@@ -68,13 +68,28 @@ function player(translate, online = false) {
       : JSON.stringify({ events: [{ tStartMs: 0, dDurationMs: 2000, segs: [{ utf8: "こんにちは" }] },
         { tStartMs: 2000, dDurationMs: 2000, segs: [{ utf8: "次" }] }] }) }),
   });
+  vm.runInContext(fs.readFileSync(path.join(__dirname, "../shared/server.js"), "utf8"), context);
   for (const name of ["render", "content"]) {
     vm.runInContext(fs.readFileSync(path.join(__dirname, "../content", name + ".js"), "utf8"), context);
   }
   return { nodes, calls, location, keydown, video, alarms,
-    configure(settings) { settingsChanged({ settings: { newValue: settings } }); },
+    click(act) {
+      return shadow.handlers.click({ target: { closest: selector => selector === "[data-act]" ? { dataset: { act } } : null } });
+    },
+    configure(settings) { settingsChanged({ settings: { newValue: { serverMode: "direct", ...settings } } }); },
     tick: intervals[80], scan: intervals[1000] };
 }
+
+test("default Kotoba mode can play YouTube captions without sending the video ID to Kotoba", async () => {
+  const p = player(() => vtt, false, {});
+  await flush();
+  assert.match(p.nodes.body.innerHTML, /Tìm trên Kotoba/);
+  assert.match(p.nodes.body.innerHTML, /data-act="youtube"/);
+  await p.click("youtube");
+  await flush();
+  assert.match(p.nodes.body.innerHTML, /こんにちは.*Xin chào/s);
+  assert.deepEqual(p.calls, []);
+});
 
 test("offline server: display synchronized original and YouTube translation without submitting jobs", async () => {
   const p = player(() => vtt);

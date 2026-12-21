@@ -5,7 +5,6 @@ import { GlassToaster, toast } from "@/components/liquid-glass/glass-toast";
 import type { Episode, TranscriptItem, WordEntry } from "./data/mockData";
 import { ScreenViewport } from "./components/MVPScreens";
 import { PukuLoading } from "./components/puku-loading";
-import { ClickRipple } from "./components/click-ripple";
 import { PukuChat, type PukuTarget } from "./components/puku-chat";
 import { PUKU_TOUR_STORAGE_KEY, PukuOnboardingTour } from "./components/puku-onboarding-tour";
 import type { AppState, ScreenId, WatchTarget } from "./components/appState";
@@ -71,7 +70,6 @@ export default function App({ wireframes }: { wireframes: boolean }) {
   return (
     <>
       {starting && <PukuLoading fullScreen />}
-      {!wireframes && <ClickRipple />}
       <div className="contents" inert={starting}>
         <AccountApp key={auth.data?.accountId ?? "guest"} wireframes={wireframes}
           auth={auth} episodeId={episodeId} onEpisodeChange={setEpisodeId} />

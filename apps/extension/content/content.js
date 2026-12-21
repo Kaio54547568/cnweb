@@ -6,7 +6,7 @@
   const { esc, fmtTime, cueHTML, CSS } = window.CNWEB;
   const IS_YT = /(^|\.)youtube\.com$/.test(location.hostname);
 
-  const DEFAULTS = { server: "http://localhost:8000", subOn: true, jaOn: true, viOn: true, furigana: true, romaji: false,
+  const DEFAULTS = { autoKotobaLookup: false, subOn: true, jaOn: true, viOn: true, furigana: true, romaji: false,
                      fontScale: 100, panelOn: true, hoverLookup: true, autoPause: "off", pauseLeadMs: 150, subBottom: 14, offset: 0 };
   let S = { ...DEFAULTS };
 
@@ -17,6 +17,7 @@
   let status = "no-video";   // no-video | checking | missing | creating | ready | error
   let statusMsg = "", job = null, ytInfo = null;
   let activeIdx = -1, showIdx = -1, pausedFor = null, hint = "";
+  let generation = 0, settingsReady = false;
   let lastPlaybackTime = null;
   let tab = "dialog", resumeFollowTimer;
   let words = [];
@@ -71,13 +72,15 @@
   }
 
   // ------------------------------------------------------------------ cài đặt
-  chrome.storage.sync.get("settings", ({ settings }) => { S = { ...DEFAULTS, ...(settings || {}) }; applySettings(); });
+  chrome.storage.sync.get("settings", ({ settings }) => { S = { ...DEFAULTS, ...(settings || {}) }; settingsReady = true; applySettings(); scan(); });
   chrome.storage.local.get("words", ({ words: w }) => { words = w || []; });
   chrome.storage.onChanged.addListener((ch) => {
     if (ch.settings) {
-      const next = { ...DEFAULTS, ...(ch.settings.newValue || {}) };
-      if (next.autoPause !== S.autoPause || next.offset !== S.offset) onSeek();
-      S = next;
+      const prev = S; S = { ...DEFAULTS, ...(ch.settings.newValue || {}) }; settingsReady = true;
+      if (prev.autoPause !== S.autoPause || prev.offset !== S.offset) onSeek();
+      if (["serverMode", "server", "kotobaOrigin", "autoKotobaLookup"].some(k => prev[k] !== S[k])) {
+        pageKey = null; reset(); scan();
+      }
       applySettings();
     }
     if (ch.words) words = ch.words.newValue || [];
@@ -137,13 +140,19 @@
 
   let checkTimer = null;
   function scan() {
+    if (!settingsReady) return;
     const v = findVideo();
     const key = v ? computeKey(v) : null;
     if (v !== video) attachVideo(v);
     if (key !== pageKey) {
       pageKey = key;
       reset();
-      if (key) { clearTimeout(checkTimer); checkTimer = setTimeout(check, 400); }
+      clearTimeout(checkTimer);
+      if (key) {
+        if (KOTOBA_CONNECTION.mode(S) === "kotoba" && !KOTOBA_CONNECTION.youtubeId(key)) setStatus("missing");
+        else if (KOTOBA_CONNECTION.mode(S) === "kotoba" && !S.autoKotobaLookup) setStatus("opt-in");
+        else checkTimer = setTimeout(check, 400);
+      }
     }
     layout();
   }
@@ -163,6 +172,7 @@
   }
 
   function reset() {
+    generation++;
     hidePop();
     doc = null; cues = []; speakerMap = {}; job = null; ytInfo = null; langChoice = "auto";
     activeIdx = showIdx = -1; onSeek();
@@ -191,45 +201,53 @@
     const key = pageKey;
     if (!key) return;
     if (doc?.local) reset();
+    const run = generation;
     setStatus("checking");
     const request = api(`/api/resolve?url=${encodeURIComponent(key)}`);
-    const r = IS_YT ? await Promise.race([request, new Promise((done) => setTimeout(() => done({ ok: false }), 1500))]) : await request;
-    if (key !== pageKey) return;
+    const r = IS_YT && KOTOBA_CONNECTION.mode(S) === "direct" ? await Promise.race([request, new Promise((done) => setTimeout(() => done({ ok: false }), 1500))]) : await request;
+    if (key !== pageKey || run !== generation) return;
     if (!r.ok || !r.data) {
       if (IS_YT) return fetchYtTracks(true);
       return setStatus("error", r.error);
     }
+    if (KOTOBA_CONNECTION.mode(S) === "kotoba") {
+      if (r.data.exists && r.data.document) return useDoc(r.data.document);
+      return setStatus("missing");
+    }
     if (r.data.exists) return loadDoc(r.data.videoId);
     const { jobs: saved = {} } = await chrome.storage.local.get("jobs");
-    if (key !== pageKey) return;
+    if (key !== pageKey || run !== generation) return;
     if (saved[key]) { job = { id: saved[key] }; return poll(); }
     setStatus("missing");
     if (IS_YT) fetchYtTracks();
   }
 
   async function loadDoc(videoId) {
-    const key = pageKey;
+    const run = generation;
     const r = await api(`/api/videos/${encodeURIComponent(videoId)}`);
-    if (key !== pageKey) return;
+    if (run !== generation) return;
     if (!r.ok || !r.data) return IS_YT ? fetchYtTracks(true) : setStatus("error", r.error);
-    doc = r.data;
+    useDoc(r.data);
+  }
+  function useDoc(data) {
+    doc = data;
     cues = doc.cues || [];
     speakerMap = Object.fromEntries((doc.speakers || []).map((s) => [s.name, s]));
     setStatus("ready");
   }
 
   function fetchYtTracks(auto = false, attempt = 0) {
-    const key = pageKey;
+    const key = pageKey, run = generation;
     if (auto) setStatus("checking", "Đang tìm phụ đề YouTube…");
     const reqId = Math.random().toString(36).slice(2);
     const onMsg = (ev) => {
       if (ev.source !== window || ev.data?.__cnweb !== "tracks" || ev.data.reqId !== reqId) return;
       window.removeEventListener("message", onMsg);
       clearTimeout(timer);
-      if (key !== pageKey) return;
+      if (key !== pageKey || run !== generation) return;
       if (ev.data.videoId !== ytId() || !ev.data.tracks?.length) {
         if (attempt < 5) {
-          setTimeout(() => { if (key === pageKey) fetchYtTracks(auto, attempt + 1); }, 500);
+          setTimeout(() => { if (key === pageKey && run === generation) fetchYtTracks(auto, attempt + 1); }, 500);
           return;
         }
         return setStatus("missing", "Chưa tìm thấy phụ đề YouTube. Thử bật CC rồi kiểm tra lại.");
@@ -242,7 +260,7 @@
     window.postMessage({ __cnweb: "get-tracks", reqId }, "*");
     const timer = setTimeout(() => {
       window.removeEventListener("message", onMsg);
-      if (key === pageKey) setStatus("missing", "Không đọc được phụ đề. Hãy tải lại trang YouTube.");
+      if (key === pageKey && run === generation) setStatus("missing", "Không đọc được phụ đề. Hãy tải lại trang YouTube.");
     }, 5000);
   }
 
@@ -431,10 +449,10 @@
   }
 
   async function poll() {
-    const key = pageKey;
-    while (job && key === pageKey) {
+    const key = pageKey, run = generation;
+    while (job && key === pageKey && run === generation) {
       const r = await api(`/api/jobs/${job.id}`);
-      if (key !== pageKey) return;
+      if (key !== pageKey || run !== generation) return;
       if (!r.ok) { await forgetJob(key); return setStatus("missing", r.error); }
       job = r.data;
       const j = job;              // forgetJob() đặt job = null
@@ -460,6 +478,13 @@
     const body = $("body");
     if (status === "ready") { renderList(); return; }
     if (status === "no-video") { body.innerHTML = `<div class="empty">Không thấy video trên trang này.</div>`; return; }
+    const youtubeButton = IS_YT ? '<button class="btn" data-act="youtube">Xem phụ đề YouTube</button>' : "";
+    if (status === "opt-in") {
+      body.innerHTML = `<div class="empty"><b>Phụ đề từ Kotoba</b><p>Bấm để gửi mã video YouTube này và tìm hội thoại công khai đã duyệt.</p><button class="btn primary" data-act="retry">Tìm trên Kotoba</button>${youtubeButton}</div>`; return;
+    }
+    if (status === "missing" && KOTOBA_CONNECTION.mode(S) === "kotoba") {
+      body.innerHTML = `<div class="empty"><b>${esc(statusMsg || "Chưa có phụ đề Kotoba công khai cho video này.")}</b><p>Kho Kotoba chỉ tra video YouTube. Nếu cần tự tạo transcript, chọn máy Transcript riêng trong popup. Google Dịch vẫn hoạt động độc lập.</p>${youtubeButton}</div>`; return;
+    }
     if (status === "checking") { body.innerHTML = `<div class="empty">${esc(statusMsg || "Đang kiểm tra transcript…")}</div>`; return; }
     if (status === "error") {
       body.innerHTML = `<div class="empty"><b>Không kết nối được server</b><div class="err">${esc(statusMsg)}</div>
@@ -829,7 +854,8 @@
       return;
     }
     const act = el.closest("[data-act]")?.dataset.act;
-    if (act === "local" && jaTrack()) showYoutube(jaTrack());
+    if (act === "youtube") fetchYtTracks(true);
+    else if (act === "local" && jaTrack()) showYoutube(jaTrack());
     else if (act === "subs") createFromYtSubs();
     else if (act === "asr") createByAsr();
     else if (act === "retry") check();

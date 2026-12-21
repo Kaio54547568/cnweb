@@ -1,0 +1,10 @@
+# Isolated extension smoke tests
+
+Use only a **fresh local** PostgreSQL database, Redis and synthetic fixtures. Nothing requires a Google, Anthropic, Gemini or YouTube account. A public site is not a test target.
+
+1. Start PostgreSQL and Redis on loopback. Point both apps at a disposable PostgreSQL DB named `kotoba_extension_qa`. In the project root: `pnpm install --frozen-lockfile`, `pnpm --filter @cnweb/api build`, `pnpm --filter @cnweb/api db:migrate:deploy`, then `node scripts/extension-qa/seed.cjs`. The seeder refuses other hosts, DB names or populated fixtures.
+2. Run Nest and Next as documented in the main README with matching random `BACKEND_ASSERTION_KEY`, local `BACKEND_URL`, local `AUTH_URL`, `AUTH_SECRET`, `AUTH_TRUST_HOST=true`. Set `KOTOBA_QA_ORIGIN` to the local Next origin (default `http://127.0.0.1:3355`).
+3. Install Playwright for Python and set `CHROMIUM_BIN` to a compatible full Chromium/Chrome for Testing executable. Run `python scripts/extension-qa/chromium.py output-directory`. It creates a temporary native profile and loads this unpacked MV3 extension. The test watch page is synthetic; it does not log in to or fetch YouTube, Google, or any external service.
+4. If the environment blocks native extension profiles, use `python scripts/extension-qa/renderer.py output-directory` with Chromium/headless shell. It loads actual popup and content code and real network adapters against the real local BFF/Nest/DB and mocks only Chrome APIs. **A renderer pass is not proof of native extension installation or live YouTube behavior.** The scripts write only optional synthetic screenshots in the supplied directory.
+
+**18 December 2026:** PostgreSQL query through Next+Nest returned the seeded 5.2–6.1s cue only for the public approved video; the MEMBER, unapproved and unknown fixtures had no transcript. A real Chromium renderer passed popup health, explicit lookup, JP/VI dialogue/furigana, select-word/dictionary and missing-video checks. The environment blocked the full browser profile's required local socket; neither an unpacked native session nor the live YouTube site was verified here.
