@@ -38,7 +38,9 @@
           <div id="subText"></div>
         </div>
       </div>
-      <button class="fab hidden" id="fab" title="Bảng transcript (Study with Puku)">字</button>
+      <button class="fab hidden" id="fab" title="Ẩn/hiện bảng hội thoại" aria-label="Ẩn/hiện bảng hội thoại">
+        <img src="${chrome.runtime.getURL("icons/puku.svg")}" width="34" height="34" alt="" draggable="false">
+      </button>
       <div class="panel hidden" id="panel">
         <div class="head" id="head"><span class="dot" id="dot"></span>
           <span class="title" id="title">Transcript<span class="sub2" id="sub2"></span></span>
@@ -589,7 +591,7 @@
     sub.style.bottom = Math.max(0, window.innerHeight - r.bottom + r.height * (S.subBottom / 100)) + "px";
     const fab = $("fab");
     fab.classList.toggle("off", !S.panelOn);
-    fab.style.left = Math.max(4, r.right - 46) + "px";
+    fab.style.left = Math.max(4, r.right - 12) + "px";
     fab.style.top = Math.max(4, r.top + 10) + "px";
     fab.classList.toggle("hidden", r.width < 120);
     $("panel").classList.toggle("hidden", !S.panelOn);

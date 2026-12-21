@@ -96,7 +96,7 @@ async function tabStatus() {
   const msg = {
     "no-video": "Không thấy video trên trang.",
     checking: "Đang kiểm tra transcript…",
-    missing: "Video chưa có transcript. Bấm nút 字 trên video để tạo.",
+    missing: "Video chưa có transcript. Bấm hình Puku nháy mắt trên video để tạo.",
     creating: `Đang tạo transcript… ${st.progress != null ? Math.round(st.progress) + "%" : ""}`,
     ready: `✓ ${st.title || "Transcript"} · ${st.cueCount} câu`,
     error: "Không kết nối được server.",

@@ -90,7 +90,7 @@ Dùng **Tắt trên trang này** trong popup để tắt cả hai cách dịch t
 **YouTube.** Extension tự chạy trên mọi trang video YouTube.
 - Khi server tắt, Puku tự đọc phụ đề có sẵn (kể cả phụ đề tự động). Nếu có bản tiếng Việt hoặc YouTube hỗ trợ dịch tự động, Puku ghép bản dịch theo thời gian. Nếu không, bạn vẫn xem được bản gốc và tua theo câu. Thử bật CC vài giây rồi bấm **Kiểm tra lại** nếu chưa thấy phụ đề.
 - Khi server chạy và video đã có transcript: phụ đề hiện trên video và bảng **Hội thoại / Phân tích** hiện cạnh video.
-- Khi server chạy và video chưa có transcript, bấm nút **字** ở góc video, chọn **Xem ngay không cần server** hoặc một trong hai cách sau:
+- Khi server chạy và video chưa có transcript, bấm nút hình Puku nháy mắt ở góc video, chọn **Xem ngay không cần server** hoặc một trong hai cách sau:
   - **Phân tích trên server**: dùng phụ đề tiếng Nhật hoặc tiếng Anh có sẵn của video, nhanh và chính xác nhất. Server không cần tải video.
   - **Nhận dạng giọng nói trên server**: dùng khi video không có phụ đề. Server phải tải được audio từ YouTube.
 - Tạo một lần, lần sau mở lại video là có ngay. Có thể tiếp tục xem trong lúc server xử lý.
@@ -101,14 +101,14 @@ Dùng **Tắt trên trang này** trong popup để tắt cả hai cách dịch t
 - Video có DRM (Netflix…) không lấy được audio.
 
 **Trên phụ đề và bảng:**
-- Rê chuột lên khung phụ đề và bấm **×** để ẩn. Bấm **Phụ đề** trong bảng **字** hoặc dùng **Alt+S** (Mac **Option+S**) để bật/tắt. Ẩn phụ đề vẫn giữ bảng hội thoại và cài đặt **Dừng mỗi câu**. Tắt riêng nút này nếu muốn phát liên tục.
+- Rê chuột lên khung phụ đề và bấm **×** để ẩn. Bấm **Phụ đề** trong bảng mở bằng nút hình Puku nháy mắt hoặc dùng **Alt+S** (Mac **Option+S**) để bật/tắt. Ẩn phụ đề vẫn giữ bảng hội thoại và cài đặt **Dừng mỗi câu**. Tắt riêng nút này nếu muốn phát liên tục.
 - **Rê chuột** để xem thông tin có sẵn và nghĩa gợi ý nếu Chrome đã có gói dịch Nhật–Việt. **Bấm vào từ tiếng Nhật** hoặc **bôi đen một cụm trong cùng câu** (tối đa 200 ký tự) để dừng video và tra nghĩa. Bấm 🔊 để nghe, Esc để đóng. Với phụ đề YouTube trực tiếp, Chrome tách từ trên máy, đôi khi chưa đúng dạng từ điển. Có thể bôi đen lại cụm muốn tra.
 - Khi chưa có nghĩa, Puku dùng bộ dịch đã chọn trong mục **Dịch khi bôi đen**. Chế độ tự động thử Chrome trước, sau đó gửi từ được chọn tới Google Dịch nếu cần. Chỉ dùng Claude nếu chọn riêng chế độ server. Âm Hán Việt lấy từ KANJIDIC2 trong extension.
 - **Tra Mazii ↗** mở từ trong tab mới, dùng phiên đăng nhập Mazii của Chrome. **Lưu vào sổ từ** lưu riêng trong Puku kèm câu ví dụ và mốc phát. Trong popup, bấm mốc thời gian để mở lại đoạn YouTube. Puku không đọc thông tin đăng nhập hay đồng bộ sổ từ Mazii.
 - Bấm **▶** ở một câu để tua tới câu đó.
 - Tab **Phân tích**: từ vựng, kanji (âm Hán Việt) và ngữ pháp của câu đang phát.
 - Các nút trên bảng: bật/tắt Phụ đề, Nhật, Việt, Furigana, Romaji; **Dừng mỗi câu**; **A− / A+** đổi cỡ chữ.
-- Kéo thanh tiêu đề để di chuyển bảng, kéo cạnh hoặc góc để thay đổi kích thước. Bảng nhớ vị trí và kích thước trên máy. Bấm **↺** để đặt lại hoặc **字** để ẩn/hiện bảng.
+- Kéo thanh tiêu đề để di chuyển bảng, kéo cạnh hoặc góc để thay đổi kích thước. Bảng nhớ vị trí và kích thước trên máy. Bấm **↺** để đặt lại hoặc bấm hình Puku nháy mắt để ẩn/hiện bảng.
 - Nút cạnh **↺** chuyển giao diện theo hệ thống, sáng hoặc tối. **A− / A+** chỉnh cỡ chữ trong hội thoại và trên video.
 - Trong popup, **Dừng trước câu sau** mặc định là 150 ms. Tăng nếu nghe lọt đầu câu tiếp theo, giảm nếu bị cắt cuối câu. Puku giữ nguyên mốc cuối khi có đủ khoảng nghỉ và giới hạn phần dừng sớm ở ¼ thời lượng câu.
 - Nhấn **R** hoặc `\` để nghe lại câu hiện tại. Khi bật **Dừng mỗi câu**, video sẽ dừng lại ở cuối chính câu đó. Nhấn **Space** để phát tiếp, `[` về câu trước, `]` sang câu sau.

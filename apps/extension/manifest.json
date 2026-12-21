@@ -38,7 +38,7 @@
   ],
   "web_accessible_resources": [
     {
-      "resources": ["pdf/viewer.html"],
+      "resources": ["pdf/viewer.html", "icons/puku.svg"],
       "matches": ["http://*/*", "https://*/*"]
     }
   ],

@@ -55,7 +55,7 @@ function player(translate, online = false) {
     chrome: {
       storage: { sync: { get() {}, set({ settings }) { settingsChanged({ settings: { newValue: settings } }); } },
         local: { get() {}, set() {}, remove() {} }, onChanged: { addListener(fn) { settingsChanged = fn; } } },
-      runtime: { onMessage: { addListener() {} }, sendMessage({ path }, reply) {
+      runtime: { getURL: path => "chrome-extension://test/" + path, onMessage: { addListener() {} }, sendMessage({ path }, reply) {
         calls.push(path);
         if (!online) return reply({ ok: false });
         reply({ ok: true, data: path.startsWith("/api/resolve") ? { exists: true, videoId: "saved" }

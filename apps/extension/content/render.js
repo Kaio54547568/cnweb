@@ -60,9 +60,12 @@
   .w.word:hover, .w.word.hl { background: rgba(229,57,69,.35); }
   .spk { font-size: .62em; font-weight: 700; margin-right: 4px; vertical-align: middle; }
   /* nút nổi */
-  .fab { position: fixed; z-index: 3; pointer-events: auto; width: 34px; height: 34px; border-radius: 10px; border: 0;
-         background: var(--accent); color: #fff; font-weight: 800; font-size: 16px; box-shadow: 0 3px 10px rgba(0,0,0,.35); }
-  .fab.off { background: rgba(0,0,0,.55); }
+  .fab { position: fixed; z-index: 3; pointer-events: auto; transform: translateX(-100%); padding: 0;
+         width: 34px; height: 34px; border-radius: 50%; border: 0; background: transparent;
+         box-shadow: 0 2px 8px #0005, 0 0 0 2px var(--accent); }
+  .fab img { display: block; pointer-events: none; }
+  .fab.off { box-shadow: 0 2px 8px #0005; }
+  .fab:hover, .fab:focus-visible { outline: 2px solid white; outline-offset: 2px; }
   /* bảng transcript */
   .panel, .pop {
     --bg: light-dark(#ffffff,#171a23); --bg2: light-dark(#f2f4f8,#242936);
