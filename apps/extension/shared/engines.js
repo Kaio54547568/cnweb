@@ -145,6 +145,25 @@
     return { kanji: k?.ok ? k.data : [], analysis: a?.ok ? a.data : null, serverError: a && !a.ok ? a.error : null };
   }
 
+  // Japanese transcript words are often all kanji. Pin the source instead of guessing Chinese.
+  async function transcriptGloss(text, engine = "auto") {
+    if (engine === "preview") {
+      // Hovering never starts a download or sends text to a provider.
+      if (typeof Translator === "undefined" ||
+          await Translator.availability({ sourceLanguage: "ja", targetLanguage: "vi" }) !== "available") return null;
+      return chromeTranslate(text, "ja", "vi", undefined, false);
+    }
+    if (engine === "google" || engine === "server") {
+      return withTimeout(viaBackground(engine, text, "ja", "vi"), 12000);
+    }
+    try {
+      return await chromeTranslate(text, "ja", "vi", undefined, false);
+    } catch (err) {
+      if (engine !== "auto") throw err;
+      return withTimeout(viaBackground("google", text, "ja", "vi"), 12000);
+    }
+  }
+
   /** Standalone glosses, on device only. Never falls back to a remote provider. */
   async function localVocabulary(text, { source, target = "vi" } = {}) {
     source = source && source !== "auto" ? source : await detect(text);
@@ -212,5 +231,5 @@
     return {source: "dictionary", rows};
   }
 
-  globalThis.CNWEB_TR = { kotobaVocabulary, fixPdfKana, translate, detect, guessLang, isShort, jaExtras, rubyHTML, localVocabulary, analyzeVocabulary, LANG_NAMES, ENGINE_NAMES };
+  globalThis.CNWEB_TR = { kotobaVocabulary, transcriptGloss, fixPdfKana, translate, detect, guessLang, isShort, jaExtras, rubyHTML, localVocabulary, analyzeVocabulary, LANG_NAMES, ENGINE_NAMES };
 })();

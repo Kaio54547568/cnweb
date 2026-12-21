@@ -1,5 +1,5 @@
 const DEFAULTS = { autoKotobaLookup: false, subOn: true, jaOn: true, viOn: true, furigana: true, romaji: false,
-                   fontScale: 100, panelOn: true, hoverLookup: true, autoPause: "off", subBottom: 14, offset: 0,
+                   fontScale: 100, panelOn: true, hoverLookup: true, autoPause: "off", pauseLeadMs: 150, subBottom: 14, offset: 0,
                    selTranslate: true, selMode: "instant", selEngine: "auto", selTarget: "vi", selDisabledSites: [],
                    selFurigana: true, selCjkLang: "ja", pageHoverTranslate: "off", pdfViewer: true };
 const $ = (s) => document.querySelector(s);
@@ -22,7 +22,11 @@ async function load() {
   tabStatus();
   words();
 }
-function outputs() { $("#fontOut").textContent = S.fontScale + "%"; $("#botOut").textContent = S.subBottom + "%"; }
+function outputs() {
+  $("#fontOut").textContent = S.fontScale + "%";
+  $("#botOut").textContent = S.subBottom + "%";
+  $("#leadOut").textContent = S.pauseLeadMs + " ms";
+}
 const save = () => chrome.storage.sync.set({ settings: S });
 
 document.querySelectorAll("[data-k]").forEach((el) => el.addEventListener("input", () => {
@@ -68,7 +72,7 @@ async function health() {
   const r = await chrome.runtime.sendMessage({ type: "api", path: "/api/health" })
     .catch((e) => ({ ok: false, error: e.message }));
   if (req !== healthRequest) return;
-  if (!r?.ok || !r.data) { el.innerHTML = `<span class="bad">✗ ${escapeHtml(r?.error || "Không kết nối được")}</span>`; return; }
+  if (!r?.ok || !r.data) { el.innerHTML = `<span class="bad">✗ ${escapeHtml(r?.error || "Không kết nối được")}</span> Vẫn xem được phụ đề có sẵn trên YouTube.`; return; }
   const h = r.data;
   if (h.service === "kotoba-extension") {
     el.innerHTML = '<span class="ok">✓ Đã kết nối Kotoba</span> · phụ đề công khai và từ điển; không dùng khóa AI.';
@@ -102,7 +106,8 @@ async function tabStatus() {
     "no-video": "Không thấy video trên trang.",
     "opt-in": "Bấm Tìm trên Kotoba trong bảng phụ đề để tra video này.",
     checking: "Đang kiểm tra transcript…",
-    missing: "Không có transcript cho video này ở nguồn đã chọn.",
+    missing: KOTOBA_CONNECTION.mode(S) === "kotoba" ? "Không có transcript cho video này ở nguồn đã chọn."
+      : "Video chưa có transcript. Bấm hình Puku nháy mắt trên video để tạo.",
     creating: `Đang tạo transcript… ${st.progress != null ? Math.round(st.progress) + "%" : ""}`,
     ready: `✓ ${st.title || "Transcript"} · ${st.cueCount} câu`,
     error: "Không kết nối được server.",
@@ -113,8 +118,13 @@ async function tabStatus() {
 async function words() {
   const { words: list = [] } = await chrome.storage.local.get("words");
   $("#wordCount").textContent = `(${list.length})`;
+  const replayLink = (word) => {
+    if (!Number.isFinite(word.start) || !/^https:\/\/www\.youtube\.com\/watch\?/.test(word.page)) return "";
+    const time = Math.floor(word.start);
+    return ` <a href="${escapeHtml(word.page)}" target="_blank" rel="noopener noreferrer">▶ ${Math.floor(time / 60)}:${String(time % 60).padStart(2, "0")}</a>`;
+  };
   $("#words").innerHTML = list.slice().reverse().slice(0, 30).map((w) =>
-    `<li><b>${escapeHtml(w.lemma)}</b><span class="rd">${escapeHtml(w.reading)}</span> – ${escapeHtml(w.meaning || "")}</li>`).join("") ||
+    `<li><b>${escapeHtml(w.lemma)}</b><span class="rd">${escapeHtml(w.reading)}</span> – ${escapeHtml(w.meaning || "")}${replayLink(w)}</li>`).join("") ||
     '<li class="muted">Chưa có từ nào. Rê chuột vào một từ trong phụ đề và bấm "Lưu vào sổ từ".</li>';
   $("#exportBtn").disabled = !list.length;
   $("#clearBtn").disabled = !list.length;

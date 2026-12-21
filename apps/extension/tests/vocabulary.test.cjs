@@ -73,6 +73,29 @@ test("missing Claude explicitly reports unavailability", async () => {
   await assert.rejects(api.analyzeVocabulary("dictionary"), /chưa bật Claude/);
 });
 
+test("Japanese transcript gloss uses Chrome locally, even for kanji-only terms", async () => {
+  const { api, sent, translated } = engines();
+  assert.equal((await api.transcriptGloss("完璧")).translation, "nghĩa 完璧");
+  assert.deepEqual(translated, ["完璧"]);
+  assert.deepEqual(sent, []);
+});
+
+test("only the selected phrase goes to Google on fallback, never in Chrome-only mode", async () => {
+  const { api, sent } = engines({ availability: "unavailable", reply: { ok: true, data: { translation: "hoàn hảo" } } });
+  await assert.rejects(api.transcriptGloss("完璧", "chrome"));
+  assert.equal(sent.length, 0);
+  assert.equal((await api.transcriptGloss("完璧な人")).translation, "hoàn hảo");
+  assert.deepEqual({ ...sent[0] }, { type: "translate", source: "ja", target: "vi", text: "完璧な人", engine: "google" });
+  assert.equal(sent.length, 1);
+});
+
+test("hover previews use installed language packs only", async () => {
+  const { api, sent, translated } = engines({ availability: "downloadable" });
+  assert.equal(await api.transcriptGloss("完璧", "preview"), null);
+  assert.equal(sent.length, 0);
+  assert.equal(translated.length, 0);
+});
+
 test("Kotoba dictionary sends up to five unique terms only, skipping particles and preferring Vietnamese", async () => {
   const { api, sent } = engines({ reply: { ok: true, data: { entries: [{readings:["ねこ"],glosses:[
     {lang:"en",text:"cat"},{lang:"vi",text:"mèo"}]}] } } });

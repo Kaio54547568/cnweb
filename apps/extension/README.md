@@ -6,7 +6,7 @@ Study with Puku (Chrome/Edge MV3) dùng được với **Kotoba** hoặc máy **
 
 1. Tại `chrome://extensions` → bật Developer mode → **Load unpacked** → chọn `apps/extension`. Sau khi cập nhật source, bấm Reload extension và tải lại tab video.
 2. Mở popup → **Kết nối máy chủ**. Bản cài mới chọn **Website Kotoba**, mặc định `https://kotoba-lilac.vercel.app`. Nếu bản này chưa được deploy, dùng URL của web đã cập nhật hoặc chạy web + API trong monorepo và chọn `http://localhost:3000`. Bấm **Lưu**. ✓ Đã kết nối xác nhận phiên bản API (không phải có đầy đủ dữ liệu cho mọi video). Nếu đã có địa chỉ Transcript cũ, cấu hình đó được giữ; có thể chuyển thủ công sang Website Kotoba.
-3. Mở video YouTube có phụ đề **SAMPLE, đã duyệt và đang xuất bản** trong kho. Bấm **Tìm trên Kotoba** ở bảng **字**: extension chỉ gửi mã video. Không có bản phù hợp → hiện trạng thái “chưa có”; không tải video, không gửi URL tùy ý và không tạo job ngầm. Tự tra khi mở YouTube **tắt mặc định**, có thể bật trong popup. Cue từ nhiều đoạn bài học được ghép theo thời gian toàn video.
+3. Mở video YouTube có phụ đề **SAMPLE, đã duyệt và đang xuất bản** trong kho. Bấm **Tìm trên Kotoba** trong bảng mở bằng nút Puku nháy mắt: extension chỉ gửi mã video. Không có bản phù hợp → hiện trạng thái “chưa có”; không tải video, không gửi URL tùy ý và không tạo job ngầm. Tự tra khi mở YouTube **tắt mặc định**, có thể bật trong popup. Chọn **Xem phụ đề YouTube** để xem trực tiếp mà không cần tra Kotoba. Cue từ nhiều đoạn bài học được ghép theo thời gian toàn video.
 4. Bôi đen một câu tiếng Nhật → **Phân tích → Tra từ điển Kotoba**. Extension tách từ ngay trên máy và chỉ gửi tối đa 5 từ riêng biệt khi bấm; ưu tiên nghĩa Việt, ghi rõ nghĩa Anh nếu không có nghĩa Việt. Đây là nghĩa từ điển, không phải phân tích ngữ cảnh bằng LLM. Từ điển Kotoba phải có dữ liệu. **Google Dịch** vẫn gọi Google như trước; không dùng key hay máy chủ Kotoba.
 5. Cần **tạo script cho video mới / nhận dạng giọng nói / nghĩa ngữ cảnh Claude**? Chọn **Máy Transcript riêng**, ví dụ `http://localhost:8000`, bấm **Lưu**. Chạy [FastAPI và worker](../transcript/README.md) bằng `pnpm --filter @cnweb/transcript serve`. Không nhập API key trong popup. FFmpeg + model phục vụ ASR; `ANTHROPIC_API_KEY` chỉ đặt ở **server** khi dùng dịch/phân tích bằng Claude. ASR không mặc định cần key Claude. Không trỏ trực tiếp vào cổng Nest 3001. Không công khai máy Transcript cá nhân vì có job tải media/chi phí nhà cung cấp.
 
@@ -84,10 +84,11 @@ Dùng **Tắt trên trang này** trong popup để tắt cả hai cách dịch t
 
 ## Sử dụng
 
-**Trong chế độ máy Transcript riêng:** Extension tự chạy trên mọi trang video YouTube.
-- Video đã có transcript: phụ đề hiện trên video và bảng **Hội thoại / Phân tích** hiện cạnh video.
-- Video chưa có: bấm nút **字** ở góc video, chọn một trong hai cách:
-  - **Tạo từ phụ đề YouTube**: dùng phụ đề tiếng Nhật có sẵn của video, nhanh và chính xác nhất. Server không cần tải video.
+**Trong chế độ máy Transcript riêng.** Extension tự chạy trên mọi trang video YouTube.
+- Khi server tắt, Puku tự đọc phụ đề có sẵn (kể cả phụ đề tự động). Nếu có bản tiếng Việt hoặc YouTube hỗ trợ dịch tự động, Puku ghép bản dịch theo thời gian. Nếu không, bạn vẫn xem được bản gốc và tua theo câu. Thử bật CC vài giây rồi bấm **Kiểm tra lại** nếu chưa thấy phụ đề.
+- Khi server chạy và video đã có transcript: phụ đề hiện trên video và bảng **Hội thoại / Phân tích** hiện cạnh video.
+- Khi server chạy và video chưa có transcript, bấm nút hình Puku nháy mắt ở góc video, chọn **Xem ngay không cần server** hoặc một trong hai cách sau:
+  - **Phân tích trên server**: dùng phụ đề tiếng Nhật hoặc tiếng Anh có sẵn của video, nhanh và chính xác nhất. Server không cần tải video.
   - **Nhận dạng giọng nói trên server**: dùng khi video không có phụ đề. Server phải tải được audio từ YouTube.
 - Tạo một lần, lần sau mở lại video là có ngay. Có thể tiếp tục xem trong lúc server xử lý.
 
@@ -97,12 +98,17 @@ Dùng **Tắt trên trang này** trong popup để tắt cả hai cách dịch t
 - Video có DRM (Netflix…) không lấy được audio.
 
 **Trên phụ đề và bảng:**
-- **Rê chuột** (hoặc bấm) vào một từ để xem cách đọc, nghĩa, JLPT, rồi bấm **Lưu vào sổ từ**.
+- Rê chuột lên khung phụ đề và bấm **×** để ẩn. Bấm **Phụ đề** trong bảng mở bằng nút hình Puku nháy mắt hoặc dùng **Alt+S** (Mac **Option+S**) để bật/tắt. Ẩn phụ đề vẫn giữ bảng hội thoại và cài đặt **Dừng mỗi câu**. Tắt riêng nút này nếu muốn phát liên tục.
+- **Rê chuột** để xem thông tin có sẵn và nghĩa gợi ý nếu Chrome đã có gói dịch Nhật–Việt. **Bấm vào từ tiếng Nhật** hoặc **bôi đen một cụm trong cùng câu** (tối đa 200 ký tự) để dừng video và tra nghĩa. Bấm 🔊 để nghe, Esc để đóng. Với phụ đề YouTube trực tiếp, Chrome tách từ trên máy, đôi khi chưa đúng dạng từ điển. Có thể bôi đen lại cụm muốn tra.
+- Khi chưa có nghĩa, Puku dùng bộ dịch đã chọn trong mục **Dịch khi bôi đen**. Chế độ tự động thử Chrome trước, sau đó gửi từ được chọn tới Google Dịch nếu cần. Chỉ dùng Claude nếu chọn riêng chế độ server. Âm Hán Việt lấy từ KANJIDIC2 trong extension.
+- **Tra Mazii ↗** mở từ trong tab mới, dùng phiên đăng nhập Mazii của Chrome. **Lưu vào sổ từ** lưu riêng trong Puku kèm câu ví dụ và mốc phát. Trong popup, bấm mốc thời gian để mở lại đoạn YouTube. Puku không đọc thông tin đăng nhập hay đồng bộ sổ từ Mazii.
 - Bấm **▶** ở một câu để tua tới câu đó.
 - Tab **Phân tích**: từ vựng, kanji (âm Hán Việt) và ngữ pháp của câu đang phát.
 - Các nút trên bảng: bật/tắt Phụ đề, Nhật, Việt, Furigana, Romaji; **Dừng mỗi câu**; **A− / A+** đổi cỡ chữ.
-- Kéo thanh tiêu đề để di chuyển bảng. Nút **字** ẩn/hiện bảng.
-- Phím tắt: `[` câu trước · `]` câu sau · `\` nghe lại câu. Không trùng phím của YouTube.
+- Kéo thanh tiêu đề để di chuyển bảng, kéo cạnh hoặc góc để thay đổi kích thước. Bảng nhớ vị trí và kích thước trên máy. Bấm **↺** để đặt lại hoặc bấm hình Puku nháy mắt để ẩn/hiện bảng.
+- Nút cạnh **↺** chuyển giao diện theo hệ thống, sáng hoặc tối. **A− / A+** chỉnh cỡ chữ trong hội thoại và trên video.
+- Trong popup, **Dừng trước câu sau** mặc định là 150 ms. Tăng nếu nghe lọt đầu câu tiếp theo, giảm nếu bị cắt cuối câu. Puku giữ nguyên mốc cuối khi có đủ khoảng nghỉ và giới hạn phần dừng sớm ở ¼ thời lượng câu.
+- Nhấn **R** hoặc `\` để nghe lại câu hiện tại. Khi bật **Dừng mỗi câu**, video sẽ dừng lại ở cuối chính câu đó. Nhấn **Space** để phát tiếp, `[` về câu trước, `]` sang câu sau.
 
 **Popup** (bấm biểu tượng extension):
 - trạng thái video ở tab hiện tại;
@@ -124,10 +130,12 @@ Dùng **Tắt trên trang này** trong popup để tắt cả hai cách dịch t
 Quyền xin: `storage`, `activeTab`, `scripting`, `contextMenus`, truy cập `localhost`, `kotoba-lilac.vercel.app` và `translate.googleapis.com`.
 Script dịch khi bôi đen chạy trên mọi trang, nên Chrome hiện cảnh báo "đọc và thay đổi dữ liệu trên mọi trang web". Tùy tính năng đã bật, script có thể đọc đoạn được bôi đen/rê chuột hoặc thông tin video trên trang. Truy cập server khác chỉ khi người dùng lưu địa chỉ đó.
 Nội dung gửi phụ thuộc tính năng: Google Dịch gửi chữ cho Google; từ điển Kotoba gửi tối đa 5 từ khi bấm; gửi đoạn cho Claude hoặc job phụ đề cần máy Transcript riêng.
+Mazii nhận từ tra khi bạn bấm mở liên kết.
 
 ## Giới hạn
 
 - Chưa thử trên youtube.com thật: môi trường phát triển chặn YouTube. Luồng YouTube được kiểm tra trên trang giả lập
   có cùng cấu trúc player và phụ đề. YouTube có thể chặn tải phụ đề từ extension (yêu cầu token). Khi đó extension báo
   lỗi và gợi ý dùng **Nhận dạng giọng nói trên server**.
+- Chế độ xem trực tiếp không có furigana, romaji hay phân tích từ vựng.
 - Ở máy Transcript riêng, các bước dùng Claude cần `ANTHROPIC_API_KEY` phía server. Google Dịch, nghĩa từ điển Kotoba và bản dịch của phụ đề đã xuất bản không cần khóa này.
