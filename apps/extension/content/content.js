@@ -19,7 +19,7 @@
   let activeIdx = -1, showIdx = -1, pausedFor = null, hint = "";
   let generation = 0, settingsReady = false;
   let lastPlaybackTime = null;
-  let tab = "dialog", resumeFollowTimer;
+  let resumeFollowTimer;
   let words = [];
 
   const api = (path, method = "GET", body) => new Promise((res) =>
@@ -48,7 +48,6 @@
           <button class="iconbtn" id="theme" data-k="theme" aria-label="Đổi giao diện"></button>
           <button class="iconbtn" id="resetPanel" title="Khôi phục kích thước và vị trí" aria-label="Khôi phục kích thước và vị trí">↺</button>
           <button class="iconbtn" id="close" aria-label="Ẩn bảng" title="Ẩn bảng">✕</button></div>
-        <div class="tabs" id="tabs"><button class="tab on" data-tab="dialog">Hội thoại</button><button class="tab" data-tab="analysis">Phân tích</button></div>
         <div class="toggles" id="toggles"></div>
         <div class="body" id="body"></div>
         <div class="foot hidden" id="foot">
@@ -184,7 +183,6 @@
     $("fab").classList.toggle("hidden", !video);
     $("dot").style.background = { ready: "#2fb170", creating: "#e3a21a", error: "#e53945", missing: "#9a9aa8" }[s] || "#9a9aa8";
     $("foot").classList.toggle("hidden", s !== "ready");
-    $("tabs").classList.toggle("hidden", s !== "ready");
     $("toggles").classList.toggle("hidden", s !== "ready");
     $("sub2").textContent = s === "ready" ? (doc.credit || "") : "";
     $("title").firstChild.textContent = s === "ready" ? doc.title : "Study with Puku";
@@ -534,36 +532,12 @@
 
   function renderList() {
     const body = $("body");
-    if (tab === "analysis") { renderAnalysis(); return; }
     body.innerHTML = cues.length ? cues.map(rowHTML).join("") : `<div class="empty">Transcript trống.</div>`;
     scrollToActive(true);
   }
 
-  function renderAnalysis() {
-    const c = cues[activeIdx];
-    const body = $("body");
-    if (doc?.local) {
-      body.innerHTML = `<div class="empty">Đang xem phụ đề trực tiếp từ YouTube. Để phân tích từ vựng và ngữ pháp, hãy mở server.
-        <button class="btn" data-act="retry">Kiểm tra lại</button></div>`;
-      return;
-    }
-    if (!c) { body.innerHTML = `<div class="empty">Phát video hoặc bấm ▶ ở một câu để xem phân tích.</div>`; return; }
-    let h = `<div class="now"><div class="meta">${fmtTime(c.start)} – ${fmtTime(c.end)} · #${c.id}/${cues.length}</div>
-      <div class="ja" lang="${esc(doc.lang)}">${cueHTML(c, activeIdx, speakerMap, doc?.lang !== "ja")}</div>${c.translation ? `<div class="muted">${esc(c.translation)}</div>` : ""}</div>`;
-    if (c.type !== "speech") { body.innerHTML = h + `<div class="empty">Cue này không có từ.</div>`; return; }
-    const v = c.vocab || [], k = c.kanji || [], g = c.grammar || [];
-    h += `<div class="sec">Từ vựng (${v.length})</div>` + (v.map((x) => `<div class="item"><span class="big">${esc(x.lemma)}</span><span class="rd">${esc(x.reading)}</span>${x.jlpt ? `<span class="jlpt">${esc(x.jlpt)}</span>` : ""}
-        <div>${x.meaning ? esc(x.meaning) : '<span class="muted">chưa có nghĩa</span>'}</div></div>`).join("") || `<div class="muted" style="padding:0 6px">—</div>`);
-    if (doc.lang === "ja") h += `<div class="sec">Kanji (${k.length})</div>` + (k.map((x) => `<div class="item"><span class="big">${esc(x.char)}</span> <b>${esc(x.hanViet || "")}</b> · ${esc(x.meaning || "")}
-        <div class="muted" style="font-size:12px">On: ${esc((x.on || []).join("、") || "–")} · Kun: ${esc((x.kun || []).join("、") || "–")}</div></div>`).join("") || `<div class="muted" style="padding:0 6px">—</div>`);
-    h += `<div class="sec">Ngữ pháp (${g.length})</div>` + (g.map((x) => `<div class="item"><b>${esc(x.pattern)}</b>${x.jlpt ? `<span class="jlpt">${esc(x.jlpt)}</span>` : ""}
-        <div>${esc(x.meaning)}</div><div class="muted" style="font-size:12px">${esc(x.explanation || "")}</div></div>`).join("") || `<div class="muted" style="padding:0 6px">—</div>`);
-    if (k.length) h += `<div class="src">Kanji: KANJIDIC2 © EDRDG (CC BY-SA 4.0)</div>`;
-    body.innerHTML = h;
-  }
-
   function scrollToActive(force) {
-    if (tab !== "dialog" || activeIdx < 0 || (!force && resumeFollowTimer)) return;
+    if (activeIdx < 0 || (!force && resumeFollowTimer)) return;
     const body = $("body");
     const row = body.querySelector(".cue.on");
     if (!row || !body.clientHeight) return;
@@ -671,7 +645,7 @@
       const body = $("body");
       body.querySelector(".cue.on")?.classList.remove("on");
       body.querySelector(`.cue[data-idx="${idx}"]`)?.classList.add("on");
-      if (tab === "analysis") renderAnalysis(); else scrollToActive(false);
+      scrollToActive(false);
     }
     if (inside !== showIdx || oldHint !== hint) {
       showIdx = inside;
@@ -716,7 +690,7 @@
   }
 
   function showPop(el, pinned = false, phrase = "") {
-    const c = cues[Number(el.dataset.c ?? el.closest(".cue")?.dataset.idx ?? (el.closest(".now") ? activeIdx : showIdx))];
+    const c = cues[Number(el.dataset.c ?? el.closest(".cue")?.dataset.idx ?? showIdx)];
     const t = phrase ? { surface: phrase, lemma: phrase } : c?.tokens?.[Number(el.dataset.i)];
     if (!c || !t || !el.isConnected) return;
     hidePop();
@@ -835,13 +809,6 @@
     if (!el.closest("#pop")) hidePop();
     const seek = el.closest("[data-seek]");
     if (seek) { seekTo(Number(seek.dataset.seek)); return; }
-    const tb = el.closest("[data-tab]");
-    if (tb) {
-      tab = tb.dataset.tab;
-      shadow.querySelectorAll(".tab").forEach((x) => x.classList.toggle("on", x === tb));
-      renderList();
-      return;
-    }
     const chip = el.closest("[data-k]");
     if (chip) {
       const k = chip.dataset.k;

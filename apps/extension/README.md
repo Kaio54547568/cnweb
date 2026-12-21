@@ -86,7 +86,7 @@ Dùng **Tắt trên trang này** trong popup để tắt cả hai cách dịch t
 
 **Trong chế độ máy Transcript riêng.** Extension tự chạy trên mọi trang video YouTube.
 - Khi server tắt, Puku tự đọc phụ đề có sẵn (kể cả phụ đề tự động). Nếu có bản tiếng Việt hoặc YouTube hỗ trợ dịch tự động, Puku ghép bản dịch theo thời gian. Nếu không, bạn vẫn xem được bản gốc và tua theo câu. Thử bật CC vài giây rồi bấm **Kiểm tra lại** nếu chưa thấy phụ đề.
-- Khi server chạy và video đã có transcript: phụ đề hiện trên video và bảng **Hội thoại / Phân tích** hiện cạnh video.
+- Khi server chạy và video đã có transcript: phụ đề hiện trên video và bảng **Hội thoại** hiện cạnh video.
 - Khi server chạy và video chưa có transcript, bấm nút hình Puku nháy mắt ở góc video, chọn **Xem ngay không cần server** hoặc một trong hai cách sau:
   - **Phân tích trên server**: dùng phụ đề tiếng Nhật hoặc tiếng Anh có sẵn của video, nhanh và chính xác nhất. Server không cần tải video.
   - **Nhận dạng giọng nói trên server**: dùng khi video không có phụ đề. Server phải tải được audio từ YouTube.
@@ -103,7 +103,6 @@ Dùng **Tắt trên trang này** trong popup để tắt cả hai cách dịch t
 - Khi chưa có nghĩa, Puku dùng bộ dịch đã chọn trong mục **Dịch khi bôi đen**. Chế độ tự động thử Chrome trước, sau đó gửi từ được chọn tới Google Dịch nếu cần. Chỉ dùng Claude nếu chọn riêng chế độ server. Âm Hán Việt lấy từ KANJIDIC2 trong extension.
 - **Tra Mazii ↗** mở từ trong tab mới, dùng phiên đăng nhập Mazii của Chrome. **Lưu vào sổ từ** lưu riêng trong Puku kèm câu ví dụ và mốc phát. Trong popup, bấm mốc thời gian để mở lại đoạn YouTube. Puku không đọc thông tin đăng nhập hay đồng bộ sổ từ Mazii.
 - Bấm **▶** ở một câu để tua tới câu đó.
-- Tab **Phân tích**: từ vựng, kanji (âm Hán Việt) và ngữ pháp của câu đang phát.
 - Các nút trên bảng: bật/tắt Phụ đề, Nhật, Việt, Furigana, Romaji; **Dừng mỗi câu**; **A− / A+** đổi cỡ chữ.
 - Kéo thanh tiêu đề để di chuyển bảng, kéo cạnh hoặc góc để thay đổi kích thước. Bảng nhớ vị trí và kích thước trên máy. Bấm **↺** để đặt lại hoặc bấm hình Puku nháy mắt để ẩn/hiện bảng.
 - Nút cạnh **↺** chuyển giao diện theo hệ thống, sáng hoặc tối. **A− / A+** chỉnh cỡ chữ trong hội thoại và trên video.
